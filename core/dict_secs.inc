@@ -89,6 +89,7 @@
 .include "words/literal.s"
 .include "words/xliteral.s"
 .include "words/compile.s"
+.include "words/compilecomma.s"
 .include "words/comma.s"
 .include "words/ccomma.s"
 .include "words/immediate-q.s"
