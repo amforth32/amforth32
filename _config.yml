@@ -33,3 +33,6 @@ callouts:
    note:
      title: Note
      color: purple
+
+plugins:
+  - jekyll-remote-theme
