@@ -12,11 +12,11 @@ Reference cards provide an exhaustive list of words available in a particular bu
 The legend is included at the end of the reference card.
 
 ## RISC-V 32 rv32im
-* [CH32V307](refcards/rv/rv-307.html)
-* [QEMU -M virt](refcards/rv/rv-QEM.html)
+* [CH32V307](refcards/rv-307.html)
+* [QEMU -M virt](refcards/rv-QEM.html)
 
 ## ARM 32 Cortex-M4
-* [Arduino UNO R4](refcards/arm/arm-UNOR4.html)
-* [TI LM4F120](refcards/arm/arm-LM4.html)
-* [Linux/Raspberry PI](refcards/arm-linux/arm-LINUX.html)
-* [QEMU -M virt](refcards/arm/arm-QEM.html)
+* [Arduino UNO R4](refcards/arm-UNOR4.html)
+* [TI LM4F120](refcards/arm-LM4.html)
+* [Linux/Raspberry PI](refcards/arm-LINUX.html)
+* [QEMU -M virt](refcards/arm-QEM.html)
