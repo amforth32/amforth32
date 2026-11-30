@@ -50,28 +50,32 @@ IMMED "symbol", SYMBOL /* ( "name" -- ) emits assembler symbol token into transp
 3:    .word XT_EXIT
 END SYMBOL
 
+NONAME "tpile.kind", TPILE_KIND /* ( -- f ) word-type flags with flag.init masked off */
+    .word XT_FLAGDOTHEADER, XT_FLAGDOTINIT, XT_INVERT, XT_AND, XT_EXIT
+END TPILE_KIND
+
 NONAME "tpile.word", TPILE_WORD /* ( -- ) emits word token prefix indicating the word type */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_FALSE, XT_TPILE_DATAQ, XT_STORE
-        .word XT_FLAGDOTHEADER, XT_FLAGDOTCOLON, XT_EQUAL, XT_DOCONDBRANCH, 2f
+        .word XT_TPILE_KIND, XT_FLAGDOTCOLON, XT_EQUAL, XT_DOCONDBRANCH, 2f
             STRING "WW"
             .word XT_TYPE, XT_DOBRANCH, 1f
-2:      .word XT_FLAGDOTHEADER, XT_FLAGDOTIMMED, XT_EQUAL, XT_DOCONDBRANCH, 3f
+2:      .word XT_TPILE_KIND, XT_FLAGDOTIMMED, XT_EQUAL, XT_DOCONDBRANCH, 3f
             STRING "WI"
             .word XT_TYPE, XT_DOBRANCH, 1f
-3:      .word XT_FLAGDOTHEADER, XT_FLAGDOTVAR, XT_EQUAL, XT_DOCONDBRANCH, 4f
+3:      .word XT_TPILE_KIND, XT_FLAGDOTVAR, XT_EQUAL, XT_DOCONDBRANCH, 4f
             STRING "WV"
             .word XT_TYPE, XT_DOBRANCH, 1f
-4:      .word XT_FLAGDOTHEADER, XT_FLAGDOTCON, XT_EQUAL, XT_DOCONDBRANCH, 5f
+4:      .word XT_TPILE_KIND, XT_FLAGDOTCON, XT_EQUAL, XT_DOCONDBRANCH, 5f
             STRING "WC"
             .word XT_TYPE, XT_DOBRANCH, 1f
-5:      .word XT_FLAGDOTHEADER, XT_FLAGDOTVALUE, XT_EQUAL, XT_DOCONDBRANCH, 6f
+5:      .word XT_TPILE_KIND, XT_FLAGDOTVALUE, XT_EQUAL, XT_DOCONDBRANCH, 6f
             STRING "WU"
             .word XT_TYPE, XT_DOBRANCH, 1f
-6:      .word XT_FLAGDOTHEADER, XT_FLAGDOTDEFER, XT_EQUAL, XT_DOCONDBRANCH, 7f
+6:      .word XT_TPILE_KIND, XT_FLAGDOTDEFER, XT_EQUAL, XT_DOCONDBRANCH, 7f
             STRING "WF"
             .word XT_TYPE, XT_DOBRANCH, 1f
-7:      .word XT_FLAGDOTHEADER, XT_FLAGDOTCODE, XT_EQUAL, XT_DOCONDBRANCH, 8f
+7:      .word XT_TPILE_KIND, XT_FLAGDOTCODE, XT_EQUAL, XT_DOCONDBRANCH, 8f
             STRING "WD"
             .word XT_TYPE, XT_DOBRANCH, 1f
 8:      /* otherwise */
@@ -161,4 +165,3 @@ NONAME "tpile.label", TPILE_LABEL /* ( a -- a ) called by <mark and >resolve, em
         .word XT_DUP, XT_8XDOT, XT_SPACE
 1:   .word XT_EXIT
 END TPILE_LABEL
-

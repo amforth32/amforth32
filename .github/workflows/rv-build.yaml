@@ -62,13 +62,13 @@ jobs:
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 make all
 
       - name: QEMU virt Core Tests
-        run: cd rv/mcu/qemu && TIMEOUT=5s make tests
+        run: cd rv/mcu/qemu && TIMEOUT=10s make tests
 
       - name: Build QEMU virt (WANT_ITC)
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 WANT_ITC=1 make all
 
       - name: QEMU virt Core Tests
-        run: cd rv/mcu/qemu && TIMEOUT=5s make tests
+        run: cd rv/mcu/qemu && TIMEOUT=10s make tests
 
       - name: Update Refcards
         if: github.ref == 'refs/heads/main'

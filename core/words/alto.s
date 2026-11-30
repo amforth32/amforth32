@@ -7,16 +7,30 @@
 # Until this is sorted, replicate the definition of `is` which seems to work for normal values,
 # albeit it won't for values with custom get/set XTs.
 
+# IMMED "to", TO /* ( x "name" -- ) set value "name" to x */
+#     .word XT_STATE
+#     .word XT_FETCH
+#     .word XT_DOCONDBRANCH , 1f
+#     .word XT_BRACKETTICK
+#     .word XT_COMPILE , XT_DEFER_STORE
+#     .word XT_FINISH
+# 1:
+#     .word XT_TICK
+#     .word XT_DEFER_STORE
+#     .word XT_EXIT
+# END TO
+
 IMMED "to", TO /* ( x "name" -- ) set value "name" to x */
+    .word XT_TICK
     .word XT_STATE
     .word XT_FETCH
-    .word XT_DOCONDBRANCH , 1f
-    .word XT_BRACKETTICK
-    .word XT_COMPILE , XT_DEFER_STORE
-    .word XT_FINISH
-1:
-    .word XT_TICK
-    .word XT_DEFER_STORE
+    .word XT_DOCONDBRANCH, PFA_DOTO1
+    .word XT_COMPILE
+    .word XT_DOTO
+.if WANT_TRANSPILER == YES
+    .word XT_DUP, XT_TPILE_XT       /* emit the target's X token too */
+.endif
+    .word XT_COMMA
     .word XT_EXIT
 END TO
 
@@ -52,34 +66,34 @@ NONAME "(to1)", DOTO1 /* ( x xt ) update value identified by xt to x */
     .word XT_EXIT
 END DOTO1
 
-# which leaves us free to define a "to" which overwrite the value pointed to
-# by the memory location pointed to by the PFA. 
+# # which leaves us free to define a "to" which overwrite the value pointed to
+# # by the memory location pointed to by the PFA. 
 
-#IMMED "to", PP
-IMMED "pp", PP
-    .word XT_TICK
-    .word XT_TO_BODY
-    .word XT_STATE
-    .word XT_FETCH
-    .word XT_DOCONDBRANCH, PFA_DOPP1
-    .word XT_COMPILE
-    .word XT_DOPP
-    .word XT_COMMA
-    .word XT_EXIT
-END PP
+# #IMMED "to", PP
+# IMMED "pp", PP
+#     .word XT_TICK
+#     .word XT_TO_BODY
+#     .word XT_STATE
+#     .word XT_FETCH
+#     .word XT_DOCONDBRANCH, PFA_DOPP1
+#     .word XT_COMPILE
+#     .word XT_DOPP
+#     .word XT_COMMA
+#     .word XT_EXIT
+# END PP
 
-COLON "(pp)", DOPP
-    .word XT_R_FROM
-    .word XT_DUP
-    .word XT_CELLPLUS
-    .word XT_TO_R
-    .word XT_FETCH
-    .word XT_DOPP1
-    .word XT_EXIT
-END DOPP
+# COLON "(pp)", DOPP
+#     .word XT_R_FROM
+#     .word XT_DUP
+#     .word XT_CELLPLUS
+#     .word XT_TO_R
+#     .word XT_FETCH
+#     .word XT_DOPP1
+#     .word XT_EXIT
+# END DOPP
 
-NONAME "(pp1)", DOPP1
-    .word XT_FETCH
-    .word XT_STORE
-    .word XT_EXIT
-END DOPP1
+# NONAME "(pp1)", DOPP1
+#     .word XT_FETCH
+#     .word XT_STORE
+#     .word XT_EXIT
+# END DOPP1
