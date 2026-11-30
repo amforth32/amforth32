@@ -67,6 +67,23 @@ T{ irq_loop_count @ 0 > -> true }T
 T{ irq_loop_count @ irq_count @ 5 * = -> true }T
 
 
+TESTING ISR in-isr?
+
+-int 
+0 irq_count !
+
+:noname
+   in-isr? @ irq_count !
+;i systick# trap!
+
++int
+10 ms \ wait a bit
+-int
+
+\ check that in-isr? was 1
+T{ irq_count @ -> 1 }T
+
+
 TESTING ISR with recursion
 
 -int 
@@ -117,9 +134,29 @@ T{ ' curler catch -> 24 }T
 -int
 
 \ check that ISR was invoked
-T{ irq_loop_count @ 0 > -> true }T
+T{ irq_count @ 0 > -> true }T
 \ check that the throw in ISR worked
 T{ catcher @ -> 42 }T
+
+TESTING ISR with break (ignored)
+
+-int 
+0 irq_count !
+
+:noname
+   irq_count @ 1+ irq_count !
+   break
+;i systick# trap!
+
+debug+
++int
+
+10 ms \ wait a bit
+\ check that ISR was invoked
+T{ irq_count @ 0 > -> true }T
+
+-int
+debug-
 
 
 \ CLEANUP

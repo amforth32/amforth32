@@ -5,7 +5,7 @@
 Faux SysTick for the QEMU virt machine, built on the mtime.s words.
 
 It provides the names of arm/words/systick.s so that code written for
-the Cortex-M SysTick (e.g. tests/interrupts-cortexm.fr) runs on RV.
+the Cortex-M SysTick (e.g. tests/interrupts.fr) runs on RV.
 
 RV has no auto-reloading SysTick. The CLINT mtimecmp fires once, and
 MTIP stays pending until mtimecmp is moved. So the machine timer

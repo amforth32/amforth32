@@ -24,6 +24,12 @@ HEADLESS "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
 
 _trap_restore:
 
+.if WANT_DEBUGGER == YES
+    /* restore debugger state */
+    lw t0, TF_DEBUG_BREAK(s11)
+    sw t0, USER_DEBUG_BREAK(s6)
+.endif
+
      /* complete any claimed PLIC source */
 
      lw      t0, TF_CLAIM(s11)
