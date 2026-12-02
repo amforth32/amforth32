@@ -73,6 +73,7 @@ END FORTH_WORDLIST
 .equ Flag_pvalue,     0x0200
 .equ Flag_child,      0x0400
 .equ Flag_alias,      0x0800
+.equ Flag_user,       0x1000
 
 /*
   Note that ideally we would use the XT_\Label symbol as the function symbol, however, thanks to the ARM interworking garbage,
@@ -215,6 +216,16 @@ PFA_\Label:
 .macro USER Name, Label, UOffset
    HEADER Flag_variable, "\Name", \Label, PFA_DOUSER
    .word \UOffset
+.endm
+
+# Task-scope user variable at index Index (0 <= Index < USER_VARS).
+# Indexes count down from the top of the user area:
+# 0 -> slot 31, 1 -> slot 30 ... USER_VARS-1 -> slot USER_UBASE/cellsize.
+.macro UVAR Name, Label, Index
+   .if (\Index < 0) || (\Index >= USER_VARS)
+   .error "UVAR \Name: index \Index out of range"
+   .endif
+   USER "\Name", \Label, userarea_size - (\Index + 1) * cellsize
 .endm
 
 .macro VALUE Name, Label, Default

@@ -1567,6 +1567,8 @@ additional definitions (e.g. register names)
                         print(f'VARIABLE "{name}"', end="")
                     case 'C':
                         print(f'CONSTANT "{name}"', end="")
+                    case 'R':
+                        print(f'UVAR "{name}"', end="")
                     case 'U':
                         print(f'VALUE "{name}"', end="")
                     case 'F':
@@ -1595,6 +1597,10 @@ additional definitions (e.g. register names)
                 elif type == 'C' or type == 'U':
                     # add the value to the definition
                     print(f', 0x{tokens[3][1:]}', end="")
+                    tokens = tokens[4:]
+                elif type == 'R':
+                    # add the user index (decimal; UVAR range-checks it)
+                    print(f', {int(tokens[3][1:], 16)}', end="")
                     tokens = tokens[4:]
                 else:
                     # drop the XT value

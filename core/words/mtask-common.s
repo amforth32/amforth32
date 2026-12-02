@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/11/27 00:55:42
+# transpiling core/src/mtask.f on 2026/12/02 09:02:06
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -74,20 +74,6 @@ COLON "task.failed?", TASKDOTFAILEDQ /* ( n -- f ) is task n failed */
     .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH, XT_TASKDOTFAILED, XT_EQUAL, XT_EXIT
 END TASKDOTFAILEDQ
 
-#======================================================================
-# : task! \# ( xt n -- ) write task to slot n
-COLON "task!", TASKBANG /* ( xt n -- ) write task to slot n */
-    # dup 1 taskn within not if symbol ENTASK throw then
-    .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
-1: 
-    # dup task.active? if symbol ETACTV throw then
-    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETACTV, XT_THROW
-2: 
-    # swap over task@ symbol USER_XT + !
-    .word XT_SWAP, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
-    # task.warm ;
-    .word XT_TASKDOTWARM, XT_EXIT
-END TASKBANG
 
 #======================================================================
 # : operator? \# ( -- f ) is current task the operator task?
@@ -116,6 +102,19 @@ NONAME "init-task", INITMINUSTASK /* ( n -- ) configure task block for task n */
 END INITMINUSTASK
 
 #======================================================================
+# :~ init-uvars \# ( n -- ) zero the user-index slots of task n
+NONAME "init-uvars", INITMINUSUVARS /* ( n -- ) zero the user-index slots of task n */
+    # task@ symbol USER_UBASE +
+    .word XT_TASKAT, XT_DOLITERAL, USER_UBASE, XT_PLUS
+    # symbol USER_VARS 0 ?do  0 over i cells + !  loop
+    .word XT_DOLITERAL, USER_VARS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2:  .word XT_ZERO, XT_OVER, XT_I, XT_CELLS, XT_PLUS, XT_STORE, XT_DOLOOP, 2b
+1: 
+    # drop ;
+    .word XT_DROP, XT_EXIT
+END INITMINUSUVARS
+
+#======================================================================
 # : task.warm \# ( n -- ) reset task n
 COLON "task.warm", TASKDOTWARM /* ( n -- ) reset task n */
     # dup 1 taskn within not if symbol ENTASK throw then
@@ -127,6 +126,9 @@ COLON "task.warm", TASKDOTWARM /* ( n -- ) reset task n */
     # \ configure the task
     # dup init-task
     .word XT_DUP, XT_INITMINUSTASK
+    # \ user variables (user / UVAR) start at 0
+    # dup init-uvars
+    .word XT_DUP, XT_INITMINUSUVARS
     # \ reset task state
     # task@ >r
     .word XT_TASKAT, XT_TO_R
@@ -141,6 +143,21 @@ COLON "task.warm", TASKDOTWARM /* ( n -- ) reset task n */
     # rdrop ;
     .word XT_RDROP, XT_EXIT
 END TASKDOTWARM
+
+#======================================================================
+# : task! \# ( xt n -- ) write task to slot n
+COLON "task!", TASKBANG /* ( xt n -- ) write task to slot n */
+    # dup 1 taskn within not if symbol ENTASK throw then
+    .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
+1: 
+    # dup task.active? if symbol ETACTV throw then
+    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETACTV, XT_THROW
+2: 
+    # swap over task@ symbol USER_XT + !
+    .word XT_SWAP, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
+    # task.warm ;
+    .word XT_TASKDOTWARM, XT_EXIT
+END TASKBANG
 
 #======================================================================
 # : task.warm-all \# ( -- ) reset all suspended tasks
@@ -180,6 +197,9 @@ NONAME "init-user", INITMINUSUSER /* ( -- )  */
             # \ just make sure the task is configured properly
             # i init-task
             .word XT_I, XT_INITMINUSTASK
+            # \ user variables (user / UVAR) start at 0
+            # i init-uvars
+            .word XT_I, XT_INITMINUSUVARS
             # \ set operator as active
             # task.active i task@ symbol USER_STATUS + !
             .word XT_TASKDOTACTIVE, XT_I, XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE
@@ -417,11 +437,30 @@ COLON "task.ua", TASKDOTUA /* ( n -- ) show user area of task n */
         .word XT_TYPE, XT_DOBRANCH, 31f
 30: 
 .endif 
-        # s" ................ " type
-        STRING "................ "
-        .word XT_TYPE
-        # endcase
+        # symbol USER_FP          of s" FP (reserved)... " type endof
+        .word XT_DOLITERAL, USER_FP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 32f, XT_DROP
+        STRING "FP (reserved)... "
+        .word XT_TYPE, XT_DOBRANCH, 33f
+32: 
+        # \ user-index slots: offset userarea_size - (u+1) cells -> U<u>
+        # dup symbol USER_UBASE < if
+        .word XT_DUP, XT_DOLITERAL, USER_UBASE, XT_LESS, XT_DOCONDBRANCH, 34f
+            # s" ................ " type
+            STRING "................ "
+            .word XT_TYPE
+        # else
+        .word XT_DOBRANCH, 35f
+34: 
+            # s" U" type  symbol userarea_size over - cell / 1- [char] 0 + emit
+            STRING "U"
+            .word XT_TYPE, XT_DOLITERAL, userarea_size, XT_OVER, XT_MINUS, XT_CELL, XT_SLASH, XT_1MINUS, XT_DOLITERAL, 0x30, XT_PLUS, XT_EMIT
+            # s" .............. " type
+            STRING ".............. "
+            .word XT_TYPE
+        # then
+35:     # endcase
         .word XT_DROP
+33: 
 31: 
 29: 
 27: 
@@ -438,8 +477,8 @@ COLON "task.ua", TASKDOTUA /* ( n -- ) show user area of task n */
 5: 
 3: 
         # i 1+ 2 mod 0= if cr then
-        .word XT_I, XT_1PLUS, XT_TWO, XT_MOD, XT_ZEROEQUAL, XT_DOCONDBRANCH, 32f, XT_CR
-32: 
+        .word XT_I, XT_1PLUS, XT_TWO, XT_MOD, XT_ZEROEQUAL, XT_DOCONDBRANCH, 36f, XT_CR
+36: 
     # loop
     .word XT_DOLOOP, 1b
     # drop ;

@@ -34,11 +34,6 @@
 : task.failed? \# ( n -- f ) is task n failed
     task@ symbol USER_STATUS + @ task.failed = ;
 
-: task! \# ( xt n -- ) write task to slot n
-    dup 1 taskn within not if symbol ENTASK throw then
-    dup task.active? if symbol ETACTV throw then
-    swap over task@ symbol USER_XT + ! 
-    task.warm ;
 
 : operator? \# ( -- f ) is current task the operator task?
     up@ symbol RAM_TASK0 = ;
@@ -52,6 +47,11 @@
     task.suspended            r@ symbol USER_STATUS + !
     rdrop ;
 
+:~ init-uvars \# ( n -- ) zero the user-index slots of task n
+    task@ symbol USER_UBASE +
+    symbol USER_VARS 0 ?do  0 over i cells + !  loop
+    drop ;
+
 : task.warm \# ( n -- ) reset task n
     dup 1 taskn within not if symbol ENTASK throw then
     \ make sure the task is not resetting itself while running
@@ -59,6 +59,8 @@
 
     \ configure the task
     dup init-task
+    \ user variables (user / UVAR) start at 0
+    dup init-uvars
     \ reset task state
     task@ >r 
     0 r@ symbol USER_HANDLER + !
@@ -66,6 +68,12 @@
     0 r@ symbol USER_LOOP_LIMIT + !
     10 r@ symbol USER_BASE + !
     rdrop ;
+
+: task! \# ( xt n -- ) write task to slot n
+    dup 1 taskn within not if symbol ENTASK throw then
+    dup task.active? if symbol ETACTV throw then
+    swap over task@ symbol USER_XT + ! 
+    task.warm ;
 
 : task.warm-all \# ( -- ) reset all suspended tasks
     taskn 1- 1 ?do i task.suspended? if task.warm then loop ;
@@ -86,6 +94,8 @@
             \ cannot use task.warm on TASK0 because it is already running
             \ just make sure the task is configured properly
             i init-task
+            \ user variables (user / UVAR) start at 0
+            i init-uvars
             \ set operator as active
             task.active i task@ symbol USER_STATUS + !
         else
@@ -168,7 +178,14 @@
         symbol USER_DEBUG_BREAK of s" USER_DEBUG_BREAK " type endof
         symbol USER_DEBUG_NEXT  of s" USER_DEBUG_NEXT. " type endof
 { .endif }
-        s" ................ " type
+        symbol USER_FP          of s" FP (reserved)... " type endof
+        \ user-index slots: offset userarea_size - (u+1) cells -> U<u>
+        dup symbol USER_UBASE < if
+            s" ................ " type
+        else
+            s" U" type  symbol userarea_size over - cell / 1- [char] 0 + emit
+            s" .............. " type
+        then
         endcase
         i 1+ 2 mod 0= if cr then
     loop

@@ -37,6 +37,24 @@
 .equ USER_DEBUG_NEXT ,  14*cellsize
 .endif
 
-/* TODO: check that userarea_size is large enough */
+# locals frame pointer (reserved for locals, see locals.md)
+# slots 13-14 stay reserved without WANT_DEBUGGER, so system slots
+# are 0-15 in every build
+.equ USER_FP         ,  15*cellsize
+
+# slots 16-23 are spare for future system slots
+
 .equ userarea_size, 32 * cellsize
 .global userarea_size
+
+# user-index range (user / UVAR): index i (0 <= i < USER_VARS) is at
+# offset userarea_size - (i+1)*cellsize, i.e. 0 -> slot 31 ... 7 -> slot 24
+.equ USER_VARS       ,  8
+# lowest user-index offset (slot 24)
+.equ USER_UBASE      ,  userarea_size - USER_VARS*cellsize
+
+# the user-index range must lie above the highest system slot;
+# a new system slot above USER_FP must move this check to that slot
+.if USER_UBASE <= USER_FP
+.error "user.inc: user-index range overlaps system user slots"
+.endif
