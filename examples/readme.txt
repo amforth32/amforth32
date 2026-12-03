@@ -38,3 +38,8 @@ many.frt: Repeat the input line until a key is hit. Use it with care
 
 stack.frt: Generic stack operations. Implements a independent stack, 
    see ../tests/stack-test.frt for a Hayes test suite.
+
+blinkenlights.frt: Three tasks blink faux LEDs in panels at the top of a
+   VT100 screen while the operator prompt keeps working below. The
+   operator restyles each task's LEDs by writing to its user variables
+   (user, user@, user!). Run instructions are at the top of the file.

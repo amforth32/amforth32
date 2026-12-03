@@ -78,7 +78,10 @@ NONAME "tpile.word", TPILE_WORD /* ( -- ) emits word token prefix indicating the
 7:      .word XT_TPILE_KIND, XT_FLAGDOTCODE, XT_EQUAL, XT_DOCONDBRANCH, 8f
             STRING "WD"
             .word XT_TYPE, XT_DOBRANCH, 1f
-8:      /* otherwise */
+8:      .word XT_TPILE_KIND, XT_FLAGDOTUSER, XT_EQUAL, XT_DOCONDBRANCH, 9f
+            STRING "WR"
+            .word XT_TYPE, XT_DOBRANCH, 1f
+9:      /* otherwise */
             STRING "W?"
             .word XT_TYPE
 1:   .word XT_EXIT

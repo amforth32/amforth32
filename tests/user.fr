@@ -1,0 +1,98 @@
+\ task-scope user variables: user, user@, user! (user.md)
+\ assumes the tests run in task 0 (the operator)
+
+TESTING user
+
+0 user ua
+1 user ub
+7 user uh
+
+\ index 0 is the top slot, indexes count down
+T{ ua up@ - -> 31 cells }T
+T{ ub up@ - -> 30 cells }T
+T{ uh up@ - -> 24 cells }T
+
+\ independent variables
+T{ 1 ua !  2 ub !  ua @ ub @ -> 1 2 }T
+
+\ try user; on a throw skip the name it didn't consume
+: user? ( i "name" -- err )
+    ['] user catch dup if nip parse-name 2drop then ;
+
+T{ 8 user? ubad -> -24 }T
+T{ -1 user? ubad -> -24 }T
+T{ 7 user? uok -> 0 }T
+
+TESTING user@ user!
+
+T{ 0 task@ up@ = -> true }T
+
+\ own task: user@ / user! agree with @ / !
+T{ 42 ua !  ' ua 0 user@ -> 42 }T
+T{ 43 ' ua 0 user!  ua @ -> 43 }T
+42 ua !
+
+\ another task's copy, own copy untouched
+T{ 99 ' ua 1 user!  ' ua 1 user@ -> 99 }T
+T{ ua @ -> 42 }T
+
+\ lowest user-index slot (index 7, slot 24)
+T{ 5 ' uh 3 user!  ' uh 3 user@ -> 5 }T
+
+\ user@ reads system user variables
+T{ ' base 0 user@ -> base @ }T
+
+\ error cases
+: try-u@ ( xt n -- err )   ['] user@ catch dup if nip nip else nip then ;
+: try-u! ( x xt n -- err ) ['] user! catch dup if nip nip nip then ;
+
+T{ 10 ' base 1 try-u! -> -32 }T      \ system slot, other task
+T{ 10 ' base 0 try-u! -> -32 }T      \ system slot, own task
+T{ 0 ' handler 1 try-u! -> -32 }T
+T{ ' dup 0 try-u@ -> -32 }T          \ not a user variable
+T{ 1 ' dup 0 try-u! -> -32 }T
+T{ ' ua taskn try-u@ -> -262 }T      \ bad task number
+T{ ' ua -1 try-u@ -> -262 }T
+T{ 1 ' ua taskn try-u! -> -262 }T
+
+TESTING task#
+
+T{ task# -> 0 }T
+T{ task# task@ up@ = -> true }T
+
+TESTING task.warm clears user variables
+
+T{ 5 ' ua 2 user!  ' ua 2 user@ -> 5 }T
+T{ 2 task.warm  ' ua 2 user@ -> 0 }T
+T{ 2 task.warm  ' uh 2 user@ -> 0 }T
+
+TESTING user variables across tasks
+
+multi
+
+variable ut-seen
+variable ut-me
+: ut-run ( -- )
+    task# ut-me !
+    begin  ua @ 1+ ua !  ub @ ut-seen !  10 ms  again ;
+
+' ut-run 1 task!
+0 ' ua 1 user!
+0 ' ub 1 user!
+0 ut-seen !
+-1 ut-me !
+1 +task
+
+\ task 1 counts in its own ua; the operator's ua is untouched
+T{ 100 ms  ' ua 1 user@ 5 > -> true }T
+T{ ua @ -> 42 }T
+
+\ task# in task 1 gives 1
+T{ ut-me @ -> 1 }T
+
+\ user! into a parked task; the task sees it after pause
+T{ 77 ' ub 1 user!  100 ms  ut-seen @ -> 77 }T
+
+1 -task
+
+single

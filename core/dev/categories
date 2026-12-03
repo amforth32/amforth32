@@ -38,7 +38,7 @@ DICTIONARY:
     nfa>string nfa>xt lfa>ffa ffa>nfa xt>string >body ffa>string ffa2cfa ffa>lfa xt>ffa xt>nfa xt>lfa
     ?ip ?nfa anybranch? branch? colon? codeword? compile? condbranch? exit? literal? loop? sliteral? value? variable? xliteral?
     ip2name ip2xt
-    flag.table flag.init flag.defer flag.value flag.pvalue flag.immed flag.con flag.colon flag.dvar flag.var flag.code flag.child flag.header flag.alias
+    flag.table flag.init flag.defer flag.value flag.pvalue flag.immed flag.con flag.colon flag.dvar flag.var flag.code flag.child flag.header flag.alias flag.user
 WORDLIST:
     empty.flash empty.ram
     wordlist forth-wordlist ram-wordlist core-wordlist environment arch-wordlist
@@ -67,6 +67,7 @@ OUTPUT:
 TASKS:
     single multi +task -task task! task@ taskn task-block operator? task.warm task.warm-all release reserve vacant
     task.ds task.rs task.bt task.ua show.tasks
+    user user@ user! task#
 INTERRUPTS:
     +int -int trap@ trap- ;i in-isr? isrnop trap.init
 SYSTEM:
