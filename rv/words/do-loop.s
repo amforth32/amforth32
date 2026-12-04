@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
-HEADLESS "(loop)" , DOLOOP
+NOCODE "(loop)" , DOLOOP
   li t0, 1 # increment
   j DOPLUSLOOP1
 END DOLOOP
 
-HEADLESS "(+loop)" , DOPLUSLOOP
+NOCODE "(+loop)" , DOPLUSLOOP
   mv t0, s3 # increment
   loadtos
 DOPLUSLOOP1:

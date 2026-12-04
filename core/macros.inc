@@ -5,13 +5,14 @@
 # so that the assembler excludes them from the symbol table.
 # Using large numeric numbers for wordlist chaining to avoid conflicts
 # with numeric labels elsewhere in the code.
-# Make sure the numbers used here (9997-9999) are not used anywhere else.
+# Make sure the numbers used here (9996-9999) are not used anywhere else.
 
 # start of flash dictionary. The 0 is the stop marker.
 .macro STARTDICTNOPFA
   # .text should aready be in section amforth
   .p2align 2,0x55
 VE_NOP: .word 0
+9996: # no-wordlist
 9997: # arch-wordlist
 9998: # environment
 9999: # forth-wordlist
@@ -33,8 +34,11 @@ VALUE "environment", ENVIRONMENT, 9998b
 END ENVIRONMENT
 CONSTANT "core-wordlist", CORE_WORDLIST, core_wordlist
 END CORE_WORDLIST
+CONSTANT "no-wordlist", NO_WORDLIST, no_wordlist
+END NO_WORDLIST
 # forth-wordlist needs to be the last of the compiled words
 PVALUE "forth-wordlist", FORTH_WORDLIST, 9999b
+.set no_wordlist , 9996b
 .set core_wordlist , 9999b
 END FORTH_WORDLIST
 .endm
@@ -108,6 +112,37 @@ XT_\Label: .word \PFA
 PFA_\Label: 
 .endm
 
+/*
+    Header for words in the no-wordlist.
+    Identical to normal header except the wordlist linkage.
+*/
+.macro NOHEADERNOPFA Flags, Name, Label, PFA
+    .p2align 2,0x55
+VE_\Label:
+    .word 9996b /* LFA: Link to FFA of previous word */
+    # FFA: Flag field 
+9996: .word \Flags
+    # NFA: Name field
+    # Calculate length of name field
+    .byte .Lname_end\@ - .Lname_start\@
+    # Insert name string
+.Lname_start\@:
+    .ascii "\Name"
+    # Realign
+.Lname_end\@:
+    .p2align 2,0xaa
+    .global _\Label
+    .type _\Label, STT_FUNC
+_\Label:
+XT_\Label: .word \PFA
+.endm
+
+
+.macro NOHEADER Flags, Name, Label, PFA
+    NOHEADERNOPFA \Flags, "\Name", \Label, \PFA
+PFA_\Label: 
+.endm
+
 # Use to terminate the function block of a word definition
 .macro END Label
     .size _\Label, . - _\Label
@@ -127,19 +162,18 @@ PFA_\Label:
     HEADER Flag_colon, "\Name", \Label, DOCOLON
 .endm
 
-.macro NONAME Name, Label
-    .p2align 2,0x55
-    .word 0x03
-    .global _\Label
-    .type _\Label, STT_FUNC
-_\Label:
-XT_\Label: .word DOCOLON
-PFA_\Label: 
+.macro NOCOLON Name, Label
+    NOHEADER Flag_colon, "\Name", \Label, DOCOLON
 .endm
 
 .macro IMMED Name, Label
     HEADER Flag_immediate, \Name, \Label, DOCOLON
 .endm
+
+.macro NOIMMED Name, Label
+    NOHEADER Flag_immediate, \Name, \Label, DOCOLON
+.endm
+
 
 .macro VARIABLE Name, Label
     HEADER Flag_variable, "\Name", \Label, PFA_DOVARIABLE
@@ -154,13 +188,7 @@ PFA_\Label:
 .endm
 
 .macro NOVAR Name, Label
-    .p2align 2,0x55
-    .word 0x03
-    .global _\Label
-    .type _\Label, STT_FUNC
-_\Label:
-XT_\Label: .word PFA_DOVARIABLE
-PFA_\Label: 
+    NOHEADER Flag_variable, "\Name", \Label, PFA_DOVARIABLE
     .section amramlo,"aw",%nobits
     .balign 4
      # Capture current location counter
@@ -172,7 +200,7 @@ PFA_\Label:
 .endm
 
 .macro DVARIABLE Name, Label
-   HEADER Flag_variable, "\Name", \Label, PFA_DOVARIABLE
+    HEADER Flag_variable, "\Name", \Label, PFA_DOVARIABLE
     .section amramlo,"aw",%nobits
     .balign 4
     # Capture current location counter
@@ -183,8 +211,21 @@ PFA_\Label:
     .word \Label\()_ram             
 .endm
 
+.macro NODVAR Name, Label
+    NOHEADER Flag_variable, "\Name", \Label, PFA_DOVARIABLE
+    .section amramlo,"aw",%nobits
+    .balign 4
+    # Capture current location counter
+    .set \Label\()_ram, .           
+    .space 8
+    .section amforth
+    # Write the captured address into flash
+    .word \Label\()_ram             
+.endm
+
+
 .macro NVARIABLE Name, Label, N
-  HEADER Flag_variable, "\Name", \Label, PFA_DOVARIABLE
+    HEADER Flag_variable, "\Name", \Label, PFA_DOVARIABLE
     .section amramlo,"aw",%nobits
     .balign 4
     # Capture current location counter
@@ -196,13 +237,7 @@ PFA_\Label:
 .endm
 
 .macro NONVAR Name, Label, N
-    .p2align 2,0x55
-    .word 0x03
-    .global _\Label
-    .type _\Label, STT_FUNC
-_\Label:
-XT_\Label: .word PFA_DOVARIABLE
-PFA_\Label: 
+    NOHEADER Flag_variable, "\Name", \Label, PFA_DOVARIABLE
     .section amramlo,"aw",%nobits
     .balign 4
     # Capture current location counter
@@ -244,13 +279,7 @@ PFA_\Label:
 .endm
 
 .macro NOVAL Name, Label, Default
-    .p2align 2,0x55
-    .word 0x03
-    .global _\Label
-    .type _\Label, STT_FUNC
-_\Label:
-XT_\Label: .word PFA_DOVALUE
-PFA_\Label: 
+    NOHEADER Flag_value|Flag_init, "\Name", \Label, PFA_DOVALUE
    .section amramlo,"aw",%nobits
    .balign 4
     # Capture current location counter
@@ -266,6 +295,21 @@ PFA_\Label:
 
 .macro PVALUE Name, Label, Default
     HEADER Flag_pvalue|Flag_init, "\Name", \Label, PFA_DOVALUE
+   .section amramlo,"aw",%nobits
+   .balign 4
+    # Capture current location counter
+   .set \Label\()_ram, .          
+   .space 4
+   .section amforth
+   # Write the captured address into flash
+   .word \Label\()_ram             
+   .word \Default
+   .word XT_FETCH
+   .word XT_PV_STORE
+.endm
+
+.macro NOPVAL Name, Label, Default
+    NOHEADER Flag_pvalue|Flag_init, "\Name", \Label, PFA_DOVALUE
    .section amramlo,"aw",%nobits
    .balign 4
     # Capture current location counter
@@ -309,13 +353,7 @@ PFA_\Label:
 .endm
 
 .macro NOCON Name, Label, NUM
-    .p2align 2,0x55
-    .word 0x03
-    .global _\Label
-    .type _\Label, STT_FUNC
-_\Label:
-XT_\Label: .word PFA_DOVARIABLE
-PFA_\Label: 
+    NOHEADER Flag_constant, "\Name", \Label, PFA_DOVARIABLE
     .word \NUM
 .endm
 
@@ -324,13 +362,7 @@ PFA_\Label:
 .endm
 
 .macro NODATA Name, Label
-    .p2align 2,0x55
-    .word 0x03
-    .global _\Label
-    .type _\Label, STT_FUNC
-_\Label:
-XT_\Label: .word PFA_DODATA
-PFA_\Label: 
+    NOHEADER Flag_none, "\Name", \Label, PFA_DODATA
 .endm
 
 # ===================

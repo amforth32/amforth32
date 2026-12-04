@@ -50,11 +50,11 @@ IMMED "symbol", SYMBOL /* ( "name" -- ) emits assembler symbol token into transp
 3:    .word XT_EXIT
 END SYMBOL
 
-NONAME "tpile.kind", TPILE_KIND /* ( -- f ) word-type flags with flag.init masked off */
+NOCOLON "tpile.kind", TPILE_KIND /* ( -- f ) word-type flags with flag.init masked off */
     .word XT_FLAGDOTHEADER, XT_FLAGDOTINIT, XT_INVERT, XT_AND, XT_EXIT
 END TPILE_KIND
 
-NONAME "tpile.word", TPILE_WORD /* ( -- ) emits word token prefix indicating the word type */
+NOCOLON "tpile.word", TPILE_WORD /* ( -- ) emits word token prefix indicating the word type */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_FALSE, XT_TPILE_DATAQ, XT_STORE
         .word XT_TPILE_KIND, XT_FLAGDOTCOLON, XT_EQUAL, XT_DOCONDBRANCH, 2f
@@ -87,7 +87,7 @@ NONAME "tpile.word", TPILE_WORD /* ( -- ) emits word token prefix indicating the
 1:   .word XT_EXIT
 END TPILE_WORD
 
-NONAME "tpile.name", TPILE_NAME /* ( s -- s ) called from header to append the word name to the word token prefix */
+NOCOLON "tpile.name", TPILE_NAME /* ( s -- s ) called from header to append the word name to the word token prefix */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_2DUP, XT_BOUNDS
         .word XT_QDOCHECK,XT_DOCONDBRANCH, 1f
@@ -98,28 +98,28 @@ NONAME "tpile.name", TPILE_NAME /* ( s -- s ) called from header to append the w
 1:  .word XT_EXIT
 END TPILE_NAME
 
-NONAME "tpile.noname", TPILE_NONAME /* ( s -- ) emits noname word token followed by the name */
+NOCOLON "tpile.noname", TPILE_NOCOLON /* ( s -- ) emits noname word token followed by the name */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         STRING "WN"
         .word XT_TYPE, XT_TPILE_NAME
 1:   .word XT_EXIT
-END TPILE_NONAME
+END TPILE_NOCOLON
 
-NONAME "tpile.wxt", TPILE_WXT /* ( -- ) called after word token is emitted, emits XT token of current word */
+NOCOLON "tpile.wxt", TPILE_WXT /* ( -- ) called after word token is emitted, emits XT token of current word */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_DOLITERAL, 88, XT_EMIT /* X */
         .word XT_DP, XT_8XDOT, XT_SPACE
 1:   .word XT_EXIT
 END TPILE_WXT
 
-NONAME "tpile.end", TPILE_END /* ( -- ) called by semicolon to emit end of word token */
+NOCOLON "tpile.end", TPILE_END /* ( -- ) called by semicolon to emit end of word token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         STRING "END "
         .word XT_TYPE
 1:  .word XT_EXIT
 END TPILE_END
 
-NONAME "tpile.xt", TPILE_XT /* ( xt -- ) called when XT is compiled, emits XT token */
+NOCOLON "tpile.xt", TPILE_XT /* ( xt -- ) called when XT is compiled, emits XT token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_DUP, XT_DOLITERAL, PFA_DODATA, XT_EQUAL, XT_DOCONDBRANCH, 2f
             .word XT_TRUE, XT_TPILE_DATAQ, XT_STORE
@@ -129,14 +129,14 @@ NONAME "tpile.xt", TPILE_XT /* ( xt -- ) called when XT is compiled, emits XT to
 1:  .word XT_DROP, XT_EXIT
 END TPILE_XT
 
-NONAME "tpile.lit", TPILE_LIT /* ( x -- x ) called when literal value is compiled, emits literal token */
+NOCOLON "tpile.lit", TPILE_LIT /* ( x -- x ) called when literal value is compiled, emits literal token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_DOLITERAL, 36, XT_EMIT /* $ */
         .word XT_DUP, XT_UHEXDOT
 1:   .word XT_EXIT
 END TPILE_LIT
 
-NONAME "tpile.slit", TPILE_SLIT /* ( s -- s ) called when string literal is compiled, emits string token */
+NOCOLON "tpile.slit", TPILE_SLIT /* ( s -- s ) called when string literal is compiled, emits string token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_DOLITERAL, 83, XT_EMIT /* S */
         .word XT_2DUP, XT_BOUNDS
@@ -148,21 +148,21 @@ NONAME "tpile.slit", TPILE_SLIT /* ( s -- s ) called when string literal is comp
 1:  .word XT_EXIT
 END TPILE_SLIT
 
-NONAME "tpile.fwd", TPILE_FWD /* ( a -- a ) called by >mark, emits forward jump token  */
+NOCOLON "tpile.fwd", TPILE_FWD /* ( a -- a ) called by >mark, emits forward jump token  */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_DOLITERAL, 70, XT_EMIT /* F */
         .word XT_DUP, XT_8XDOT, XT_SPACE
 1:   .word XT_EXIT
 END TPILE_FWD
 
-NONAME "tpile.back", TPILE_BACK /* ( a -- a ) called by <resolve, emits backward jump token  */
+NOCOLON "tpile.back", TPILE_BACK /* ( a -- a ) called by <resolve, emits backward jump token  */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_DOLITERAL, 66, XT_EMIT /* B */
         .word XT_DUP, XT_8XDOT, XT_SPACE
 1:   .word XT_EXIT
 END TPILE_BACK
 
-NONAME "tpile.label", TPILE_LABEL /* ( a -- a ) called by <mark and >resolve, emits label token */
+NOCOLON "tpile.label", TPILE_LABEL /* ( a -- a ) called by <mark and >resolve, emits label token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_DOLITERAL, 76, XT_EMIT /* L */
         .word XT_DUP, XT_8XDOT, XT_SPACE

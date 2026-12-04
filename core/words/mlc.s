@@ -109,7 +109,7 @@ NOVAR "zimag",ZIMAG
 NOVAR "ccount",CCOUNT
 
 # ----------------------------------------------------------------------
-NONAME "zr_sq", ZRUNDERSQ 
+NOCOLON "zr_sq", ZRUNDERSQ 
 	.word XT_ZREAL
 	.word XT_FETCH
 	.word XT_DUP
@@ -117,7 +117,7 @@ NONAME "zr_sq", ZRUNDERSQ
 	.word XT_STARSLASH
 	.word XT_EXIT
 # ----------------------------------------------------------------------
-NONAME "zi_sq", ZIUNDERSQ 
+NOCOLON "zi_sq", ZIUNDERSQ 
 	.word XT_ZIMAG
 	.word XT_FETCH
 	.word XT_DUP
@@ -125,7 +125,7 @@ NONAME "zi_sq", ZIUNDERSQ
 	.word XT_STARSLASH
 	.word XT_EXIT
 # ----------------------------------------------------------------------
-NONAME ".char", DOTCHAR 
+NOCOLON ".char", DOTCHAR 
 	STRING "..,'~!^:;[/<&?oxox#   "
 	.word XT_DROP
 	.word XT_PLUS
@@ -136,12 +136,12 @@ NONAME ".char", DOTCHAR
 	.word XT_TYPE
 	.word XT_EXIT
 # ----------------------------------------------------------------------
-NONAME "escapes?", ESCAPESQ 
+NOCOLON "escapes?", ESCAPESQ 
 	.word XT_SUNDERESCAPE
 	.word XT_GREATER
 	.word XT_EXIT
 # ----------------------------------------------------------------------
-NONAME "count_and_test?", COUNTUNDERANDUNDERTESTQ 
+NOCOLON "count_and_test?", COUNTUNDERANDUNDERTESTQ 
 	.word XT_CCOUNT
 	.word XT_FETCH
 	.word XT_1PLUS
@@ -152,7 +152,7 @@ NONAME "count_and_test?", COUNTUNDERANDUNDERTESTQ
 	.word XT_GREATER
 	.word XT_EXIT
 # ----------------------------------------------------------------------
-NONAME "init_vars", INITUNDERVARS 
+NOCOLON "init_vars", INITUNDERVARS 
 	.word XT_DOLITERAL
 	.word 5
 	.word XT_LSHIFT
@@ -174,7 +174,7 @@ NONAME "init_vars", INITUNDERVARS
 	.word XT_STORE
 	.word XT_EXIT
 # ----------------------------------------------------------------------
-NONAME "doescape", DOESCAPE 
+NOCOLON "doescape", DOESCAPE 
 	.word XT_ZRUNDERSQ
 	.word XT_ZIUNDERSQ
 	.word XT_2DUP
@@ -208,7 +208,7 @@ DOESCAPE_0001: # else
 DOESCAPE_0002: # then
 	.word XT_EXIT
 # ----------------------------------------------------------------------
-NONAME "docell", DOCELL 
+NOCOLON "docell", DOCELL 
 	.word XT_INITUNDERVARS
 DOCELL_0001: # begin
 	.word XT_DOESCAPE
@@ -218,7 +218,7 @@ DOCELL_0001: # begin
 	.word XT_DOTCHAR
 	.word XT_EXIT
 # ----------------------------------------------------------------------
-NONAME "dorow", DOROW 
+NOCOLON "dorow", DOROW 
 	.word XT_SPACE
 	.word XT_SPACE
 	.word XT_SPACE

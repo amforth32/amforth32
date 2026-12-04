@@ -1,4 +1,4 @@
-CODEWORD "(exit)", EXIT /* (R: addr -- ) loads addr into IP; compiled by semicolon */
+NOCODE "(exit)", EXIT /* (R: addr -- ) loads addr into IP; compiled by semicolon */
   pop {FIP}
   NEXT
 END EXIT

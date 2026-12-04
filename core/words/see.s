@@ -3,7 +3,7 @@
 # SEE (Version 2) , does not disassemble CODEWORDS 
 # ----------------------------------------------------------------------
 */
-NONAME "bip", BIP 
+NOCOLON "bip", BIP 
 	.word XT_TO_R
 	.word XT_R_FETCH
 	.word XT_DP0DOTRAM
@@ -35,7 +35,7 @@ BIP_0004: /* then */
 END BIP
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.flags", SEEDOTFLAGS /* ( n -- c-addr u ) leave string indicating FFA flag */
+NOCOLON "see.flags", SEEDOTFLAGS /* ( n -- c-addr u ) leave string indicating FFA flag */
 	.word XT_DOLITERAL
 	.word 0xffff
 	.word XT_AND
@@ -140,7 +140,7 @@ SEEDOTFLAGS_0002: /* then */
 END SEEDOTFLAGS
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.header", SEEDOTHEADER 
+NOCOLON "see.header", SEEDOTHEADER 
 	.word XT_TO_R
 	.word XT_R_FETCH
 	.word XT_XT2LFA
@@ -223,7 +223,7 @@ END SEEDOTIP
 NOVAR "see.done?",SEEDOTDONEQ
 END SEEDOTDONEQ
 # ----------------------------------------------------------------------
-NONAME "see.ip++", SEEDOTIPPLUSPLUS 
+NOCOLON "see.ip++", SEEDOTIPPLUSPLUS 
 	.word XT_CELL
 	.word XT_SEEDOTIP
 	.word XT_PLUSSTORE
@@ -231,7 +231,7 @@ NONAME "see.ip++", SEEDOTIPPLUSPLUS
 END SEEDOTIPPLUSPLUS
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.line", SEEDOTLINE 
+NOCOLON "see.line", SEEDOTLINE 
 	.word XT_SEEDOTIP
 	.word XT_FETCH
 	.word XT_HEXDOT
@@ -246,7 +246,7 @@ NONAME "see.line", SEEDOTLINE
 END SEEDOTLINE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.do.exit", SEEDOTDODOTEXIT 
+NOCOLON "see.do.exit", SEEDOTDODOTEXIT 
 	.word XT_SEEDOTLINE
 	.word XT_SEEDOTIP
 	.word XT_FETCH
@@ -273,7 +273,7 @@ NONAME "see.do.exit", SEEDOTDODOTEXIT
 END SEEDOTDODOTEXIT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.do.child.exit", SEEDOTDODOTCHILDDOTEXIT 
+NOCOLON "see.do.child.exit", SEEDOTDODOTCHILDDOTEXIT 
 	.word XT_SEEDOTLINE
 	.word XT_SEEDOTIP
 	.word XT_FETCH
@@ -299,14 +299,14 @@ NONAME "see.do.child.exit", SEEDOTDODOTCHILDDOTEXIT
 END SEEDOTDODOTCHILDDOTEXIT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.any?", SEEDOTANYQ 
+NOCOLON "see.any?", SEEDOTANYQ 
 	.word XT_DROP
 	.word XT_TRUE
 	.word XT_EXIT
 END SEEDOTANYQ
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.do.slit", SEEDOTDODOTSLIT 
+NOCOLON "see.do.slit", SEEDOTDODOTSLIT 
 	.word XT_SEEDOTLINE
 	STRING "(sliteral) "
 	.word XT_TYPE
@@ -342,7 +342,7 @@ SEEDOTDODOTSLIT_0001: /* (for ?do IF required) */
 END SEEDOTDODOTSLIT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.do.xt", SEEDOTDODOTXT 
+NOCOLON "see.do.xt", SEEDOTDODOTXT 
 	.word XT_SEEDOTLINE
 	.word XT_SEEDOTIP
 	.word XT_FETCH
@@ -375,7 +375,7 @@ SEEDOTDODOTXT_0002: /* then */
 END SEEDOTDODOTXT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.do.next", SEEDOTDODOTNEXT 
+NOCOLON "see.do.next", SEEDOTDODOTNEXT 
 	.word XT_SEEDOTLINE
 	STRING "NEXT "
 	.word XT_TYPE
@@ -397,7 +397,7 @@ NONAME "see.do.next", SEEDOTDODOTNEXT
 END SEEDOTDODOTNEXT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.do.colon", SEEDOTDODOTCOLON 
+NOCOLON "see.do.colon", SEEDOTDODOTCOLON 
 	.word XT_SEEDOTLINE
 	STRING "COLON"
 	.word XT_TYPE
@@ -407,7 +407,7 @@ NONAME "see.do.colon", SEEDOTDODOTCOLON
 END SEEDOTDODOTCOLON
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.do.child", SEEDOTDODOTCHILD 
+NOCOLON "see.do.child", SEEDOTDODOTCHILD 
 	.word XT_SEEDOTLINE
 	STRING "CHILD"
 	.word XT_TYPE
@@ -417,7 +417,7 @@ NONAME "see.do.child", SEEDOTDODOTCHILD
 END SEEDOTDODOTCHILD
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.colon", SEEDOTCOLON /* ( xt -- )  */
+NOCOLON "see.colon", SEEDOTCOLON /* ( xt -- )  */
 	.word XT_DUP
 	.word XT_SEEDOTIP
 	.word XT_STORE
@@ -474,7 +474,7 @@ SEEDOTCOLON_0003: /* then */
 END SEEDOTCOLON
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.child", SEEDOTCHILD /* ( xt -- ) */
+NOCOLON "see.child", SEEDOTCHILD /* ( xt -- ) */
 	.word XT_DUP
 	.word XT_SEEDOTIP
 	.word XT_STORE
@@ -585,7 +585,7 @@ SEEDOTCHILD_0009: /* then */
 END SEEDOTCHILD
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.variable", SEEDOTVARIABLE 
+NOCOLON "see.variable", SEEDOTVARIABLE 
 	.word XT_DUP
 	.word XT_SEEDOTIP
 	.word XT_STORE
@@ -615,7 +615,7 @@ NONAME "see.variable", SEEDOTVARIABLE
 END SEEDOTVARIABLE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.value", SEEDOTVALUE 
+NOCOLON "see.value", SEEDOTVALUE 
 	.word XT_DUP
 	.word XT_SEEDOTIP
 	.word XT_STORE
@@ -645,7 +645,7 @@ NONAME "see.value", SEEDOTVALUE
 END SEEDOTVALUE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.defer", SEEDOTDEFER 
+NOCOLON "see.defer", SEEDOTDEFER 
 	.word XT_DUP
 	.word XT_SEEDOTIP
 	.word XT_STORE
@@ -673,7 +673,7 @@ NONAME "see.defer", SEEDOTDEFER
 END SEEDOTDEFER
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "see.constant", SEEDOTCONSTANT 
+NOCOLON "see.constant", SEEDOTCONSTANT 
 	.word XT_DUP
 	.word XT_SEEDOTIP
 	.word XT_STORE
@@ -699,7 +699,7 @@ NONAME "see.constant", SEEDOTCONSTANT
 	.word XT_EXIT
 END SEEDOTCONSTANT
 # ----------------------------------------------------------------------
-COLON "(see)", LPARENSEERPAREN /* ( xt -- ) deconstruct word from XT */
+NOCOLON "(see)", LPARENSEERPAREN /* ( xt -- ) deconstruct word from XT */
 	.word XT_DUP
 	.word XT_TO_R
 	.word XT_XT2FFA

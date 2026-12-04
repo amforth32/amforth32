@@ -44,7 +44,7 @@
 NOVAR "forget.prior", FORGETDOTPRIOR
 END FORGETDOTPRIOR
 # ----------------------------------------------------------------------
-NONAME "(forget)", LPARENFORGETRPAREN 
+NOCOLON "(forget)", LPARENFORGETRPAREN 
 	.word XT_TO_R
 	.word XT_2DUP
 	.word XT_R_FETCH

@@ -6,7 +6,7 @@ END EVALUATEDOTSTRLEN
 NOVAR "evaluate.str", EVALUATEDOTSTR
 END EVALUATEDOTSTR
 # ----------------------------------------------------------------------
-NONAME "evaluate.source", EVALUATEDOTSOURCE 
+NOCOLON "evaluate.source", EVALUATEDOTSOURCE 
     .word XT_EVALUATEDOTSTR
     .word XT_FETCH
     .word XT_EVALUATEDOTSTRLEN
@@ -14,7 +14,7 @@ NONAME "evaluate.source", EVALUATEDOTSOURCE
     .word XT_EXIT
 END EVALUATEDOTSOURCE
 # ----------------------------------------------------------------------
-NONAME "(evaluate)", LPARENEVALUATERPAREN /* ( a u -- ) interpret a Forth string of length u starting at address a  */
+NOCOLON "(evaluate)", LPARENEVALUATERPAREN /* ( a u -- ) interpret a Forth string of length u starting at address a  */
     .word XT_DOLITERAL
     .word XT_SOURCE
     .word XT_DEFER_FETCH

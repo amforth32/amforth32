@@ -81,7 +81,7 @@
 # 
 
 # ----------------------------------------------------------------------
-NONAME "show.xt?", SHOWDOTXTQ 
+NOCOLON "show.xt?", SHOWDOTXTQ 
 	.word XT_FETCH
 	.word XT_DOLITERAL
 	.word 0xfff
@@ -197,7 +197,7 @@ SHOWDOTXTQ_0002: # then
 	.word XT_EXIT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "show.what", SHOWDOTWHAT
+NOCOLON "show.what", SHOWDOTWHAT
 	.word XT_TO_R
 	.word XT_2DUP
 	.word XT_R_FETCH
@@ -245,7 +245,7 @@ SHOWDOTWHAT_0002: # then
 	.word XT_EXIT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "show.header", SHOWDOTHEADER 
+NOCOLON "show.header", SHOWDOTHEADER 
 	STRING "LFA..... (LFA)... FFA..... (FFA)... NFA..... XT...... (XT).... "
 	.word XT_TYPE
 	.word XT_CR

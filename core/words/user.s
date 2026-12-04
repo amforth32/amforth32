@@ -53,7 +53,7 @@ END USER
 #     dup 0 taskn within not if ENTASK throw then
 #     task@ swap >body @ swap ;
 
-NONAME "(user.chk)", USERCHK /* ( xt n -- offset ua ) check user variable xt and task n, give offset and task n's user area */
+NOCOLON "(user.chk)", USERCHK /* ( xt n -- offset ua ) check user variable xt and task n, give offset and task n's user area */
 	.word XT_OVER, XT_FETCH, XT_DOLITERAL, PFA_DOUSER, XT_EQUAL, XT_NOT
 	.word XT_DOCONDBRANCH, USERCHK_0001 /* if */
 	.word XT_DOLITERAL, ENMINV, XT_THROW

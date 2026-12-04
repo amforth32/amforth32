@@ -101,14 +101,8 @@
     HEADER Flag_none, "\Name", \Label, PFA_\Label
 .endm
 
-.macro HEADLESS Name, Label
-    .p2align 2,0x55
-    .word 0x03
-    .global _\Label
-    .type _\Label, STT_FUNC
-_\Label:
-XT_\Label: .word PFA_\Label
-PFA_\Label: 
+.macro NOCODE Name, Label
+    NOHEADER Flag_none, "\Name", \Label, PFA_\Label
 .endm
 
 .macro STARTDICT

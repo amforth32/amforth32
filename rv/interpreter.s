@@ -33,7 +33,7 @@ DO_EXECUTE:
 .size _INTERPRETER, . - _INTERPRETER
 
 .if WANT_DEBUGGER == YES
-CODEWORD "(exitd)", EXITD /* ( -- ) exit from a debugger word */
+NOCODE "(exitd)", EXITD /* ( -- ) exit from a debugger word */
         /* restore DEBUG hook */
         lw s7, USER_DEBUG_NEXT(s6)
         pop s2 /* restore FIP */

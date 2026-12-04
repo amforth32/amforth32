@@ -28,7 +28,7 @@ DO_EXECUTE:
 .size _INTERPRETER, . - _INTERPRETER
 
 .if WANT_DEBUGGER == YES
-CODEWORD "(exitd)", EXITD /* ( -- ) exit from a debugger word */
+NOCODE "(exitd)", EXITD /* ( -- ) exit from a debugger word */
         /* restore DEBUG hook */
         ldr DEBUG, [up, USER_DEBUG_NEXT]
         pop {FIP} /* restore FIP */

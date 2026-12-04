@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Helper word for 
 
-CODEWORD "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
+NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
 
     ldr     r1, =IN_ISRQ_ram        @ decrement in-isr?
     ldr     r0, [r1]

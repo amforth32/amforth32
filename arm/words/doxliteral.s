@@ -1,4 +1,4 @@
-HEADLESS "(xliteral)", DOXLITERAL            
+NOCODE "(xliteral)", DOXLITERAL            
     savetos
     ldr TOS, [FIP]
     adds FIP, #4

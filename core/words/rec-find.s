@@ -18,13 +18,13 @@ DATA "rectype-xt", RECTYPE_XT
     .word XT_2LITERAL
 END RECTYPE_XT
 
-NONAME "rword.interpret", R_WORD_INTERPRET
+NOCOLON "rword.interpret", R_WORD_INTERPRET
     .word XT_DROP 
     .word XT_EXECUTE
     .word XT_EXIT
 END R_WORD_INTERPRET
 
-NONAME "rword.compile", R_WORD_COMPILE
+NOCOLON "rword.compile", R_WORD_COMPILE
     .word XT_ZEROLESS
     .word XT_DOCONDBRANCH,1f
 .if WANT_TRANSPILER == YES

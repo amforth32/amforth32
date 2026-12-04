@@ -335,7 +335,7 @@ def generate_html_refcard(categories_file, toc_file):
                         f'<span class="long-description-tooltip" role="tooltip">{comment}</span>'
                         '</span>'
                     )
-                if not type in ['HEADLESS', 'NONAME']:
+                if not type in ['NOCODE', 'NOCOLON']:
                     table.append(f'<tr><td title="{symbol}">{name}</td><td>{type}</td><td>{sig}</td><td>{desc}{long_description}</td><td class="location" data-copy-path="{loc}" tabindex="0" role="button" aria-label="Copy location {loc}" title="Click to copy">{loc}</td></tr>')
             else:
                 name = html.escape(word)

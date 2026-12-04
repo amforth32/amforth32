@@ -30,7 +30,7 @@ END FLASH_ERASE
 
 .ifdef FLUSH_REQUIRED
 
-NONAME "(flush)", DOFLUSH 
+NOCOLON "(flush)", DOFLUSH 
 	.word XT_MEMMODE
 	.word XT_DOCONDBRANCH, 1f /* if */
     .word XT_DP_CACHE
@@ -61,7 +61,7 @@ COLON "flush", FLUSH /* ( -- ) force flush (write) of flash.cache */
     .word XT_EXIT
 END FLUSH
 
-NONAME "flash.flush", FLASHDOTFLUSH /* ( -- ) force flush (write) of flash.cache */
+NOCOLON "flash.flush", FLASHDOTFLUSH /* ( -- ) force flush (write) of flash.cache */
     .word XT_DALIGN
 .ifdef FLUSH_REQUIRED
     .word XT_DOFLUSH 
@@ -72,7 +72,7 @@ END FLASHDOTFLUSH
 # ----------------------------------------------------------------------
 # NFF3
 
-NONAME "ram>flash", RAM2FLASH /* ( -- ) assign defer targets for flash mode (memmode=true) */
+NOCOLON "ram>flash", RAM2FLASH /* ( -- ) assign defer targets for flash mode (memmode=true) */
 	.word XT_DOXLITERAL
 	.word XT_TILDECCOMMA
 	.word XT_DOXLITERAL
@@ -95,7 +95,7 @@ NONAME "ram>flash", RAM2FLASH /* ( -- ) assign defer targets for flash mode (mem
 END RAM2FLASH
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "flash>ram", FLASH2RAM /* ( -- ) assign defer targets for RAM mode (memmode=false) */
+NOCOLON "flash>ram", FLASH2RAM /* ( -- ) assign defer targets for RAM mode (memmode=false) */
 	.word XT_DOXLITERAL
 	.word XT_CARETCCOMMA
 	.word XT_DOXLITERAL

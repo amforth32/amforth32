@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-NONAME "?sign", QSIGN
+NOCOLON "?sign", QSIGN
 
     .word XT_OVER 
     .word XT_CFETCH

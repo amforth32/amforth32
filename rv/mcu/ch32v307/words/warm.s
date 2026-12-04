@@ -81,7 +81,7 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
 END WARM
 
 # .if WANT_USB_OPERATOR
-# NONAME "init.usb.operator", INIT_USB_OPERATOR
+# NOCOLON "init.usb.operator", INIT_USB_OPERATOR
 #   /* DEFER "emit", EMIT, XT_USB_EMIT_PAUSE */
 #   .word XT_DOLITERAL, XT_USB_EMIT_PAUSE, XT_DOLITERAL, XT_EMIT, XT_CELLPLUS, XT_FETCH, XT_STORE
 #   /* DEFER "emit?",EMITQ, XT_USB_EMITQ */

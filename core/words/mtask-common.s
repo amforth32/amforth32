@@ -84,7 +84,7 @@ END OPERATORQ
 
 #======================================================================
 # :~ init-task \# ( n -- ) configure task block for task n
-NONAME "init-task", INITMINUSTASK /* ( n -- ) configure task block for task n */
+NOCOLON "init-task", INITMINUSTASK /* ( n -- ) configure task block for task n */
     # task@ >r
     .word XT_TASKAT, XT_TO_R
     # r@ symbol USER_XT  +  @ >body r@ symbol USER_IP + !
@@ -103,7 +103,7 @@ END INITMINUSTASK
 
 #======================================================================
 # :~ init-uvars \# ( n -- ) zero the user-index slots of task n
-NONAME "init-uvars", INITMINUSUVARS /* ( n -- ) zero the user-index slots of task n */
+NOCOLON "init-uvars", INITMINUSUVARS /* ( n -- ) zero the user-index slots of task n */
     # task@ symbol USER_UBASE +
     .word XT_TASKAT, XT_DOLITERAL, USER_UBASE, XT_PLUS
     # symbol USER_VARS 0 ?do  0 over i cells + !  loop
@@ -171,7 +171,7 @@ END TASKDOTWARMMINUSALL
 
 #======================================================================
 # :~ init-user \# ( -- )
-NONAME "init-user", INITMINUSUSER /* ( -- )  */
+NOCOLON "init-user", INITMINUSUSER /* ( -- )  */
 
     # \ set the UP register to TASK0
     # symbol RAM_TASK0 up!
@@ -552,7 +552,7 @@ END SHOWDOTTASKS
 
 #======================================================================
 # :~ trace.bt \# ( -- ) show saved backtrace of current task
-NONAME "trace.bt", TRACEDOTBT /* ( -- ) show saved backtrace of current task */
+NOCOLON "trace.bt", TRACEDOTBT /* ( -- ) show saved backtrace of current task */
 /*
    Uses saved RSP and IP from UA to interpret contents of the trace_stack
    that was previously saved with task.save.trace.

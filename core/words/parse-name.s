@@ -7,7 +7,7 @@ COLON "parse-name", PARSENAME /* ( "name" -- s ) parse whitespace delimited stri
     .word XT_EXIT
 END PARSENAME
 
-NONAME "skipscanchar", SKIPSCANCHAR /* ( c "name" -- s ) */
+NOCOLON "skipscanchar", SKIPSCANCHAR /* ( c "name" -- s ) */
     .word XT_TO_R
     .word XT_SOURCE 
     .word XT_TO_IN 

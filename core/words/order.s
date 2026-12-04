@@ -24,6 +24,16 @@ DATA "order.only", ORDERDOTONLY /* RAM dictionary mode search order */
 .word XT_ENVIRONMENT
 END ORDERDOTONLY
 
+DATA "order.nonly", ORDERDOTNONLY /* RAM and NO-words search order */
+.word 5
+.word XT_RAM_WORDLIST
+.word XT_FORTH_WORDLIST
+.word XT_ARCH_WORDLIST
+.word XT_ENVIRONMENT
+.word XT_NO_WORDLIST
+END ORDERDOTNONLY
+
+
 # This is only words assembled at build time 
 
 DATA "order.core" , ORDERDOTCORE /* core words only search order */
@@ -64,7 +74,15 @@ COLON "only" , ONLY /* ( -- ) set search order to RAM dictionary mode */
       .word XT_EXIT
 END ONLY
 
-NONAME "(order)" , DOORDER
+COLON "nonly" , NONLY /* ( -- ) set search order to RAM & NO-words */
+      .word XT_DOXLITERAL
+      .word XT_ORDERDOTNONLY
+      .word XT_DOTO
+      .word XT_CFG_ORDER
+      .word XT_EXIT
+END NONLY
+
+NOCOLON "(order)" , DOORDER
 
       .word XT_DUP
       .word XT_HEXDOT

@@ -13,7 +13,7 @@ CODEWORD "qqq" , QQQ
          jal qqq
          NEXT
 
-HEADLESS "(f.)" , LPARENFDOTRPAREN
+NOCODE "(f.)" , LPARENFDOTRPAREN
          fmv.w.x fa0, s3 
          jal print_float
          loadtos

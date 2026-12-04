@@ -12,7 +12,7 @@ IMMED "to", TO
     .word XT_EXIT
 END TO
 
-NONAME "(to)", DOTO
+NOCOLON "(to)", DOTO
     .word XT_R_FROM
     .word XT_DUP
     .word XT_CELLPLUS
@@ -22,7 +22,7 @@ NONAME "(to)", DOTO
     .word XT_EXIT
 END DOTO
 
-NONAME "(to1)", DOTO1
+NOCOLON "(to1)", DOTO1
     .word XT_CELLPLUS
     .word XT_DUP, XT_FETCH, XT_SWAP
     .word XT_CELLPLUS

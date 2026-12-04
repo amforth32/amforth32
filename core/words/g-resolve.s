@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-NONAME ">resolve", GRESOLVE /* ( addr -- ) resolve forward jump at addr to dp */
+NOCOLON ">resolve", GRESOLVE /* ( addr -- ) resolve forward jump at addr to dp */
 .if WANT_TRANSPILER == YES
     .word XT_TPILE_LABEL
 .endif

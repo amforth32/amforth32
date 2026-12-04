@@ -1,5 +1,5 @@
 
-HEADLESS "(variable)", DOVARIABLE
+NOCODE "(variable)", DOVARIABLE
   savetos
   ldr TOS, [FW]
   NEXT

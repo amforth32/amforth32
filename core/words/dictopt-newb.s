@@ -3,7 +3,7 @@
 # transpiling dictopt-newb.f on 2026/03/13 19:41:17
 # \ SPDX-License-Identifier: GPL-3.0-only
 # 
-# : xt>nfa \# ( xt -- nfa | 0 )  Given XT find NFA , 0 if not found, [NFA]==3 if NONAME|HEADLESS
+# : xt>nfa \# ( xt -- nfa | 0 )  Given XT find NFA , 0 if not found, [NFA]==3 if NOCOLON|NOCODE
 # 
 #     \ move cell by cell towards lower address until first byte of current
 #     \ cell + address of cell is equal to the xt (which is an address)
@@ -91,7 +91,7 @@
 # 
 
 # ----------------------------------------------------------------------
-COLON "xt>nfa", XT2NFA /* ( xt -- nfa | 0 )  Given XT find NFA , 0 if not found, [NFA]==3 if NONAME|HEADLESS  */
+COLON "xt>nfa", XT2NFA /* ( xt -- nfa | 0 )  Given XT find NFA , 0 if not found, [NFA]==3 if NOCOLON|NOCODE  */
 .if RA_FLASH == YES
 XT2NFA_0001: /* begin */
 	.word XT_DUP

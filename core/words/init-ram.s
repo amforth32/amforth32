@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-NONAME "init-ram", INIT_RAM /* ( -- ) startup/reset RAM initialization */
+NOCOLON "init-ram", INIT_RAM /* ( -- ) startup/reset RAM initialization */
 
     .word XT_INITMINUSUSER 
 
@@ -9,7 +9,7 @@ NONAME "init-ram", INIT_RAM /* ( -- ) startup/reset RAM initialization */
     .word XT_EXIT
 END INIT_RAM
 
-NONAME "(inits)", DOINITS /* ( ffa -- f ) initialize any value or defer (flag_init) with its default value */
+NOCOLON "(inits)", DOINITS /* ( ffa -- f ) initialize any value or defer (flag_init) with its default value */
     .word XT_DUP
     .word XT_FETCH, XT_DOLITERAL, Flag_init, XT_DUP,XT_ROT,XT_AND,XT_EQUAL
     .word XT_DOCONDBRANCH, 1f

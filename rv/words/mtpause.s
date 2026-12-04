@@ -1,4 +1,4 @@
-HEADLESS "task.save", TASK_SAVE /* ( -- ) save current task state into UA */
+NOCODE "task.save", TASK_SAVE /* ( -- ) save current task state into UA */
     sw s4, USER_SP(s6)
     sw s5, USER_RP(s6)
     sw s2, USER_IP(s6)
@@ -6,7 +6,7 @@ HEADLESS "task.save", TASK_SAVE /* ( -- ) save current task state into UA */
     NEXT
 END TASK_SAVE
 
-HEADLESS "task.save.trace", TASK_SAVE_TRACE /* ( -- ) save current task return stack */
+NOCODE "task.save.trace", TASK_SAVE_TRACE /* ( -- ) save current task return stack */
 /*
     The stack is copied into shared trace_stack, so backtrace should be generated promptly
 */
@@ -24,7 +24,7 @@ HEADLESS "task.save.trace", TASK_SAVE_TRACE /* ( -- ) save current task return s
 END TASK_SAVE_TRACE
     
 
-HEADLESS "mtpause", MTPAUSE
+NOCODE "mtpause", MTPAUSE
 
     /* No task switch inside an interrupt handler: in-isr? counts the
        Forth handlers that are running (+1 in isrstub, -1 in (exiti)) */
