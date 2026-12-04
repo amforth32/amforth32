@@ -22,11 +22,18 @@
 #  104        PLIC claim id, 0 if none
 #  108        mepc
 #  112        mstatus
+#  116		  debug_break if WANT_DEBUGGER
 
 .equ TF_CLAIM   , 104
 .equ TF_MEPC    , 108
 .equ TF_MSTATUS , 112
+
+.if WANT_DEBUGGER == YES
+.equ TF_DEBUG_BREAK , 116
+.equ TF_SIZE    	, 120
+.else
 .equ TF_SIZE    , 116
+.endif
 
 .section .init
 _start:

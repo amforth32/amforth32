@@ -35,6 +35,13 @@ faulthandler:
 isrstub:
     push    {r4-r11, lr}
 
+    /* get the handler from the forth vector table */
+    mrs     r0, ipsr
+    ldr     r1, =RAM_lower_ram_vector
+    ldr     FW, [r1, r0, lsl #2]    @ FW = XT for this exception
+    cmp     FW, #0                  @ null — no handler?
+    beq     stub_exit
+
     /* save sp on the now inactive task return stack,
       so that we can reliably restore the saved registers in (exiti) */
     mrs r0, PSP
@@ -46,15 +53,15 @@ isrstub:
     str r1, [r0, #-4]!
     mov r2, #0
     str r2, [UP, #USER_DEBUG_BREAK]
+    mov DEBUG, 0
 .endif
     msr PSP, r0
 
-    /* get the handler from the forth vector table */
-    mrs     r0, ipsr
-    ldr     r1, =RAM_lower_ram_vector
-    ldr     FW, [r1, r0, lsl #2]    @ FW = XT for this exception
-    cmp     FW, #0                  @ null — no handler?
-    beq     stub_exit
+    ldr     r1, =IN_ISRQ_ram        @ increment in-isr?
+    ldr     r0, [r1]
+    add     r0, #1
+    str     r0, [r1]
+
     b       DO_EXECUTE              @ enter word via inner interpreter
 
 stub_exit:

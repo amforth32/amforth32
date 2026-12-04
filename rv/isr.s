@@ -117,7 +117,13 @@ isrstub:
 	sw t1, 0(t0)
 
 	mv s1, t2                      # XT of the Forth handler
-	mv s7, zero                    # keep the debugger out of the handler
+.if WANT_DEBUGGER == YES
+    /* make sure debugger is disabled */
+    lw t0, USER_DEBUG_BREAK(s6)
+    sw zero, USER_DEBUG_BREAK(s6)
+    sw t0, TF_DEBUG_BREAK(s11)
+    mv s7, zero
+.endif
 	mv s5, s11                     # handler RS starts below its frame
 	j DO_EXECUTE                   # ;i compiles the return (exiti)
 

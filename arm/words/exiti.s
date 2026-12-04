@@ -3,6 +3,11 @@
 
 CODEWORD "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
 
+    ldr     r1, =IN_ISRQ_ram        @ decrement in-isr?
+    ldr     r0, [r1]
+    sub     r0, 1
+    str     r0, [r1]
+
      # the `b DO_EXECUTE` ends up in DO_COLON because that's the XT of the ISR word.
      # DO_COLON will push FIP to the return stack before executing the word.
      # so we need to compensate for that push here, otherwise the pop that follows
