@@ -460,7 +460,7 @@ class AMForth(object):
         "VARIABLE","WHILE","WORD","XOR","[CHAR]",
         # *** Wordset CORE-EXT
         ".R","0<>",
-        "0>","2>R","2R>","2R@",":NONAME","?DO","AGAIN","C\"",
+        "0>","2>R","2R>","2R@",":NOCOLON","?DO","AGAIN","C\"",
         "CASE","COMPILE,","ENDCASE","ENDOF","ERASE","FALSE",
         "HEX","MARKER","NIP","OF","PAD","PARSE","PICK","REFILL",
         "RESTORE-INPUT","ROLL","SAVE-INPUT","SOURCE-ID","TO",
@@ -1576,7 +1576,7 @@ additional definitions (e.g. register names)
                     case 'D':
                         print(f'DATA "{name}"', end="")
                     case 'N':
-                        print(f'NONAME "{name}"', end="")                    
+                        print(f'NOCOLON "{name}"', end="")                    
                     case _:
                         msg = f'Unrecognized word type {type}, word "{name}"'
                         self.progress_callback("Error", None,  msg)

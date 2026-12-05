@@ -1,4 +1,4 @@
-HEADLESS "(defer)", DODEFER
+NOCODE "(defer)", DODEFER
   ldr FW, [FW]
   ldr FW, [FW]
   b DO_EXECUTE

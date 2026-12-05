@@ -71,7 +71,7 @@ THROWERR EFCACHE,  -256 , "flash.cache is misaligned"
 THROWERR EFCELLA,  -257 , "attempt to allot outside flash.cell"
 THROWERR EFWADDR,  -258 , "attempt to write below flash limit"
 THROWERR ENFAZ,    -259 , "NFA is not found"
-THROWERR ENFANN,   -260 , "NFA is from NONAME or HEADLESS"
+THROWERR ENFANN,   -260 , "NFA is from NOCOLON or NOCODE"
 THROWERR EALIALI,  -261 , "attempt to alias an alias"
 THROWERR ENTASK,   -262 , "invalid task number"
 THROWERR ENOISR,   -263 , "no isr handler"
@@ -87,7 +87,7 @@ THROWERR ETPSYM,   -1000 , "tpile: raw symbol"
 CONSTANT "err-wordlist" , ERR_WORDLIST , 9990b
 
 # ----------------------------------------------------------------------
-NONAME "(err?)", LPARENERRQRPAREN 
+NOCOLON "(err?)", LPARENERRQRPAREN 
 	.word XT_TO_R
 	.word XT_R_FETCH
 	.word XT_FETCH

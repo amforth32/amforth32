@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-HEADLESS "(exit)", EXIT /* (R: addr -- ) loads addr into IP; compiled by semicolon */
+NOCODE "(exit)", EXIT /* (R: addr -- ) loads addr into IP; compiled by semicolon */
   pop s2   # IP
   NEXT
 END EXIT

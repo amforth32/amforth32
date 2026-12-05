@@ -158,6 +158,7 @@ build/%.toc: build/%.dep
 	@echo 'VALUE "forth-wordlist", FORTH_WORDLIST /* FFA of last word; system default wordlist */ @ core/macros.inc' >>$@
 	@echo 'VALUE "arch-wordlist", ARCH_WORDLIST /* FFA of last word; architecture specific words */ @ core/macros.inc' >>$@
 	@echo 'CONSTANT "core-wordlist", CORE_WORDLIST /* FFA of last word; core words compiled at build time */ @ core/macros.inc' >>$@
+	@echo 'CONSTANT "no-wordlist", NO_WORDLIST /* FFA of last word; core no-words compiled at build time */ @ core/macros.inc' >>$@
 
 build/%.txt: build/%.toc
 	@echo "REBUILD $@"

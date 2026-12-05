@@ -1,9 +1,9 @@
-HEADLESS "(loop)", DOLOOP
+NOCODE "(loop)", DOLOOP
   ldr r1, =#1 @ increment
   b 1f
 END DOLOOP
 
-HEADLESS "(+loop)", DOPLUSLOOP
+NOCODE "(+loop)", DOPLUSLOOP
   poptos r1 @ increment
 1:
   loadindex r0

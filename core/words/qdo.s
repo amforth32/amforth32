@@ -10,7 +10,7 @@ IMMED "?do", QDO /* ( n1 n2 -- )(R: -- | loop-sys )(C: -- a1 )(L: -- 0 a2 ) n1=l
     .word XT_EXIT
 END QDO
 
-COLON "(qdocheck)", QDOCHECK
+NOCOLON "(qdocheck)", QDOCHECK
     .word XT_2DUP
     .word XT_EQUAL
     .word XT_DUP

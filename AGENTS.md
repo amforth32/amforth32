@@ -32,7 +32,7 @@ Cross-toolchain defaults and setup are defined in `arm/dev/Makefile` and `rv/dev
 
 - Read the nearest `readme.md`, target Makefile, and relevant `config.inc`, `dict_*.inc`, and linker script before changing target behavior. The root and `core/readme.md` explain the overall layout and assembly model.
 - Preserve the source layering: common functionality belongs in `core/`, CPU-specific code in `arm/` or `rv/`, and board/peripheral code in the relevant `mcu/<target>/` directory.
-- A Forth word's same-line definition comment supplies its stack signature and reference-card description. Keep it in `/* ... */` form for compatibility with both assemblers. Close word definitions with the matching `END` macro; give `NONAME` and `HEADLESS` invocations their required name.
+- A Forth word's same-line definition comment supplies its stack signature and reference-card description. Keep it in `/* ... */` form for compatibility with both assemblers. Close word definitions with the matching `END` macro; give `NOCOLON` and `NOCODE` invocations their required name.
 - Native code words are architecture-specific; ITC/colon words can be shared. Check dictionary include selection before adding a word so the correct targets include it.
 - Linker scripts define symbols resolved at link time. Do not use linker-defined symbols where assembler-time immediate constants are required.
 - ARM code is Thumb-2. Code-word entry points and cross-file jump targets must preserve Thumb interworking conventions described in `arm/readme.md`.

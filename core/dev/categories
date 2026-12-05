@@ -32,22 +32,21 @@ STRING:
     search sift bounds compare count
     cfg-recognizer forth-recognizer split rectype-split rec-split rec-num rectype-dnum rectype-num rectype-xt rec-find rectype-null recognize
 DICTIONARY:
-    ' c, , h, (c,) (,) s, chkdalign reveal newest latest 
-    value to (to) is variable constant :noname :immed header nvariable synonym
+    ' c, , h, s, compile, chkdalign reveal newest latest 
+    value to is variable constant :noname :immed header nvariable synonym
     find find-xt forget words execute evaluate
     nfa>string nfa>xt lfa>ffa ffa>nfa xt>string >body ffa>string ffa2cfa ffa>lfa xt>ffa xt>nfa xt>lfa
-    ?ip ?nfa anybranch? branch? colon? codeword? compile? condbranch? exit? literal? loop? sliteral? value? variable? xliteral?
-    ip2name ip2xt
+    ?ip ?nfa ip2name ip2xt
     flag.table flag.init flag.defer flag.value flag.pvalue flag.immed flag.con flag.colon flag.dvar flag.var flag.code flag.child flag.header flag.alias flag.user
 WORDLIST:
     empty.flash empty.ram
-    wordlist forth-wordlist ram-wordlist core-wordlist environment arch-wordlist
+    wordlist forth-wordlist ram-wordlist core-wordlist environment arch-wordlist no-wordlist
     current get-current set-current wlscope search-wordlist show-wordlist traverse-wordlist
-    order cfg-order only core forth order.forth order.core order.only 
+    order cfg-order only core forth nonly order.forth order.core order.only order.nonly
     previous set-order get-order order.table  top> >top top
 COMPILER:
     : ; ( \# \ recurse postpone immediate state
-    create <builds builds> does> char [ ] ['] [compile] [char] 
+    create <builds builds> does> char [ ] ['] [compile] [char] [defined] [undefined]
     compile xliteral literal 2literal sliteral
     Udefer! Udefer@ defer! defer@ defer
 FLOW:
@@ -66,6 +65,7 @@ OUTPUT:
     <# sign #s # hold #> hld pad
 TASKS:
     single multi +task -task task! task@ taskn task-block operator? task.warm task.warm-all release reserve vacant
+    task.active task.suspended task.failed task.active? task.suspended? task.failed?
     task.ds task.rs task.bt task.ua show.tasks
     user user@ user! task#
 INTERRUPTS:
@@ -76,11 +76,12 @@ SYSTEM:
     set-base bases .ready .ok .input .error
     first-boot.done ?first-boot first-boot.marker first-boot.start
 TOOLS:
-    .s .k .rs .bt .itc .ip dump ?ascii vdump break debug+ debug- || see 
-    show show.flash show.page show.ram show.tasks
+    .s .k .rs .bt .itc .ip dump ?ascii vdump
+    || see show show.flash show.page show.ram show.tasks
+    break debug+ debug- debug.break ;d debug.next debug.rdepth debug.step debug_buf
     tpile+ tpile- tpile tpile.data? symbol :~
 FLASH:
-    flash.cell flash.page flash.erased flash.start flash.low flash.max flash.erase flush naligned !i
+    flash.cell flash.page flash.erased flash.start flash.low flash.max flash.erase flush naligned !i init.dp.flash
     pv.do pv.init vaddr pv.store pvp pv.reset-hard 2!pvf
     pvflash.start pvflash.size pvflash.page pvflash.cell pvflash.erased pvflash.erase
     pvarena.size pvarena.init pvarena.swap pvarena.erase pvarena pvarena.dormant pvarena1 pvarena2

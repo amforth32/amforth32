@@ -1,4 +1,4 @@
-HEADLESS "(value)", DOVALUE
+NOCODE "(value)", DOVALUE
   savetos
   ldr TOS, [FW]
   ldr TOS, [TOS]

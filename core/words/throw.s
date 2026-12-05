@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 # :~ suspend
-NONAME "suspend", SUSPEND
+NOCOLON "suspend", SUSPEND
     # task.failed up@ symbol USER_STATUS + ! ;
     .word XT_TASKDOTFAILED, XT_UP_FETCH, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE, XT_EXIT
 END SUSPEND

@@ -3,7 +3,7 @@
 DEFER ".error", PROMPTERROR, XT_PROMPTERROR_DEFAULT
 END PROMPTERROR
 
-NONAME ".error.default", PROMPTERROR_DEFAULT
+NOCOLON ".error.default", PROMPTERROR_DEFAULT
 .if WANT_THROWTXT == YES
     # it is important that there is no task switch (pause)
     # before TRACEDOTBT is called, otherwise the UA state

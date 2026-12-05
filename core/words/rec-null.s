@@ -6,6 +6,6 @@ DATA "rectype-null", RECTYPE_NULL
     .word XT_FAIL
 END RECTYPE_NULL
 
-NONAME "fail", FAIL
+NOCOLON "fail", FAIL
     .word XT_DOLITERAL, -13, XT_THROW
 END FAIL

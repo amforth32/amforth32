@@ -7,7 +7,7 @@ END VPDOTMAX
 PVALUE    "vp"     , VP       , vp0 /* RAM pool pointer */
 END VP
 
-NONAME "ram,", RAMCOMMA /* ( x -- ) allocate 1 cell in RAM, store x in it, compile the address into the dictionary */
+NOCOLON "ram,", RAMCOMMA /* ( x -- ) allocate 1 cell in RAM, store x in it, compile the address into the dictionary */
     .word XT_MEMMODE, XT_DOCONDBRANCH, 1f
         /* we are in flash mode, allocate space in RAM pool */
         .word XT_VP, XT_SWAP, XT_OVER, XT_STORE /* store x at VP */
@@ -36,7 +36,7 @@ END RAMCOMMA
 # 
 
 # ----------------------------------------------------------------------
-NONAME "nram,", NRAMCOMMA /* ( x n -- ) allocate n cells in ram, store x in each , store starting RAM address in dictionary  */
+NOCOLON "nram,", NRAMCOMMA /* ( x n -- ) allocate n cells in ram, store x in each , store starting RAM address in dictionary  */
 	.word XT_MEMMODE
 	.word XT_DOCONDBRANCH,NRAMCOMMA_0001 /* if */
 	.word XT_DUP

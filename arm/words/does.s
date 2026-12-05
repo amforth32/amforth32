@@ -38,7 +38,7 @@ Child's CFA must point to machine code that will
   .word XT_EXIT
 END DOES
 
-COLON "(does)", DODOES /* (R: addr -- ) addr of the synthetic jump after (does), stored in child's CFA */
+NOCOLON "(does)", DODOES /* (R: addr -- ) addr of the synthetic jump after (does), stored in child's CFA */
 /*
   (does) is compiled into the parent word's definition and is executed
   when the parent word is invoked to create a child word.
@@ -76,7 +76,7 @@ COLON "(does)", DODOES /* (R: addr -- ) addr of the synthetic jump after (does),
    .word XT_EXIT
 END DODOES
 
-CODEWORD "(xdoes)", XDODOES /* ( -- u) prepares interpreter state for execution of the DOES> wordlist, u is child's PFA */
+NOCODE "(xdoes)", XDODOES /* ( -- u) prepares interpreter state for execution of the DOES> wordlist, u is child's PFA */
   /* W register has child's PFA, push it to TOS */ 
   pushtos FW
   /* IP points to the next word after child's call site,

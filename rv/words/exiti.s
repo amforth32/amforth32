@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-HEADLESS "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
+NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
 
      # QEMU has no HPE: restore the whole frame saved by isrstub
 

@@ -1,4 +1,4 @@
-HEADLESS "(do)", DODO
+NOCODE "(do)", DODO
     @ save loopsys
     loadindex r0
     loadlimit r1

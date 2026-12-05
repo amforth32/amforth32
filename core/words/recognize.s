@@ -14,7 +14,7 @@ COLON "recognize", RECOGNIZE /* (addr len recstack -- i*x rectype-? | rectype-nu
     .word XT_EXIT
 END RECOGNIZE
 
-NONAME "(recognize)", DORECOGNIZE
+NOCOLON "(recognize)", DORECOGNIZE
    .word XT_ROT
    .word XT_ROT
    .word XT_2DUP 

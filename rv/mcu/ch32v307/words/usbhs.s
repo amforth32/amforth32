@@ -24,7 +24,7 @@ END USBDOTSUSPDOTCOUNT
 NOVAR "usb.other.count", USBDOTOTHERDOTCOUNT
 END USBDOTOTHERDOTCOUNT
 # ----------------------------------------------------------------------
-NONAME "usb.zero", USBDOTZERO /* ( -- ) zero usb debug stats */
+NOCOLON "usb.zero", USBDOTZERO /* ( -- ) zero usb debug stats */
 	.word XT_ZERO
 	.word XT_USBDOTINTDOTCOUNT
 	.word XT_STORE
@@ -47,7 +47,7 @@ NONAME "usb.zero", USBDOTZERO /* ( -- ) zero usb debug stats */
 END USBDOTZERO
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "usb.stats", USBDOTSTATS /* ( -- ) usb debug stats  */
+NOCOLON "usb.stats", USBDOTSTATS /* ( -- ) usb debug stats  */
 	.word XT_USBDOTINTDOTCOUNT
 	.word XT_FETCH
 	.word XT_DOT
@@ -110,7 +110,7 @@ END EP2UNDERTXUNDERBUF
 NONVAR "EP3_TX_buf", EP3UNDERTXUNDERBUF, 16
 END EP3UNDERTXUNDERBUF
 # ----------------------------------------------------------------------
-NONAME "rb-empty?", RBMINUSEMPTYQ 
+NOCOLON "rb-empty?", RBMINUSEMPTYQ 
 	.word XT_RBMINUSHEAD
 	.word XT_FETCH
 	.word XT_RBMINUSTAIL
@@ -120,7 +120,7 @@ NONAME "rb-empty?", RBMINUSEMPTYQ
 END RBMINUSEMPTYQ
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "rb-full?", RBMINUSFULLQ 
+NOCOLON "rb-full?", RBMINUSFULLQ 
 	.word XT_RBMINUSHEAD
 	.word XT_FETCH
 	.word XT_1PLUS
@@ -133,7 +133,7 @@ NONAME "rb-full?", RBMINUSFULLQ
 END RBMINUSFULLQ
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "rb-count", RBMINUSCOUNT 
+NOCOLON "rb-count", RBMINUSCOUNT 
 	.word XT_RBMINUSHEAD
 	.word XT_FETCH
 	.word XT_RBMINUSTAIL
@@ -145,7 +145,7 @@ NONAME "rb-count", RBMINUSCOUNT
 END RBMINUSCOUNT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "rb-push", RBMINUSPUSH 
+NOCOLON "rb-push", RBMINUSPUSH 
 	.word XT_RBMINUSHEAD
 	.word XT_FETCH
 	.word XT_DUP
@@ -174,7 +174,7 @@ RBMINUSPUSH_0001: /* then */
 END RBMINUSPUSH
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "rb-pop", RBMINUSPOP 
+NOCOLON "rb-pop", RBMINUSPOP 
 	.word XT_RBMINUSTAIL
 	.word XT_FETCH
 	.word XT_DUP
@@ -191,7 +191,7 @@ NONAME "rb-pop", RBMINUSPOP
 END RBMINUSPOP
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "tb-empty?", TBMINUSEMPTYQ 
+NOCOLON "tb-empty?", TBMINUSEMPTYQ 
 	.word XT_TBMINUSHEAD
 	.word XT_FETCH
 	.word XT_TBMINUSTAIL
@@ -201,7 +201,7 @@ NONAME "tb-empty?", TBMINUSEMPTYQ
 END TBMINUSEMPTYQ
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "tb-full?", TBMINUSFULLQ 
+NOCOLON "tb-full?", TBMINUSFULLQ 
 	.word XT_TBMINUSHEAD
 	.word XT_FETCH
 	.word XT_1PLUS
@@ -214,7 +214,7 @@ NONAME "tb-full?", TBMINUSFULLQ
 END TBMINUSFULLQ
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "tb-count", TBMINUSCOUNT 
+NOCOLON "tb-count", TBMINUSCOUNT 
 	.word XT_TBMINUSHEAD
 	.word XT_FETCH
 	.word XT_TBMINUSTAIL
@@ -226,7 +226,7 @@ NONAME "tb-count", TBMINUSCOUNT
 END TBMINUSCOUNT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "tb-push", TBMINUSPUSH 
+NOCOLON "tb-push", TBMINUSPUSH 
 	.word XT_TBMINUSHEAD
 	.word XT_FETCH
 	.word XT_DUP
@@ -255,7 +255,7 @@ TBMINUSPUSH_0001: /* then */
 END TBMINUSPUSH
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "tb-pop", TBMINUSPOP 
+NOCOLON "tb-pop", TBMINUSPOP 
 	.word XT_TBMINUSTAIL
 	.word XT_FETCH
 	.word XT_DUP
@@ -314,7 +314,7 @@ COLON "-irq", MINUSIRQ
 END MINUSIRQ
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "+usbhs.clk", PLUSUSBHSDOTCLK 
+NOCOLON "+usbhs.clk", PLUSUSBHSDOTCLK 
 	.word XT_DOLITERAL
 	.word 3506438144 /* USBHS_CFGR2_VAL (inline constant) */
 	.word XT_DOLITERAL
@@ -331,7 +331,7 @@ NONAME "+usbhs.clk", PLUSUSBHSDOTCLK
 END PLUSUSBHSDOTCLK
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "usb-delay", USBMINUSDELAY 
+NOCOLON "usb-delay", USBMINUSDELAY 
 	.word XT_DOLITERAL
 	.word 1000
 	.word XT_ZERO
@@ -343,7 +343,7 @@ USBMINUSDELAY_0001: /* (for ?do IF required) */
 END USBMINUSDELAY
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "+usbhs-device", PLUSUSBHSMINUSDEVICE 
+NOCOLON "+usbhs-device", PLUSUSBHSMINUSDEVICE 
 	.word XT_UCUNDERCLRUNDERALL /* UC_CLR_ALL (nocon) */
 	.word XT_DOLITERAL
 	.word 4 /* UC_RESET_SIE (inline constant) */
@@ -400,7 +400,7 @@ NONAME "+usbhs-device", PLUSUSBHSMINUSDEVICE
 END PLUSUSBHSMINUSDEVICE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "uintst@", UINTSTAT 
+NOCOLON "uintst@", UINTSTAT 
 	.word XT_DOLITERAL
 	.word 1073886219 /* R8_USB_INT_ST (inline constant) */
 	.word XT_CFETCH
@@ -408,21 +408,21 @@ NONAME "uintst@", UINTSTAT
 END UINTSTAT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "uintfg@", UINTFGAT 
+NOCOLON "uintfg@", UINTFGAT 
 	.word XT_R8UNDERUSBUNDERINTUNDERFG /* R8_USB_INT_FG (nocon) */
 	.word XT_CFETCH
 	.word XT_EXIT
 END UINTFGAT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "uintfg!", UINTFGBANG 
+NOCOLON "uintfg!", UINTFGBANG 
 	.word XT_R8UNDERUSBUNDERINTUNDERFG /* R8_USB_INT_FG (nocon) */
 	.word XT_CSTORE
 	.word XT_EXIT
 END UINTFGBANG
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "cfgr2@", CFGR2AT 
+NOCOLON "cfgr2@", CFGR2AT 
 	.word XT_DOLITERAL
 	.word 1073877036 /* R32_RCC_CFGR2 (inline constant) */
 	.word XT_FETCH
@@ -430,21 +430,21 @@ NONAME "cfgr2@", CFGR2AT
 END CFGR2AT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "ahbpcenr@", AHBPCENRAT 
+NOCOLON "ahbpcenr@", AHBPCENRAT 
 	.word XT_R32UNDERRCCUNDERAHBPCENR /* R32_RCC_AHBPCENR (nocon) */
 	.word XT_FETCH
 	.word XT_EXIT
 END AHBPCENRAT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "uctrl@", UCTRLAT 
+NOCOLON "uctrl@", UCTRLAT 
 	.word XT_R8UNDERUSBUNDERCTRL /* R8_USB_CTRL (nocon) */
 	.word XT_CFETCH
 	.word XT_EXIT
 END UCTRLAT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "uinten@", UINTENAT 
+NOCOLON "uinten@", UINTENAT 
 	.word XT_DOLITERAL
 	.word 1073886210 /* R8_USB_INT_EN (inline constant) */
 	.word XT_CFETCH
@@ -452,7 +452,7 @@ NONAME "uinten@", UINTENAT
 END UINTENAT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "uhost@", UHOSTAT 
+NOCOLON "uhost@", UHOSTAT 
 	.word XT_DOLITERAL
 	.word 1073886209 /* R8_UHOST_CTRL (inline constant) */
 	.word XT_CFETCH
@@ -460,7 +460,7 @@ NONAME "uhost@", UHOSTAT
 END UHOSTAT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "uspeed@", USPEEDAT 
+NOCOLON "uspeed@", USPEEDAT 
 	.word XT_DOLITERAL
 	.word 1073886216 /* R8_USB_SPPED_TYPE (inline constant) */
 	.word XT_CFETCH
@@ -468,7 +468,7 @@ NONAME "uspeed@", USPEEDAT
 END USPEEDAT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "umis@", UMISAT 
+NOCOLON "umis@", UMISAT 
 	.word XT_DOLITERAL
 	.word 1073886217 /* R8_USB_MIS_ST (inline constant) */
 	.word XT_CFETCH
@@ -683,7 +683,7 @@ END LASTMINUSDISPATCHMINUSTAG
 NOVAR "last-intfg", LASTMINUSINTFG
 END LASTMINUSINTFG
 # ----------------------------------------------------------------------
-NONAME "setup-rtype", SETUPMINUSRTYPE 
+NOCOLON "setup-rtype", SETUPMINUSRTYPE 
 	.word XT_EP0BUF
 	.word XT_ZERO
 	.word XT_PLUS
@@ -692,7 +692,7 @@ NONAME "setup-rtype", SETUPMINUSRTYPE
 END SETUPMINUSRTYPE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "setup-request", SETUPMINUSREQUEST 
+NOCOLON "setup-request", SETUPMINUSREQUEST 
 	.word XT_EP0BUF
 	.word XT_ONE
 	.word XT_PLUS
@@ -701,7 +701,7 @@ NONAME "setup-request", SETUPMINUSREQUEST
 END SETUPMINUSREQUEST
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "setup-value-lo", SETUPMINUSVALUEMINUSLO 
+NOCOLON "setup-value-lo", SETUPMINUSVALUEMINUSLO 
 	.word XT_EP0BUF
 	.word XT_TWO
 	.word XT_PLUS
@@ -710,7 +710,7 @@ NONAME "setup-value-lo", SETUPMINUSVALUEMINUSLO
 END SETUPMINUSVALUEMINUSLO
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "setup-value-hi", SETUPMINUSVALUEMINUSHI 
+NOCOLON "setup-value-hi", SETUPMINUSVALUEMINUSHI 
 	.word XT_EP0BUF
 	.word XT_DOLITERAL
 	.word 3
@@ -720,7 +720,7 @@ NONAME "setup-value-hi", SETUPMINUSVALUEMINUSHI
 END SETUPMINUSVALUEMINUSHI
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "setup-length", SETUPMINUSLENGTH 
+NOCOLON "setup-length", SETUPMINUSLENGTH 
 	.word XT_EP0BUF
 	.word XT_DOLITERAL
 	.word 6
@@ -739,7 +739,7 @@ NONAME "setup-length", SETUPMINUSLENGTH
 END SETUPMINUSLENGTH
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "log-setup-bytes", LOGMINUSSETUPMINUSBYTES 
+NOCOLON "log-setup-bytes", LOGMINUSSETUPMINUSBYTES 
 	.word XT_SETUPMINUSRTYPE
 	.word XT_SETUPMINUSLOG
 	.word XT_SETUPMINUSLOGMINUSIDX
@@ -772,7 +772,7 @@ NONAME "log-setup-bytes", LOGMINUSSETUPMINUSBYTES
 END LOGMINUSSETUPMINUSBYTES
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "ep0-stall", EP0MINUSSTALL 
+NOCOLON "ep0-stall", EP0MINUSSTALL 
 	.word XT_UEPUNDERTUNDERTOGUNDERDATA1 /* UEP_T_TOG_DATA1 (nocon) */
 	.word XT_DOLITERAL
 	.word 3 /* UEP_T_RES_STALL (inline constant) */
@@ -791,7 +791,7 @@ NONAME "ep0-stall", EP0MINUSSTALL
 END EP0MINUSSTALL
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "ep0-status-in", EP0MINUSSTATUSMINUSIN 
+NOCOLON "ep0-status-in", EP0MINUSSTATUSMINUSIN 
 	.word XT_ZERO
 	.word XT_DOLITERAL
 	.word 1073886424 /* R16_UEP0_T_LEN (inline constant) */
@@ -805,7 +805,7 @@ NONAME "ep0-status-in", EP0MINUSSTATUSMINUSIN
 END EP0MINUSSTATUSMINUSIN
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "ep0-arm-tog", EP0MINUSARMMINUSTOG 
+NOCOLON "ep0-arm-tog", EP0MINUSARMMINUSTOG 
 	.word XT_DOLITERAL
 	.word 1073886424 /* R16_UEP0_T_LEN (inline constant) */
 	.word XT_HSTORE
@@ -825,7 +825,7 @@ NONAME "ep0-arm-tog", EP0MINUSARMMINUSTOG
 END EP0MINUSARMMINUSTOG
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "ep0-tx-next", EP0MINUSTXMINUSNEXT 
+NOCOLON "ep0-tx-next", EP0MINUSTXMINUSNEXT 
 	.word XT_EP0MINUSTXMINUSREM
 	.word XT_FETCH
 	.word XT_QDUP
@@ -854,7 +854,7 @@ EP0MINUSTXMINUSNEXT_0001: /* then */
 END EP0MINUSTXMINUSNEXT
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "send-descriptor", SENDMINUSDESCRIPTOR 
+NOCOLON "send-descriptor", SENDMINUSDESCRIPTOR 
 	.word XT_SETUPMINUSLENGTH
 	.word XT_DUP
 	.word XT_LASTMINUSSETUPMINUSLEN
@@ -875,7 +875,7 @@ NONAME "send-descriptor", SENDMINUSDESCRIPTOR
 END SENDMINUSDESCRIPTOR
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "+ep-bulk", PLUSEPMINUSBULK 
+NOCOLON "+ep-bulk", PLUSEPMINUSBULK 
 	.word XT_EP2UNDERRXUNDERBUF
 	.word XT_DOLITERAL
 	.word 1073886244 /* R32_UEP2_RX_DMA (inline constant) */
@@ -926,7 +926,7 @@ NONAME "+ep-bulk", PLUSEPMINUSBULK
 END PLUSEPMINUSBULK
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "ep2-rx-drain", EP2MINUSRXMINUSDRAIN 
+NOCOLON "ep2-rx-drain", EP2MINUSRXMINUSDRAIN 
 	.word XT_DOLITERAL
 	.word 1073886220 /* R16_USB_RX_LEN (inline constant) */
 	.word XT_HFETCH
@@ -978,7 +978,7 @@ EP2MINUSRXMINUSDRAIN_0004: /* then */
 END EP2MINUSRXMINUSDRAIN
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "ep2-tx-pump-unsafe", EP2MINUSTXMINUSPUMPMINUSUNSAFE 
+NOCOLON "ep2-tx-pump-unsafe", EP2MINUSTXMINUSPUMPMINUSUNSAFE 
 	.word XT_EP2MINUSTXMINUSBUSY
 	.word XT_FETCH
 	.word XT_DOCONDBRANCH,EP2MINUSTXMINUSPUMPMINUSUNSAFE_0001 /* if */
@@ -1029,7 +1029,7 @@ EP2MINUSTXMINUSPUMPMINUSUNSAFE_0003: /* (for ?do IF required) */
 END EP2MINUSTXMINUSPUMPMINUSUNSAFE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "ep2-tx-pump", EP2MINUSTXMINUSPUMP 
+NOCOLON "ep2-tx-pump", EP2MINUSTXMINUSPUMP 
 	.word XT_HASHUSBHS
 	.word XT_MINUSIRQ
 	.word XT_EP2MINUSTXMINUSPUMPMINUSUNSAFE
@@ -1041,7 +1041,7 @@ END EP2MINUSTXMINUSPUMP
 NOVAR "txc-call-count", TXCMINUSCALLMINUSCOUNT
 END TXCMINUSCALLMINUSCOUNT
 # ----------------------------------------------------------------------
-NONAME "ep2-tx-complete", EP2MINUSTXMINUSCOMPLETE 
+NOCOLON "ep2-tx-complete", EP2MINUSTXMINUSCOMPLETE 
 	.word XT_ONE
 	.word XT_TXCMINUSCALLMINUSCOUNT
 	.word XT_PLUSSTORE
@@ -1062,7 +1062,7 @@ NONAME "ep2-tx-complete", EP2MINUSTXMINUSCOMPLETE
 END EP2MINUSTXMINUSCOMPLETE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-get-descriptor", HANDLEMINUSGETMINUSDESCRIPTOR 
+NOCOLON "handle-get-descriptor", HANDLEMINUSGETMINUSDESCRIPTOR 
 	.word XT_SETUPMINUSVALUEMINUSHI
 	.word XT_DUP
 	.word XT_LASTMINUSDESCMINUSTYPE
@@ -1173,7 +1173,7 @@ HANDLEMINUSGETMINUSDESCRIPTOR_0002: /* then */
 END HANDLEMINUSGETMINUSDESCRIPTOR
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-set-address", HANDLEMINUSSETMINUSADDRESS 
+NOCOLON "handle-set-address", HANDLEMINUSSETMINUSADDRESS 
 	.word XT_SETUPMINUSVALUEMINUSLO
 	.word XT_PENDINGMINUSADDR
 	.word XT_STORE
@@ -1182,7 +1182,7 @@ NONAME "handle-set-address", HANDLEMINUSSETMINUSADDRESS
 END HANDLEMINUSSETMINUSADDRESS
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-set-configuration", HANDLEMINUSSETMINUSCONFIGURATION 
+NOCOLON "handle-set-configuration", HANDLEMINUSSETMINUSCONFIGURATION 
 	.word XT_SETUPMINUSVALUEMINUSLO
 	.word XT_CURRENTMINUSCONFIG
 	.word XT_STORE
@@ -1192,7 +1192,7 @@ NONAME "handle-set-configuration", HANDLEMINUSSETMINUSCONFIGURATION
 END HANDLEMINUSSETMINUSCONFIGURATION
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-get-configuration", HANDLEMINUSGETMINUSCONFIGURATION 
+NOCOLON "handle-get-configuration", HANDLEMINUSGETMINUSCONFIGURATION 
 	.word XT_CURRENTMINUSCONFIG
 	.word XT_FETCH
 	.word XT_EP0BUF
@@ -1204,7 +1204,7 @@ NONAME "handle-get-configuration", HANDLEMINUSGETMINUSCONFIGURATION
 END HANDLEMINUSGETMINUSCONFIGURATION
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-get-status", HANDLEMINUSGETMINUSSTATUS 
+NOCOLON "handle-get-status", HANDLEMINUSGETMINUSSTATUS 
 	.word XT_STATUSMINUSBUF
 	.word XT_DOLITERAL
 	.word 2 /* STATUS_LEN (inline constant) */
@@ -1213,19 +1213,19 @@ NONAME "handle-get-status", HANDLEMINUSGETMINUSSTATUS
 END HANDLEMINUSGETMINUSSTATUS
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-set-feature", HANDLEMINUSSETMINUSFEATURE 
+NOCOLON "handle-set-feature", HANDLEMINUSSETMINUSFEATURE 
 	.word XT_EP0MINUSSTATUSMINUSIN
 	.word XT_EXIT
 END HANDLEMINUSSETMINUSFEATURE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-clear-feature", HANDLEMINUSCLEARMINUSFEATURE 
+NOCOLON "handle-clear-feature", HANDLEMINUSCLEARMINUSFEATURE 
 	.word XT_EP0MINUSSTATUSMINUSIN
 	.word XT_EXIT
 END HANDLEMINUSCLEARMINUSFEATURE
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-class-request", HANDLEMINUSCLASSMINUSREQUEST 
+NOCOLON "handle-class-request", HANDLEMINUSCLASSMINUSREQUEST 
 	.word XT_SETUPMINUSREQUEST
 	.word XT_DOLITERAL
 	.word 32 /* CDC_SET_LINE_CODING (inline constant) */
@@ -1271,7 +1271,7 @@ HANDLEMINUSCLASSMINUSREQUEST_0002: /* then */
 END HANDLEMINUSCLASSMINUSREQUEST
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-standard-request", HANDLEMINUSSTANDARDMINUSREQUEST 
+NOCOLON "handle-standard-request", HANDLEMINUSSTANDARDMINUSREQUEST 
 	.word XT_SETUPMINUSREQUEST
 	.word XT_DOLITERAL
 	.word 0 /* USB_GET_STATUS (inline constant) */
@@ -1352,7 +1352,7 @@ HANDLEMINUSSTANDARDMINUSREQUEST_0002: /* then */
 END HANDLEMINUSSTANDARDMINUSREQUEST
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-setup", HANDLEMINUSSETUP 
+NOCOLON "handle-setup", HANDLEMINUSSETUP 
 	.word XT_LOGMINUSSETUPMINUSBYTES
 	.word XT_ZERO
 	.word XT_EP0MINUSTXMINUSREM
@@ -1390,7 +1390,7 @@ HANDLEMINUSSETUP_0002: /* then */
 END HANDLEMINUSSETUP
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "handle-ep0-transfer", HANDLEMINUSEP0MINUSTRANSFER 
+NOCOLON "handle-ep0-transfer", HANDLEMINUSEP0MINUSTRANSFER 
 	.word XT_PENDINGMINUSADDR
 	.word XT_FETCH
 	.word XT_QDUP
@@ -1426,7 +1426,7 @@ HANDLEMINUSEP0MINUSTRANSFER_0003: /* then */
 END HANDLEMINUSEP0MINUSTRANSFER
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "dispatch-transfer", DISPATCHMINUSTRANSFER 
+NOCOLON "dispatch-transfer", DISPATCHMINUSTRANSFER 
 	.word XT_UINTSTAT
 	.word XT_DUP
 	.word XT_LASTMINUSUINTST
@@ -1503,7 +1503,7 @@ DISPATCHMINUSTRANSFER_0002: /* then */
 END DISPATCHMINUSTRANSFER
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "usbhs.isr", USBHSDOTISR 
+NOCOLON "usbhs.isr", USBHSDOTISR 
 	.word XT_ONE
 	.word XT_USBDOTINTDOTCOUNT
 	.word XT_PLUSSTORE
@@ -1640,7 +1640,7 @@ USBHSDOTISR_0004: /* then */
 END USBHSDOTISR
 # ----------------------------------------------------------------------
 # ----------------------------------------------------------------------
-NONAME "usb.install", USBDOTINSTALL 
+NOCOLON "usb.install", USBDOTINSTALL 
 	.word XT_DOXLITERAL
 	.word XT_USBHSDOTISR
 	.word XT_HASHUSBHS

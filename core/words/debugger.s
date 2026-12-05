@@ -88,7 +88,7 @@ CONSTANT "debug.rdepth",DEBUGDOTRDEPTH,2 /* step until rdepth, argument is desir
 END DEBUGDOTRDEPTH
 
 # ----------------------------------------------------------------------
-NONAME "debugger", DEBUGGER /* ( -- ) implements debug actions */
+NOCOLON "debugger", DEBUGGER /* ( -- ) implements debug actions */
 	.word XT_DEBUG_NEXT
 	.word XT_FETCH
 	.word XT_TWO

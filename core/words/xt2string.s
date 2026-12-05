@@ -21,9 +21,9 @@ Found 3 name(s) that resolve to multiple XT symbols:
 # xt>string always returns a valid string. If xt>nfa leaves a zero NFA
 # (indicating a failure to find a valid NFA ) then xt>string leaves
 # "" Similarly, if a valid NFA is found and the dictionary backcheck
-# fails then "" is again left. If xt>nfa indicates that a NONAME or
-# HEADLESS word was found, this is compile-time optionally checked against
-# a select list of NONAME and HEADLESS words and their name returned if
+# fails then "" is again left. If xt>nfa indicates that a NOCOLON or
+# NOCODE word was found, this is compile-time optionally checked against
+# a select list of NOCOLON and NOCODE words and their name returned if
 # found or "nn|hl" if not
 # */
 # }
@@ -69,9 +69,9 @@ COLON "xt>string", XT2STRING /* ( xt -- c-addr u ) leave string associated with 
 xt>string always returns a valid string. If xt>nfa leaves a zero NFA
 (indicating a failure to find a valid NFA ) then xt>string leaves
 "" Similarly, if a valid NFA is found and the dictionary backcheck
-fails then "" is again left. If xt>nfa indicates that a NONAME or
-HEADLESS word was found, this is compile-time optionally checked against
-a select list of NONAME and HEADLESS words and their name returned if
+fails then "" is again left. If xt>nfa indicates that a NOCOLON or
+NOCODE word was found, this is compile-time optionally checked against
+a select list of NOCOLON and NOCODE words and their name returned if
 found or "nn|hl" if not
 */
 	.word XT_DUP

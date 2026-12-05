@@ -13,7 +13,7 @@ COLON "find-xt", FINDXT /* ( c-addr u -- 0 | xt -1 | xt 1 ) search for word s1, 
     .word XT_EXIT
 END FINDXT
 
-NONAME "(find-xt)", DOFINDXT
+NOCOLON "(find-xt)", DOFINDXT
     .word XT_TO_R
     .word XT_2DUP
     .word XT_R_FROM, XT_EXECUTE

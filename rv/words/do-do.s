@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-HEADLESS "(do)" , DODO
+NOCODE "(do)" , DODO
   # save loop sys
   addi s5, s5, -8
   loadindex t0

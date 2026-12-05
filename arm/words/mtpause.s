@@ -6,7 +6,7 @@ CONSTANT "task-block" , TASK_BLOCK, TASK_BLOCK_SIZE
 END TASK_BLOCK
 */
 
-HEADLESS "task.save", TASK_SAVE /* ( -- ) save current task state into UA */
+NOCODE "task.save", TASK_SAVE /* ( -- ) save current task state into UA */
     str DSP, [UP, #USER_SP]
     str sp,  [UP, #USER_RP]
     str FIP, [UP, #USER_IP]
@@ -14,7 +14,7 @@ HEADLESS "task.save", TASK_SAVE /* ( -- ) save current task state into UA */
     NEXT
 END TASK_SAVE
 
-HEADLESS "task.save.trace", TASK_SAVE_TRACE /* ( -- ) save current task return stack */
+NOCODE "task.save.trace", TASK_SAVE_TRACE /* ( -- ) save current task return stack */
 /*
     The stack is copied into shared trace_stack, so backtrace should be generated promptly
 */
@@ -31,7 +31,7 @@ HEADLESS "task.save.trace", TASK_SAVE_TRACE /* ( -- ) save current task return s
 END TASK_SAVE_TRACE
     
 
-HEADLESS "mtpause", MTPAUSE
+NOCODE "mtpause", MTPAUSE
 
 .if CORTEXM == YES
     mrs     r0, ipsr

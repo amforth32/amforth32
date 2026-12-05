@@ -1,4 +1,4 @@
-HEADLESS "(user)", DOUSER
+NOCODE "(user)", DOUSER
   savetos
   ldr TOS, [FW]
   add TOS, up

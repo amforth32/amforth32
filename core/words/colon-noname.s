@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-COLON ":noname", COLONNONAME /* ( -- ) start an unnamed colon word */
+COLON ":noname", COLONNOCOLON /* ( -- ) start an unnamed colon word */
     .word XT_DP
     .word XT_DUP
     .word XT_LATEST
@@ -19,4 +19,4 @@ COLON ":noname", COLONNONAME /* ( -- ) start an unnamed colon word */
 
     .word XT_RBRACKET
     .word XT_EXIT
-END COLONNONAME
+END COLONNOCOLON

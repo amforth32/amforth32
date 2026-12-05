@@ -22,7 +22,7 @@ COLON "search-wordlist", SEARCH_WORDLIST /* ( c-addr len wid -- [ 0 ] | [ xt [-1
     .word XT_EXIT
 END SEARCH_WORDLIST
 
-NONAME "isword", ISWORD
+NOCOLON "isword", ISWORD
     .word XT_TO_R
     .word XT_DROP
     .word XT_2DUP

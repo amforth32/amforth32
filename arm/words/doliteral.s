@@ -1,4 +1,4 @@
-HEADLESS "(literal)", DOLITERAL
+NOCODE "(literal)", DOLITERAL
     savetos
     ldr TOS, [FIP]
     adds FIP, #4

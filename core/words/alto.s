@@ -45,7 +45,7 @@ END TO
 #       .word XT_COMMA
 #       .word XT_EXIT
 
-NONAME "(to)", DOTO /* ( x -- ) update value identified by xt in the cell following XT_DOTO to x, skip that cell in execution */
+NOCOLON "(to)", DOTO /* ( x -- ) update value identified by xt in the cell following XT_DOTO to x, skip that cell in execution */
     .word XT_R_FROM /* address of the next word in the calling word */
     .word XT_DUP
     .word XT_CELLPLUS
@@ -55,7 +55,7 @@ NONAME "(to)", DOTO /* ( x -- ) update value identified by xt in the cell follow
     .word XT_EXIT
 END DOTO
 
-NONAME "(to1)", DOTO1 /* ( x xt ) update value identified by xt to x */
+NOCOLON "(to1)", DOTO1 /* ( x xt ) update value identified by xt to x */
     .word XT_CELLPLUS /* ( x xt ) */
     .word XT_DUP, XT_FETCH, XT_SWAP /* ( x ram-address pfa ) */
     .word XT_CELLPLUS
@@ -92,7 +92,7 @@ END DOTO1
 #     .word XT_EXIT
 # END DOPP
 
-# NONAME "(pp1)", DOPP1
+# NOCOLON "(pp1)", DOPP1
 #     .word XT_FETCH
 #     .word XT_STORE
 #     .word XT_EXIT

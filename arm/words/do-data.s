@@ -1,5 +1,5 @@
 
-HEADLESS "(data)", DODATA
+NOCODE "(data)", DODATA
   savetos
   mov TOS, FW
   NEXT

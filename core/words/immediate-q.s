@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-NONAME "immediate?", IMMEDIATEQ
+NOCOLON "immediate?", IMMEDIATEQ
     .word XT_FETCH
     .word  XT_DOLITERAL
     .word  Flag_immediate

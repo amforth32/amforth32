@@ -9,9 +9,9 @@ FILENAME == "rv/macros.inc" { nextfile }
 # match($0, /COLON[[:space:]]+".*",/) { print substr($0, RSTART + 7, RLENGTH - 9) }
 /CODEWORD[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /CODEALIAS[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
-/HEADLESS[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
+/NOCODE[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /COLON[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
-/NONAME[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
+/NOCOLON[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /IMMED[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /VARIABLE[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /DVARIABLE[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
