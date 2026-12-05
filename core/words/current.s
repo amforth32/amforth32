@@ -13,3 +13,16 @@ COLON "set-current", SETMINUSCURRENT /* ( wid -- ) set current compilation word 
 	.word XT_DEFER_STORE
 	.word XT_EXIT
 END SETMINUSCURRENT
+
+VALUE "top" , TOP , 0
+END TOP
+
+COLON ">top" , TO_TOP
+  .word XT_DOLITERAL, XT_TOP , XT_DOTO , XT_CURRENT
+  .word XT_EXIT
+END TO_TOP
+
+COLON "top>" , FROM_TOP
+  .word XT_DOLITERAL, XT_RAM_WORDLIST , XT_DOTO , XT_CURRENT
+  .word XT_EXIT
+END FROM_TOP

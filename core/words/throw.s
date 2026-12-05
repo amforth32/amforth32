@@ -1,4 +1,4 @@
-# transpiling core/src/throw.f on 2026/11/27 00:55:46
+# transpiling core/src/throw.f on 2026/12/04 21:14:17
 
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -19,7 +19,7 @@ COLON "throw", THROW /* ( k*x n -- k*x | i*x n ) if n !=0 jump to just after cor
     # ?dup if             ( n )   \ 0 THROW is no-op
     .word XT_QDUP, XT_DOCONDBRANCH, 1f
 .if WANT_THROWTXT == YES 
-        # symbol XT_TASK_SAVE execute     \ save task state to UA
+        # task.save           \ save task state to UA
         .word XT_TASK_SAVE
 .endif 
         # handler @ ?dup if   \ handled throw

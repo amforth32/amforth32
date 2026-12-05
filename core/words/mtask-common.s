@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/02 09:02:06
+# transpiling core/src/mtask.f on 2026/12/04 21:19:15
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -246,15 +246,15 @@ END MINUSTASK
 #======================================================================
 # : single \# ( -- ) disable task switching
 COLON "single", SINGLE /* ( -- ) disable task switching */
-    # symbol XT_NOP is pause ;
-    .word XT_DOLITERAL, XT_NOP, XT_DOXLITERAL, XT_PAUSE, XT_DEFER_STORE, XT_EXIT
+    # ['] nop is pause ;
+    .word XT_DOXLITERAL, XT_NOP, XT_DOXLITERAL, XT_PAUSE, XT_DEFER_STORE, XT_EXIT
 END SINGLE
 
 #======================================================================
 # : multi \# ( -- ) enable task switching
 COLON "multi", MULTI /* ( -- ) enable task switching */
-    # symbol XT_MTPAUSE is pause ;
-    .word XT_DOLITERAL, XT_MTPAUSE, XT_DOXLITERAL, XT_PAUSE, XT_DEFER_STORE, XT_EXIT
+    # ['] mtpause is pause ;
+    .word XT_DOXLITERAL, XT_MTPAUSE, XT_DOXLITERAL, XT_PAUSE, XT_DEFER_STORE, XT_EXIT
 END MULTI
 
 #======================================================================
@@ -489,8 +489,8 @@ END TASKDOTUA
 # : show.tasks \# ( -- ) show all tasks
 COLON "show.tasks", SHOWDOTTASKS /* ( -- ) show all tasks */
     # \ need single or multi
-    # symbol XT_PAUSE defer@ symbol XT_NOP = if
-    .word XT_DOLITERAL, XT_PAUSE, XT_DEFER_FETCH, XT_DOLITERAL, XT_NOP, XT_EQUAL, XT_DOCONDBRANCH, 1f
+    # ['] pause defer@ ['] nop = if
+    .word XT_DOXLITERAL, XT_PAUSE, XT_DEFER_FETCH, XT_DOXLITERAL, XT_NOP, XT_EQUAL, XT_DOCONDBRANCH, 1f
         # s" single"
         STRING "single"
     # else

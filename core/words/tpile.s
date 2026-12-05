@@ -13,15 +13,26 @@
 VARIABLE "tpile", TPILE /* ( -- f ) transpiling status */
 END TPILE
 
+NOVAL "tpile.saved.order", TPILE_SAVED_ORDER, XT_ORDERDOTONLY /* tpile+ saved cfg-order XT to be restored by tpile- */
+END TPILE_SAVED_ORDER
+
 VARIABLE "tpile.data?", TPILE_DATAQ /* ( -- f ) currently compiling DATA */
 END TPILE_DATAQ
 
 COLON "tpile+", TPILEPLUS /* ( -- ) enable transpiling during compilation */
+/* Also switches to RAM compilation (>ram) since the compiled result may not be valid.
+   For example the transpiler cannot resolve symbols, it can just pass them through. */
     .word XT_FALSE, XT_TPILE_DATAQ, XT_STORE
+    # switch to RAM dictionary
+    .word XT_TO_RAM
+    # save cfg-order and set it to nonly
+    .word XT_DOLITERAL, XT_CFG_ORDER, XT_DEFER_FETCH, XT_DOTO, XT_TPILE_SAVED_ORDER, XT_NONLY
     .word XT_TRUE, XT_TPILE, XT_STORE, XT_EXIT
 END TPILEPLUS
 
 COLON "tpile-", TPILEMINUS /* ( -- ) disable transpiling during compilation */
+    # restore saved cfg-order
+    .word XT_TPILE_SAVED_ORDER, XT_DOLITERAL, XT_CFG_ORDER, XT_DEFER_STORE
     .word XT_FALSE, XT_TPILE, XT_STORE, XT_EXIT
 END TPILEMINUS
 
