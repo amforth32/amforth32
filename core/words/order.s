@@ -1,17 +1,4 @@
 # SPDX-License-Identifier: GPL-3.0-only
-VALUE "top" , TOP , 0
-END TOP
-
-COLON ">top" , TO_TOP
-  .word XT_DOLITERAL, XT_TOP , XT_DOTO , XT_CURRENT
-  .word XT_EXIT
-END TO_TOP
-
-COLON "top>" , FROM_TOP
-  .word XT_DOLITERAL, XT_RAM_WORDLIST , XT_DOTO , XT_CURRENT
-  .word XT_EXIT
-END FROM_TOP
-
 
 DEFER "cfg-order", CFG_ORDER, XT_ORDERDOTONLY /* currently configured search order */
 END CFG_ORDER
