@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # -----------------------------------------------------------------------------
-  CODEWORD "compare", COMPARE /* ( addr1 n1 addr2 n2 -- f ) f is true if both strings are the same (based on WANT_IGNORECASE) */
+  CODEWORD "compare", COMPARE /* ( c-addr1 u1 c-addr2 u2 -- n ) n is 0 if the strings are equal, -1 if string 1 is lower, 1 if it is higher (case-insensitive with WANT_IGNORECASE) */
 # -----------------------------------------------------------------------------
 
 .if WANT_IGNORECASE==1
@@ -9,47 +9,54 @@
   # A  41  65   61  97  a
   # Z  5A  90   7A  122 z
   
-  sltiu a4, \Register, 0x41
-  bne a4, zero, 5f
-    sltiu a4, \Register, 0x5B
-    beq a4, zero, 5f
+  sltiu t4, \Register, 0x41
+  bne t4, zero, 5f
+    sltiu t4, \Register, 0x5B
+    beq t4, zero, 5f
       addi \Register, \Register, 0x20    
 5:
 .endm
 .endif
 
-  mv a0, s3
-  lw a1, 0(s4)
-  lw a2, 4(s4)
+  mv t0, s3
+  lw t1, 0(s4)
+  lw t2, 4(s4)
   lw s3, 8(s4)
   addi s4, s4, 12
 
-  beq a0, a2, 2f
-    # Lengths not equal.
-1:  li s3, -1
-    j 4f
+  # t6 = result if the common prefix is equal: compare u1 (t2) with u2 (t0)
+  sltu t5, t2, t0
+  sltu t6, t0, t2
+  sub t6, t6, t5
 
-  # Lengths are equal. Compare characters.
+  # t0 = min(u1, u2): characters to compare
+  bgeu t2, t0, 2f
+  mv t0, t2
   
-2:beq a0, zero, 3f    # Any characters to compare left ?
+2:beq t0, zero, 3f    # Any characters to compare left ?
 
-  lbu a2, 0(a1)
+  lbu t2, 0(t1)
 .if WANT_IGNORECASE==1
   .print "INFO: Using IGNORECASE for word comparison"
-  lowercase a2
+  lowercase t2
 .endif
-  lbu a3, 0(s3)
+  lbu t3, 0(s3)
 .if WANT_IGNORECASE==1
-  lowercase a3
+  lowercase t3
 .endif
-  bne a2, a3, 1b
+  bne t2, t3, 1f
   
-  addi a0, a0, -1
-  addi a1, a1, 1
+  addi t0, t0, -1
+  addi t1, t1, 1
   addi s3,  s3,  1
   j 2b
   
-3: mv s3, zero
+1: sltu t5, t3, t2    # first difference: string 1 character lower ...
+   sltu t6, t2, t3    # ... or higher
+   sub s3, t6, t5     # n = -1 or 1
+   j 4f
+
+3: mv s3, t6          # common prefix equal: the lengths decide
 
 4:
   NEXT
