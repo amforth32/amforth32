@@ -215,8 +215,8 @@
 #       filenames are relative to the current working directory.
 #       A simple filename without an extension is matched against both
 #       source and target indexes; multiple matches prompt for a selection.
-#       During transpilation, a line beginning with { starts pass-through
-#       output and a line ending with } ends it; the markers and common
+#       During transpilation, { ... } and {{ ... }} mark pass-through
+#       output. The markers may occur anywhere in a non-comment line; they and common
 #       leading indentation are omitted. Delimiter-only lines are retained
 #       as blank lines to preserve the source line count.
 #       Pass-through content is not sent to amforth but included in transpiled output.
@@ -1026,25 +1026,41 @@ additional definitions (e.g. register names)
             if self._transpiling:
                 right_trimmed_line = full_line.rstrip()
                 if pass_through is None:
-                    if full_line.startswith("{"):
-                        content = right_trimmed_line[1:]
-                        if content.endswith("}"):
-                            content = content[:-1]
+                    # Ignore brace markers in Forth line comments. The standard
+                    # preprocessing below handles the actual comment syntax.
+                    marker_line = full_line
+                    comment_at = marker_line.find("\\")
+                    if comment_at >= 0:
+                        marker_line = marker_line[:comment_at]
+                    opening = re.search(r"\{\{|\{", marker_line)
+                    if opening:
+                        marker = opening.group(0)
+                        closing_marker = "}}" if marker == "{{" else "}"
+                        close_at = marker_line.find(closing_marker, opening.end())
+                        content = marker_line[opening.end():close_at if close_at >= 0 else None]
+                        if close_at >= 0:
                             if content:
                                 content += line_ending
                             else:
                                 content = line_ending or "\n"
                             self._transpiled_lines.append((None, textwrap.dedent(content), None))
+                            # Retain any Forth text outside the pass-through region.
+                            full_line = full_line[:opening.start()] + full_line[close_at + len(closing_marker):]
                         else:
                             pass_through = []
                             if content:
                                 pass_through.append(content + line_ending)
                             else:
                                 pass_through.append(line_ending or "\n")
-                        continue
+                            full_line = full_line[:opening.start()]
+                            if not full_line.strip():
+                                continue
+                        if not full_line.strip():
+                            continue
                 else:
-                    if right_trimmed_line.endswith("}"):
-                        content = right_trimmed_line[:-1]
+                    closing_match = re.search(r"\}\}|\}", right_trimmed_line)
+                    if closing_match:
+                        content = right_trimmed_line[:closing_match.start()]
                         if content:
                             pass_through.append(content + line_ending)
                         else:
@@ -1052,6 +1068,9 @@ additional definitions (e.g. register names)
                         content = textwrap.dedent("".join(pass_through))
                         self._transpiled_lines.append((None, content, None))
                         pass_through = None
+                        full_line = full_line[closing_match.end():]
+                        if not full_line.strip():
+                            continue
                     else:
                         pass_through.append(full_line + line_ending)
                     continue

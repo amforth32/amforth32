@@ -13,10 +13,9 @@ Also look for TODO: in source files
 * proper, and extractable comments for all words
 
 * exception propagation from ISR handlers (maybe even fault handlers?)
-* leave stack vs interrupts
 * sort out issues with `to` word (to.s/alto.s)
 * header flags don't each need their own bit in FFA
-* runtime defined values and defers are not the same as the compile time defined ones (getters, setters, default values)
+* runtime defined defers are not the same as the compile time defined ones (getters, setters, default values)
 * core/aligned.s vs arm|rv/aligned.s
 * aligned.s and do-aligned.s are identical
 * ud* is broken, what about d*, ud/ ? (need double tests)
@@ -25,8 +24,6 @@ Also look for TODO: in source files
 
 
 # ARM
-
-* can we use LR as top of return stack?
 
 ## LM4F120
 
