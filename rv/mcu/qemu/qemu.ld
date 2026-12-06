@@ -11,6 +11,10 @@ RAM_ORIGIN = 0x80040000;
 RAM_SIZE = 256K - PVFLASH_SIZE;
 PVFLASH_ORIGIN = RAM_ORIGIN + RAM_SIZE;
 
+/* RAM emulated file system area (filesys.md), filled by QEMU -device loader */
+FS_ORIGIN = 0x80080000;
+FS_SIZE = 512K;
+
 /* !! Memory regions are defined early and their parameters MUST NOT be computed from object file symbols !! */
 MEMORY
 {
@@ -19,6 +23,8 @@ MEMORY
    RAM   (WAIXL) : ORIGIN = RAM_ORIGIN, LENGTH = RAM_SIZE
    /* Cannot write into emulated flash so allocate the end of RAM as faux PVFLASH */
    PVFLASH(WRX) : ORIGIN = PVFLASH_ORIGIN, LENGTH = PVFLASH_SIZE
+   /* RAM pretending to be flash: file system area, nothing is linked into it */
+   FSFLASH (R)  : ORIGIN = FS_ORIGIN, LENGTH = FS_SIZE
 }                                
 
 INCLUDE amforth32.ld
