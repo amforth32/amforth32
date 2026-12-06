@@ -9,6 +9,12 @@
 
 # ----------------------------------------------------------------------
 COLON "s,", SCOMMA /* ( addr u -- ) append string at addr to the dictionary (with count prefix) */
+.if WANT_TRANSPILER == YES
+    .word XT_TPILE_DATAQ, XT_FETCH, XT_DUP, XT_TO_R, XT_DOCONDBRANCH, 1f
+		.word XT_TPILE_SLIT
+	# turn TPILE_DATAQ off while in SCOMMA so that CCOMMA doesn't emit each character individually
+1:	.word XT_FALSE, XT_TPILE_DATAQ, XT_STORE
+.endif
 	.word XT_DUP
 	.word XT_CCOMMA
 	.word XT_ZERO
@@ -37,6 +43,10 @@ SCOMMA_0004: /* do */
 	.word XT_CCOMMA
 	.word XT_DOLOOP,SCOMMA_0004 /* loop */
 SCOMMA_0003: /* (for ?do IF required) */
+.if WANT_TRANSPILER == YES
+	# restore TPILE_DATAQ
+    .word XT_R_FROM, XT_TPILE_DATAQ, XT_STORE
+.endif
 	.word XT_EXIT
 # ----------------------------------------------------------------------
 #=====================================================================

@@ -131,10 +131,17 @@ END TPILE_XT
 
 NOCOLON "tpile.lit", TPILE_LIT /* ( x -- x ) called when literal value is compiled, emits literal token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
-        .word XT_DOLITERAL, 36, XT_EMIT /* $ */
+        .word XT_DOLITERAL, 35, XT_EMIT /* # */
         .word XT_DUP, XT_UHEXDOT
 1:   .word XT_EXIT
 END TPILE_LIT
+
+NOCOLON "tpile.blit", TPILE_BLIT /* ( c -- c ) called when literal char is compiled, emits char literal token */
+    .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
+        .word XT_DOLITERAL, 36, XT_EMIT /* $ */
+        .word XT_DUP, XT_UHEXDOT
+1:   .word XT_EXIT
+END TPILE_BLIT
 
 NOCOLON "tpile.slit", TPILE_SLIT /* ( s -- s ) called when string literal is compiled, emits string token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f

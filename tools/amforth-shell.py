@@ -1654,13 +1654,15 @@ additional definitions (e.g. register names)
                 output_line_open = False
                 output_line_prefix_len = 0
                 last_output_was_label = False
-            separator = " " * offset + ".word "
+            separator = " " * offset
+            current_directive = None
             skip_next = False
             for i, token in enumerate(tokens):
                 if skip_next:
                     skip_next = False
                     continue
                 is_string_literal = (
+                    # when processing DOSLITERAL before string token
                     token[0] == 'X'
                     and int(token[1:], 16) == xt_dosliteral
                     and i + 1 < len(tokens)
@@ -1681,23 +1683,43 @@ additional definitions (e.g. register names)
                     and tokens[i+1][0] == 'X'
                     and int(tokens[i+1][1:], 16) == xt_execute
                 )
-                if token[0] not in ('L', 'E', 'S') and not is_string_literal:
-                    print(separator, end="")
-                    if separator:
-                        output_line_open = True
+                emits_data = ( # means the token emits .word or .byte
+                    token[0] in ('X', '#', '$', '^', 'F', 'B')
+                    and not is_string_literal
+                    and token != "X00000000"
+                    and not (token[0] == 'X' and is_symbol_execute)
+                )
+                if emits_data:
+                    directive = ".byte" if token[0] == '$' else ".word"
+                    if directive != current_directive:
+                        if current_directive is not None and output_line_open:
+                            print()
+                            output_line_open = False
+                            output_line_prefix_len = 0
+                        prefix = separator if current_directive is None else " " * offset
+                        print(prefix + directive + " ", end="")
+                        current_directive = directive
+                    else:
+                        print(separator, end="")
+                    output_line_open = True
                 match token[0]:
                     case 'X':
                         # >mark compiles XT 0 to create space for >resolve to write the address to, skip it
                         # also skip DOSLITERAL if it's followed by string token (the STRING macro includes it)
                         # or DOLITERAL if followed by symbol token and XT_EXECUTE
                         if token == "X00000000" or is_string_literal or is_symbol_execute:
-                            separator = ""
+                            pass
                         else:
                             xt = self._translate_address(token[1:])
                             print(f"{xt}", end="")
                             output_line_open = True
                             separator = ", "
                             last_output_was_label = False
+                    case '#':
+                        print(f"0x{token[1:]}", end="")
+                        output_line_open = True
+                        separator = ", "
+                        last_output_was_label = False
                     case '$':
                         print(f"0x{token[1:]}", end="")
                         output_line_open = True
@@ -1717,7 +1739,8 @@ additional definitions (e.g. register names)
                             output_line_open = False
                             output_line_prefix_len = 0
                         print(" " * offset + f'STRING "{s}"')
-                        separator = " " * offset + ".word "
+                        current_directive = None
+                        separator = " " * offset
                         last_output_was_label = False
                     case 'F':
                         print(f"{getLabel(token[1:],labels)}f", end="")
@@ -1736,9 +1759,10 @@ additional definitions (e.g. register names)
                             output_line_prefix_len = 0
                         l = f"{getLabel(token[1:],labels)}: "
                         print(l, end="")
+                        current_directive = None
                         output_line_open = True
                         output_line_prefix_len = len(l)
-                        separator = " " * (offset - len(l)) + ".word "
+                        separator = " " * (offset - len(l))
                         last_output_was_label = True
                     case 'E':
                         if output_line_open:
@@ -1747,6 +1771,7 @@ additional definitions (e.g. register names)
                         output_line_open = False
                         output_line_prefix_len = 0
                         separator = ""
+                        current_directive = None
                         labels = {}
                         last_output_was_label = False
                         in_word = False
