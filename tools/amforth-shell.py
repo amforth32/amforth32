@@ -1543,7 +1543,6 @@ additional definitions (e.g. register names)
         output_line_prefix_len = 0
         last_output_was_label = False
         in_word = False
-        emitted_word = False
         for line, response, comment in lines:
             if line is None:
                 if comment == "source-blank" and last_output_was_label:
@@ -1566,11 +1565,10 @@ additional definitions (e.g. register names)
             # assuming that any word definition always starts on its own line
             if len(tokens) > 0 and tokens[0][0] == 'W':
                 # starting a new word
-                if emitted_word:
-                    print("#======================================================================")
-                emitted_word = True
                 in_word = True
+                print("# " + '='*max(len(line), 80)) 
                 print(f"# {line}")
+                print("# " + '='*max(len(line), 80)) 
                 output_line_open = False
                 output_line_prefix_len = 0
                 last_output_was_label = False
@@ -1631,7 +1629,19 @@ additional definitions (e.g. register names)
                 else:
                     print()
                 if len(comment) > 0:
-                    print("/*\n   "+"\n   ".join([ l.lstrip("\\ ") for l in comment])+"\n*/")
+                    description = [l.lstrip("\\ ") for l in comment]
+                    # A preceding Forth block comment is the long word
+                    # description; emit its contents without the Forth
+                    # comment delimiters. Inline comments on the definition
+                    # line are handled separately above.
+                    if description[0].startswith("(") and description[-1].endswith(")"):
+                        description[0] = description[0][1:].lstrip()
+                        description[-1] = description[-1][:-1].rstrip()
+                        if not description[-1]:
+                            description.pop()
+                        if description and not description[0]:
+                            description.pop(0)
+                    print("/*\n   "+"\n   ".join(description)+"\n*/")
                     output_line_open = False
             else:
                 comment_offset = offset

@@ -3,9 +3,11 @@
 :~ suspend
     task.failed up@ symbol USER_STATUS + ! ;
 
-\ THROW restores the stack state to what it was when catch started executing.
-\ The DS will have the same depth but the contents will have been modified
-\ by the XT executed by CATCH. THROW pushes n on top of the restored DS.
+(   
+    THROW restores the stack state to what it was when catch started executing.
+    The DS will have the same depth but the contents will have been modified
+    by the XT executed by CATCH. THROW pushes n on top of the restored DS.
+)
 : throw \# ( k*x n -- k*x | i*x n ) if n !=0 jump to just after corresponding CATCH
     ?dup if             ( n )   \ 0 THROW is no-op
 { .if WANT_THROWTXT == YES }   
