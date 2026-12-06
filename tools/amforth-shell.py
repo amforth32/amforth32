@@ -1683,7 +1683,7 @@ additional definitions (e.g. register names)
                     and tokens[i+1][0] == 'X'
                     and int(tokens[i+1][1:], 16) == xt_execute
                 )
-                emits_data = (
+                emits_data = ( # means the token emits .word or .byte
                     token[0] in ('X', '#', '$', '^', 'F', 'B')
                     and not is_string_literal
                     and token != "X00000000"
