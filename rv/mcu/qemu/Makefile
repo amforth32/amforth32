@@ -11,6 +11,10 @@ TARGET = RVQEMU
 TARGETS = RVQEMU
 MCU_LD := ./qemu.ld
 DIST_TARGET ?= rv-qemu-virt
+# File system: QEMU loads build/fs.tar at FS_ADDR, equal to FS_ORIGIN in qemu.ld
+# (make all checks it). Setting FS_ADDR includes the rules in core/dev/fs.mk
+# (filesys.md section 5d); remove this line for no file system make rules.
+FS_ADDR := 0x80080000
 
 ASFLAGS += -march=rv32imac_zicsr_zifencei -mabi=ilp32
 
@@ -34,69 +38,6 @@ QEMU = $(QEMU_RV32) -M virt -bios none -device loader,file=build/amforth.elf,cpu
 # which bypasses the ELF loading semantics. Note that it is important to set the loading address correctly,
 # it needs to match the start of the FLASH memory region!
 # QEMU := $(QEMU_RV32) -M virt -bios none -device loader,file=build/amforth.bin,addr=0x20010000,cpu-num=0
-
-#? --- file system (filesys.md) ---
-# The file system area is RAM at FS_ADDR (FS_ORIGIN in qemu.ld, keep them equal).
-# If FS_TAR exists, QEMU copies it there at start; otherwise the area is empty (zeros).
-FS_ADDR := 0x80080000
-FS_TAR ?= build/fs.tar
-comma := ,
-FS_LOADER = $(if $(wildcard $(FS_TAR)),-device loader$(comma)file=$(FS_TAR)$(comma)addr=$(FS_ADDR)$(comma)force-raw=on)
-# Files to archive with `make fs`, e.g. make fs FS_FILES="hello.txt lib/foo.frt"
-FS_FILES ?=
-# Plain ustar, 512-byte records, no macOS metadata, neutral owner (filesys.md section 2)
-FS_TAROPTS := --format ustar -b 1
-ifeq ($(shell uname),Darwin)
-FS_TARENV := COPYFILE_DISABLE=1
-FS_TAROPTS += --no-mac-metadata --no-xattrs --uid 0 --gid 0 --uname root --gname root
-else
-FS_TAROPTS += --owner=0 --group=0
-endif
-
-## Build the file system archive $(FS_TAR) from FS_FILES
-fs:
-	@test -n "$(FS_FILES)" || { echo "FS_FILES is empty"; exit 1; }
-	mkdir -p $(dir $(FS_TAR))
-	$(FS_TARENV) tar $(FS_TAROPTS) -cf $(FS_TAR) $(FS_FILES)
-	tar -tvf $(FS_TAR)
-
-## Remove the file system archive (QEMU then starts with an empty area)
-fs-clean:
-	rm -f $(FS_TAR)
-
-## Run lib/fs.frt tests: builds a test archive, loads lib/fs.frt, runs tests/fs.fr
-fs-test: TIMEOUT ?= 5s
-fs-test:
-	rm -rf build/fstest && mkdir -p build/fstest
-	cd build/fstest && printf 'hello from flash\n' > hello.txt && : > empty.bin \
-	  && head -c 511 /dev/zero | tr '\0' a > s511 && head -c 512 /dev/zero | tr '\0' b > s512 \
-	  && head -c 513 /dev/zero | tr '\0' c > s513 && printf 'hidden' > .hidden
-	cd build/fstest && $(FS_TARENV) tar $(FS_TAROPTS) -cf ../fstest.tar hello.txt empty.bin s511 s512 s513 .hidden
-	rm -rf build/fstest
-	$(MAKE) test FS_TAR=build/fstest.tar TEST=fs TIMEOUT=$(TIMEOUT) \
-	  TESTER="$(AMFORTH)/tests/tester.frt $(AMFORTH)/lib/fs.frt"
-
-# lib/fs.frt is sent first, then the terminal's input, through cat.
-# The terminal is put in character mode without local echo (AmForth echoes
-# and edits the line itself), keeping Ctrl-C to quit; its settings are
-# restored on exit. QEMU's output goes through a pipe too: QEMU makes its
-# stdio non-blocking, which on the shared terminal broke the input cat
-# ("Resource temporarily unavailable").
-# macOS terminals show a key icon while echo is off (password indicator).
-# With rlwrap installed it is used instead: line editing and history, the
-# terminal is left to rlwrap (no stty), and a line is sent on Enter.
-## Like stdio, with lib/fs.frt loaded first (and $(FS_TAR) in the area if present); uses rlwrap if installed
-stdio-fs:
-ifneq ($(shell command -v rlwrap),)
-	@rlwrap sh -c '{ cat $(AMFORTH)/lib/fs.frt; cat -u; } | $(QEMU) -display none -serial stdio | cat -u'
-else
-	@old=$$(stty -g 2>/dev/null); \
-	trap '[ -n "$$old" ] && stty "$$old"' EXIT INT TERM; \
-	stty -icanon -echo 2>/dev/null; \
-	{ cat $(AMFORTH)/lib/fs.frt; cat -u; } | $(QEMU) -display none -serial stdio | cat -u
-endif
-
-.PHONY: fs fs-clean fs-test stdio-fs
 
 #? --- connections ---
 ## Start AmForth under QEMU with operator uart connected to stdio

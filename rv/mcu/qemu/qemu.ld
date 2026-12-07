@@ -11,7 +11,8 @@ RAM_ORIGIN = 0x80040000;
 RAM_SIZE = 256K - PVFLASH_SIZE;
 PVFLASH_ORIGIN = RAM_ORIGIN + RAM_SIZE;
 
-/* RAM emulated file system area (filesys.md), filled by QEMU -device loader */
+/* RAM emulated file system area (filesys.md), filled by QEMU -device loader
+   at FS_ADDR in the Makefile, which must match (make all checks it) */
 FS_ORIGIN = 0x80080000;
 FS_SIZE = 512K;
 

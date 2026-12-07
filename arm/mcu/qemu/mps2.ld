@@ -26,7 +26,7 @@ PVFLASH_ERASED = flash_erased;
 PVFLASH_SIZE = 8K;
 
 /* RAM emulated file system area (filesys.md), straight after PVFLASH,
-   filled by QEMU -device loader (FS_ADDR in the Makefile must match) */
+   filled by QEMU -device loader (FS_ADDR in the Makefile must match; make all checks it) */
 FS_ORIGIN = 0x00040000;
 FS_SIZE = 512K;
 
