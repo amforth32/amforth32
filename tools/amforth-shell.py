@@ -1532,7 +1532,66 @@ additional definitions (e.g. register names)
 
     _word_comment_re = re.compile(r"(\(.*--.*\))\s*\\{1,2}#?\s*(.*)$")
     _word_comment_hash_re = re.compile(r"\\{1,2}#\s*(\(.*--.*\))\s*(.*)$")
+
+    @staticmethod
+    def _collapse_adjacent_labels(lines):
+        """Merge adjacent label tokens and rewrite their references per word."""
+        result = list(lines)
+        word_entries = []
+        aliases = {}
+        previous_label = None
+
+        def finish_word():
+            if not word_entries:
+                return
+
+            def canonical(label):
+                while label in aliases:
+                    label = aliases[label]
+                return label
+
+            for line_index, tokens in word_entries:
+                rewritten = []
+                for token in tokens:
+                    if token[0] == 'L' and token[1:] in aliases:
+                        continue
+                    if token[0] in ('F', 'B') and token[1:] in aliases:
+                        token = token[0] + canonical(token[1:])
+                    rewritten.append(token)
+                line, _, comment = result[line_index]
+                result[line_index] = (line, " ".join(rewritten), comment)
+
+        for index, (line, response, comment) in enumerate(result):
+            if line is None or not response:
+                continue
+            tokens = response.split()
+            if tokens and tokens[0][0] == 'W':
+                finish_word()
+                word_entries = []
+                aliases = {}
+                previous_label = None
+
+            if word_entries or (tokens and tokens[0][0] == 'W'):
+                word_entries.append((index, tokens))
+                for token in tokens:
+                    if token[0] == 'L':
+                        if previous_label is not None:
+                            aliases[token[1:]] = previous_label
+                        else:
+                            previous_label = token[1:]
+                    else:
+                        previous_label = None
+                if any(token[0] == 'E' for token in tokens):
+                    finish_word()
+                    word_entries = []
+                    aliases = {}
+                    previous_label = None
+
+        finish_word()
+        return result
+
     def process_transpiled_lines(self, lines, filename):
+        lines = self._collapse_adjacent_labels(lines)
         source_path = os.path.relpath(filename, self._amforth_root)
         print(f"# transpiling {source_path} on {datetime.now():%Y/%m/%d %H:%M:%S}\n")
         xt_dosliteral = self._xt_addresses[self._xt_symbols.index("XT_DOSLITERAL")]

@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/04 21:19:15
+# transpiling core/src/mtask.f on 2026/12/06 00:04:34
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -10,80 +10,93 @@ CONSTANT "task-block" , TASK_BLOCK, TASK_BLOCK_SIZE
 END TASK_BLOCK
 
 
+# ================================================================================
 # 0 constant task.active
+# ================================================================================
 CONSTANT "task.active", TASKDOTACTIVE, 0x0
 /*
    valid USER_STATUS values
 */
 END TASKDOTACTIVE
-#======================================================================
+# ================================================================================
 # 1 constant task.suspended
+# ================================================================================
 CONSTANT "task.suspended", TASKDOTSUSPENDED, 0x1
 END TASKDOTSUSPENDED
-#======================================================================
+# ================================================================================
 # 2 constant task.failed
+# ================================================================================
 CONSTANT "task.failed", TASKDOTFAILED, 0x2
 END TASKDOTFAILED
 
-#======================================================================
+# ================================================================================
 # : vacant \# ( -- ) a task that does nothing
+# ================================================================================
 COLON "vacant", VACANT /* ( -- ) a task that does nothing */
     # begin pause again ;
 1:  .word XT_PAUSE, XT_DOBRANCH, 1b, XT_EXIT
 END VACANT
 
-#======================================================================
+# ================================================================================
 # : reserve \# ( a -- ) wait for resource to be available and claim
+# ================================================================================
 COLON "reserve", RESERVE /* ( a -- ) wait for resource to be available and claim */
     # begin pause dup @ until false swap ! ;
 1:  .word XT_PAUSE, XT_DUP, XT_FETCH, XT_DOCONDBRANCH, 1b, XT_FALSE, XT_SWAP, XT_STORE, XT_EXIT
 END RESERVE
 
-#======================================================================
+# ================================================================================
 # : release \# ( a -- ) mark resource as not available
+# ================================================================================
 COLON "release", RELEASE /* ( a -- ) mark resource as not available */
     # true swap ! ;
     .word XT_TRUE, XT_SWAP, XT_STORE, XT_EXIT
 END RELEASE
 
-#======================================================================
+# ================================================================================
 # : task@ \# ( n -- a ) returns task block of task n
+# ================================================================================
 COLON "task@", TASKAT /* ( n -- a ) returns task block of task n */
     # task-block * symbol RAM_TASK0 + ;
     .word XT_TASK_BLOCK, XT_STAR, XT_DOLITERAL, RAM_TASK0, XT_PLUS, XT_EXIT
 END TASKAT
 
-#======================================================================
+# ================================================================================
 # : task.active? \# ( n -- f ) is task n active
+# ================================================================================
 COLON "task.active?", TASKDOTACTIVEQ /* ( n -- f ) is task n active */
     # task@ symbol USER_STATUS + @ task.active = ;
     .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH, XT_TASKDOTACTIVE, XT_EQUAL, XT_EXIT
 END TASKDOTACTIVEQ
 
-#======================================================================
+# ================================================================================
 # : task.suspended? \# ( n -- f ) is task n suspended
+# ================================================================================
 COLON "task.suspended?", TASKDOTSUSPENDEDQ /* ( n -- f ) is task n suspended */
     # task@ symbol USER_STATUS + @ task.suspended = ;
     .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH, XT_TASKDOTSUSPENDED, XT_EQUAL, XT_EXIT
 END TASKDOTSUSPENDEDQ
 
-#======================================================================
+# ================================================================================
 # : task.failed? \# ( n -- f ) is task n failed
+# ================================================================================
 COLON "task.failed?", TASKDOTFAILEDQ /* ( n -- f ) is task n failed */
     # task@ symbol USER_STATUS + @ task.failed = ;
     .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH, XT_TASKDOTFAILED, XT_EQUAL, XT_EXIT
 END TASKDOTFAILEDQ
 
 
-#======================================================================
+# ================================================================================
 # : operator? \# ( -- f ) is current task the operator task?
+# ================================================================================
 COLON "operator?", OPERATORQ /* ( -- f ) is current task the operator task? */
     # up@ symbol RAM_TASK0 = ;
     .word XT_UP_FETCH, XT_DOLITERAL, RAM_TASK0, XT_EQUAL, XT_EXIT
 END OPERATORQ
 
-#======================================================================
+# ================================================================================
 # :~ init-task \# ( n -- ) configure task block for task n
+# ================================================================================
 NOCOLON "init-task", INITMINUSTASK /* ( n -- ) configure task block for task n */
     # task@ >r
     .word XT_TASKAT, XT_TO_R
@@ -101,8 +114,9 @@ NOCOLON "init-task", INITMINUSTASK /* ( n -- ) configure task block for task n *
     .word XT_RDROP, XT_EXIT
 END INITMINUSTASK
 
-#======================================================================
+# ================================================================================
 # :~ init-uvars \# ( n -- ) zero the user-index slots of task n
+# ================================================================================
 NOCOLON "init-uvars", INITMINUSUVARS /* ( n -- ) zero the user-index slots of task n */
     # task@ symbol USER_UBASE +
     .word XT_TASKAT, XT_DOLITERAL, USER_UBASE, XT_PLUS
@@ -114,8 +128,9 @@ NOCOLON "init-uvars", INITMINUSUVARS /* ( n -- ) zero the user-index slots of ta
     .word XT_DROP, XT_EXIT
 END INITMINUSUVARS
 
-#======================================================================
+# ================================================================================
 # : task.warm \# ( n -- ) reset task n
+# ================================================================================
 COLON "task.warm", TASKDOTWARM /* ( n -- ) reset task n */
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
@@ -144,8 +159,9 @@ COLON "task.warm", TASKDOTWARM /* ( n -- ) reset task n */
     .word XT_RDROP, XT_EXIT
 END TASKDOTWARM
 
-#======================================================================
+# ================================================================================
 # : task! \# ( xt n -- ) write task to slot n
+# ================================================================================
 COLON "task!", TASKBANG /* ( xt n -- ) write task to slot n */
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
@@ -159,8 +175,9 @@ COLON "task!", TASKBANG /* ( xt n -- ) write task to slot n */
     .word XT_TASKDOTWARM, XT_EXIT
 END TASKBANG
 
-#======================================================================
+# ================================================================================
 # : task.warm-all \# ( -- ) reset all suspended tasks
+# ================================================================================
 COLON "task.warm-all", TASKDOTWARMMINUSALL /* ( -- ) reset all suspended tasks */
     # taskn 1- 1 ?do i task.suspended? if task.warm then loop ;
     .word XT_TASKN, XT_1MINUS, XT_ONE, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
@@ -169,8 +186,9 @@ COLON "task.warm-all", TASKDOTWARMMINUSALL /* ( -- ) reset all suspended tasks *
 1:  .word XT_EXIT
 END TASKDOTWARMMINUSALL
 
-#======================================================================
+# ================================================================================
 # :~ init-user \# ( -- )
+# ================================================================================
 NOCOLON "init-user", INITMINUSUSER /* ( -- )  */
 
     # \ set the UP register to TASK0
@@ -217,8 +235,9 @@ NOCOLON "init-user", INITMINUSUSER /* ( -- )  */
     .word XT_UP_FETCH, XT_TASKN, XT_1MINUS, XT_TASKAT, XT_DOLITERAL, USER_LINK, XT_PLUS, XT_STORE, XT_EXIT
 END INITMINUSUSER
 
-#======================================================================
+# ================================================================================
 # : +task \# ( n -- ) make task n active
+# ================================================================================
 COLON "+task", PLUSTASK /* ( n -- ) make task n active */
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
@@ -230,8 +249,9 @@ COLON "+task", PLUSTASK /* ( n -- ) make task n active */
     .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_TASKDOTACTIVE, XT_SWAP, XT_STORE, XT_EXIT
 END PLUSTASK
 
-#======================================================================
+# ================================================================================
 # : -task \# ( n -- ) make task n inactive (sleep)
+# ================================================================================
 COLON "-task", MINUSTASK /* ( n -- ) make task n inactive (sleep)  */
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
@@ -243,22 +263,25 @@ COLON "-task", MINUSTASK /* ( n -- ) make task n inactive (sleep)  */
     .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_TASKDOTSUSPENDED, XT_SWAP, XT_STORE, XT_EXIT
 END MINUSTASK
 
-#======================================================================
+# ================================================================================
 # : single \# ( -- ) disable task switching
+# ================================================================================
 COLON "single", SINGLE /* ( -- ) disable task switching */
     # ['] nop is pause ;
     .word XT_DOXLITERAL, XT_NOP, XT_DOXLITERAL, XT_PAUSE, XT_DEFER_STORE, XT_EXIT
 END SINGLE
 
-#======================================================================
+# ================================================================================
 # : multi \# ( -- ) enable task switching
+# ================================================================================
 COLON "multi", MULTI /* ( -- ) enable task switching */
     # ['] mtpause is pause ;
     .word XT_DOXLITERAL, XT_MTPAUSE, XT_DOXLITERAL, XT_PAUSE, XT_DEFER_STORE, XT_EXIT
 END MULTI
 
-#======================================================================
+# ================================================================================
 # : task.ds \# ( n -- ) show datastack of task n (when dormant)
+# ================================================================================
 COLON "task.ds", TASKDOTDS /* ( n -- ) show datastack of task n (when dormant)  */
     # dup 0 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ZERO, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
@@ -282,8 +305,9 @@ COLON "task.ds", TASKDOTDS /* ( n -- ) show datastack of task n (when dormant)  
     .word XT_CR, XT_EXIT
 END TASKDOTDS
 
-#======================================================================
+# ================================================================================
 # : task.rs \# ( n -- ) show return stack of task n (when dormant)
+# ================================================================================
 COLON "task.rs", TASKDOTRS /* ( n -- ) show return stack of task n (when dormant)  */
     # dup 0 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ZERO, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
@@ -307,8 +331,9 @@ COLON "task.rs", TASKDOTRS /* ( n -- ) show return stack of task n (when dormant
     .word XT_CR, XT_EXIT
 END TASKDOTRS
 
-#======================================================================
+# ================================================================================
 # : task.bt \# ( n -- ) show backtrace of task n (when dormant)
+# ================================================================================
 COLON "task.bt", TASKDOTBT /* ( n -- ) show backtrace of task n (when dormant)  */
     # dup 0 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ZERO, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
@@ -341,8 +366,9 @@ COLON "task.bt", TASKDOTBT /* ( n -- ) show backtrace of task n (when dormant)  
     .word XT_CR, XT_EXIT
 END TASKDOTBT
 
-#======================================================================
+# ================================================================================
 # : task.ua \# ( n -- ) show user area of task n
+# ================================================================================
 COLON "task.ua", TASKDOTUA /* ( n -- ) show user area of task n */
     # \ drop
     # s" OFF A....... [A]..... Desc............ OFF A....... [A]..... Desc............"
@@ -368,89 +394,89 @@ COLON "task.ua", TASKDOTUA /* ( n -- ) show user area of task n */
         # symbol USER_STATUS      of s" STATUS.......... " type endof
         .word XT_DOLITERAL, USER_STATUS, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DROP
         STRING "STATUS.......... "
-        .word XT_TYPE, XT_DOBRANCH, 5f
+        .word XT_TYPE, XT_DOBRANCH, 3f
 4: 
         # symbol USER_XT          of s" XT.............. " type endof
-        .word XT_DOLITERAL, USER_XT, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 6f, XT_DROP
+        .word XT_DOLITERAL, USER_XT, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP
         STRING "XT.............. "
-        .word XT_TYPE, XT_DOBRANCH, 7f
-6: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+5: 
         # symbol USER_HANDLER     of s" HANDLER......... " type endof
-        .word XT_DOLITERAL, USER_HANDLER, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 8f, XT_DROP
+        .word XT_DOLITERAL, USER_HANDLER, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 6f, XT_DROP
         STRING "HANDLER......... "
-        .word XT_TYPE, XT_DOBRANCH, 9f
-8: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+6: 
         # symbol USER_LOOP_INDEX  of s" LOOP_INDEX...... " type endof
-        .word XT_DOLITERAL, USER_LOOP_INDEX, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 10f, XT_DROP
+        .word XT_DOLITERAL, USER_LOOP_INDEX, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP
         STRING "LOOP_INDEX...... "
-        .word XT_TYPE, XT_DOBRANCH, 11f
-10: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+7: 
         # symbol USER_LOOP_LIMIT  of s" LOOP_LIMIT...... " type endof
-        .word XT_DOLITERAL, USER_LOOP_LIMIT, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 12f, XT_DROP
+        .word XT_DOLITERAL, USER_LOOP_LIMIT, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 8f, XT_DROP
         STRING "LOOP_LIMIT...... "
-        .word XT_TYPE, XT_DOBRANCH, 13f
-12: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+8: 
         # symbol USER_RP          of s" RP.............. " type endof
-        .word XT_DOLITERAL, USER_RP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 14f, XT_DROP
+        .word XT_DOLITERAL, USER_RP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 9f, XT_DROP
         STRING "RP.............. "
-        .word XT_TYPE, XT_DOBRANCH, 15f
-14: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+9: 
         # symbol USER_SP          of s" SP.............. " type endof
-        .word XT_DOLITERAL, USER_SP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 16f, XT_DROP
+        .word XT_DOLITERAL, USER_SP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 10f, XT_DROP
         STRING "SP.............. "
-        .word XT_TYPE, XT_DOBRANCH, 17f
-16: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+10: 
         # symbol USER_LP          of s" LP.............. " type endof
-        .word XT_DOLITERAL, USER_LP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 18f, XT_DROP
+        .word XT_DOLITERAL, USER_LP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 11f, XT_DROP
         STRING "LP.............. "
-        .word XT_TYPE, XT_DOBRANCH, 19f
-18: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+11: 
         # symbol USER_IP          of s" IP.............. " type endof
-        .word XT_DOLITERAL, USER_IP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 20f, XT_DROP
+        .word XT_DOLITERAL, USER_IP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 12f, XT_DROP
         STRING "IP.............. "
-        .word XT_TYPE, XT_DOBRANCH, 21f
-20: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+12: 
         # symbol USER_TOS         of s" TOS............. " type endof
-        .word XT_DOLITERAL, USER_TOS, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 22f, XT_DROP
+        .word XT_DOLITERAL, USER_TOS, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 13f, XT_DROP
         STRING "TOS............. "
-        .word XT_TYPE, XT_DOBRANCH, 23f
-22: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+13: 
         # symbol USER_BASE        of s" BASE............ " type endof
-        .word XT_DOLITERAL, USER_BASE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 24f, XT_DROP
+        .word XT_DOLITERAL, USER_BASE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 14f, XT_DROP
         STRING "BASE............ "
-        .word XT_TYPE, XT_DOBRANCH, 25f
-24: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+14: 
         # symbol USER_EMIT        of s" EMIT............ " type endof
-        .word XT_DOLITERAL, USER_EMIT, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 26f, XT_DROP
+        .word XT_DOLITERAL, USER_EMIT, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 15f, XT_DROP
         STRING "EMIT............ "
-        .word XT_TYPE, XT_DOBRANCH, 27f
-26: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+15: 
 .if WANT_DEBUGGER == 1 
         # symbol USER_DEBUG_BREAK of s" USER_DEBUG_BREAK " type endof
-        .word XT_DOLITERAL, USER_DEBUG_BREAK, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 28f, XT_DROP
+        .word XT_DOLITERAL, USER_DEBUG_BREAK, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 16f, XT_DROP
         STRING "USER_DEBUG_BREAK "
-        .word XT_TYPE, XT_DOBRANCH, 29f
-28: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+16: 
         # symbol USER_DEBUG_NEXT  of s" USER_DEBUG_NEXT. " type endof
-        .word XT_DOLITERAL, USER_DEBUG_NEXT, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 30f, XT_DROP
+        .word XT_DOLITERAL, USER_DEBUG_NEXT, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 17f, XT_DROP
         STRING "USER_DEBUG_NEXT. "
-        .word XT_TYPE, XT_DOBRANCH, 31f
-30: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+17: 
 .endif 
         # symbol USER_FP          of s" FP (reserved)... " type endof
-        .word XT_DOLITERAL, USER_FP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 32f, XT_DROP
+        .word XT_DOLITERAL, USER_FP, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 18f, XT_DROP
         STRING "FP (reserved)... "
-        .word XT_TYPE, XT_DOBRANCH, 33f
-32: 
+        .word XT_TYPE, XT_DOBRANCH, 3f
+18: 
         # \ user-index slots: offset userarea_size - (u+1) cells -> U<u>
         # dup symbol USER_UBASE < if
-        .word XT_DUP, XT_DOLITERAL, USER_UBASE, XT_LESS, XT_DOCONDBRANCH, 34f
+        .word XT_DUP, XT_DOLITERAL, USER_UBASE, XT_LESS, XT_DOCONDBRANCH, 19f
             # s" ................ " type
             STRING "................ "
             .word XT_TYPE
         # else
-        .word XT_DOBRANCH, 35f
-34: 
+        .word XT_DOBRANCH, 20f
+19: 
             # s" U" type  symbol userarea_size over - cell / 1- [char] 0 + emit
             STRING "U"
             .word XT_TYPE, XT_DOLITERAL, userarea_size, XT_OVER, XT_MINUS, XT_CELL, XT_SLASH, XT_1MINUS, XT_DOLITERAL, 0x30, XT_PLUS, XT_EMIT
@@ -458,35 +484,21 @@ COLON "task.ua", TASKDOTUA /* ( n -- ) show user area of task n */
             STRING ".............. "
             .word XT_TYPE
         # then
-35:     # endcase
+20:     # endcase
         .word XT_DROP
-33: 
-31: 
-29: 
-27: 
-25: 
-23: 
-21: 
-19: 
-17: 
-15: 
-13: 
-11: 
-9: 
-7: 
-5: 
 3: 
         # i 1+ 2 mod 0= if cr then
-        .word XT_I, XT_1PLUS, XT_TWO, XT_MOD, XT_ZEROEQUAL, XT_DOCONDBRANCH, 36f, XT_CR
-36: 
+        .word XT_I, XT_1PLUS, XT_TWO, XT_MOD, XT_ZEROEQUAL, XT_DOCONDBRANCH, 21f, XT_CR
+21: 
     # loop
     .word XT_DOLOOP, 1b
     # drop ;
     .word XT_DROP, XT_EXIT
 END TASKDOTUA
 
-#======================================================================
+# ================================================================================
 # : show.tasks \# ( -- ) show all tasks
+# ================================================================================
 COLON "show.tasks", SHOWDOTTASKS /* ( -- ) show all tasks */
     # \ need single or multi
     # ['] pause defer@ ['] nop = if
@@ -519,17 +531,15 @@ COLON "show.tasks", SHOWDOTTASKS /* ( -- ) show all tasks */
         .word XT_TASKDOTACTIVE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP, XT_DOLITERAL, 0x41, XT_EMIT, XT_DOBRANCH, 6f
 5: 
         # task.suspended  of [char] S emit endof
-        .word XT_TASKDOTSUSPENDED, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP, XT_DOLITERAL, 0x53, XT_EMIT, XT_DOBRANCH, 8f
+        .word XT_TASKDOTSUSPENDED, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP, XT_DOLITERAL, 0x53, XT_EMIT, XT_DOBRANCH, 6f
 7: 
         # task.failed  of [char] F emit endof
-        .word XT_TASKDOTFAILED, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 9f, XT_DROP, XT_DOLITERAL, 0x46, XT_EMIT, XT_DOBRANCH, 10f
-9: 
+        .word XT_TASKDOTFAILED, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 8f, XT_DROP, XT_DOLITERAL, 0x46, XT_EMIT, XT_DOBRANCH, 6f
+8: 
         # [char] ? emit
         .word XT_DOLITERAL, 0x3F, XT_EMIT
         # endcase
         .word XT_DROP
-10: 
-8: 
 6: 
         # space
         .word XT_SPACE
@@ -550,8 +560,9 @@ COLON "show.tasks", SHOWDOTTASKS /* ( -- ) show all tasks */
 3:  .word XT_EXIT
 END SHOWDOTTASKS
 
-#======================================================================
+# ================================================================================
 # :~ trace.bt \# ( -- ) show saved backtrace of current task
+# ================================================================================
 NOCOLON "trace.bt", TRACEDOTBT /* ( -- ) show saved backtrace of current task */
 /*
    Uses saved RSP and IP from UA to interpret contents of the trace_stack
