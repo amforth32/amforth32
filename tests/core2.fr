@@ -99,6 +99,23 @@ T{ s"    one" bl cskip s" one" compare -> false }T
 T{ s" one two" bl cscan s" one" compare -> false }T
 T{ s"  one" bl cscan nip 0= -> true }T
 
+\ Forth-2012 17.6.1.0935 COMPARE: 0 equal, -1 string 1 lower, 1 string 1 higher
+T{ s" abc" s" abc" compare -> 0 }T
+T{ s" abc" s" abd" compare -> -1 }T
+T{ s" abd" s" abc" compare -> 1 }T
+T{ s" ab" s" abc" compare -> -1 }T      \ prefix is lower
+T{ s" abc" s" ab" compare -> 1 }T
+T{ s" abd" s" abcz" compare -> 1 }T     \ first difference beats length
+T{ s" abc" s" abdz" compare -> -1 }T
+T{ s" " s" " compare -> 0 }T
+T{ s" " s" a" compare -> -1 }T
+T{ s" a" s" " compare -> 1 }T
+create cmp.buf #200 c,
+T{ cmp.buf 1 s" a" compare -> 1 }T      \ characters compare unsigned
+\ case folding: make tests runs with WANT_IGNORECASE
+T{ s" ABC" s" abc" compare -> 0 }T
+T{ s" abc" s" ABD" compare -> -1 }T     \ without folding 'a' > 'A' would give 1
+
 TESTING catch/throw
 
 : t1 9 ;
