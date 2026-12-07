@@ -157,7 +157,7 @@ document.addEventListener('keydown', event => {
 </head>
 <body>
 <h1>AmForth32 Reference Card</h1>
-<h2>CORTEX-A15 / QEMU-VIRT main@123d421 2026-12-07T22:49:20+00:00</h2>
+<h2>CORTEX-A15 / QEMU-VIRT main@d1d030e 2026-12-07T23:28:53+00:00</h2>
 <p><a href="#STACK">STACK</a> - <a href="#COMPARE">COMPARE</a> - <a href="#MATH">MATH</a> - <a href="#MIXED">MIXED</a> - <a href="#DOUBLE">DOUBLE</a> - <a href="#MEMORY">MEMORY</a> - <a href="#STRING">STRING</a> - <a href="#DICTIONARY">DICTIONARY</a> - <a href="#WORDLIST">WORDLIST</a> - <a href="#COMPILER">COMPILER</a> - <a href="#FLOW">FLOW</a> - <a href="#IO">IO</a> - <a href="#OUTPUT">OUTPUT</a> - <a href="#TASKS">TASKS</a> - <a href="#INTERRUPTS">INTERRUPTS</a> - <a href="#SYSTEM">SYSTEM</a> - <a href="#TOOLS">TOOLS</a> - <a href="#FLASH">FLASH</a> - <a href="#OTHER">OTHER</a> - <a href="#SYSTICK">SYSTICK</a> - <a href="#MCU">MCU</a> - <a href="#UNCATEGORIZED">UNCATEGORIZED</a> - <a href="#LEGEND">LEGEND</a></p>
 <h2 id="STACK">STACK</h2>
 <table>
@@ -909,6 +909,8 @@ It can also be run explicitly, doesn&#x27;t have to be invoked automatically by 
 <tr><td title="CARETDALLOT">^dallot</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/dallot.s:5" tabindex="0" role="button" aria-label="Copy location core/words/dallot.s:5" title="Click to copy">core/words/dallot.s:5</td></tr>
 <tr><td title="COLONQ">colon?</td><td>COLON</td><td>( a -- f )</td><td>f is true if a contains XT of DOCOLON</td><td class="location" data-copy-path="core/words/dicthelp.s:83" tabindex="0" role="button" aria-label="Copy location core/words/dicthelp.s:83" title="Click to copy">core/words/dicthelp.s:83</td></tr>
 <tr><td title="EXITQ">exit?</td><td>COLON</td><td>( a -- f )</td><td>f is true if [a] is XT of EXIT | EXITI</td><td class="location" data-copy-path="core/words/dicthelp.s:98" tabindex="0" role="button" aria-label="Copy location core/words/dicthelp.s:98" title="Click to copy">core/words/dicthelp.s:98</td></tr>
+<tr><td title="FS_END">fs.end</td><td>CONSTANT</td><td>( -- addr )</td><td>end of the file system area (first address after it)</td><td class="location" data-copy-path="core/words/fs.s:10" tabindex="0" role="button" aria-label="Copy location core/words/fs.s:10" title="Click to copy">core/words/fs.s:10</td></tr>
+<tr><td title="FS_START">fs.start</td><td>CONSTANT</td><td>( -- addr )</td><td>start of the file system area</td><td class="location" data-copy-path="core/words/fs.s:7" tabindex="0" role="button" aria-label="Copy location core/words/fs.s:7" title="Click to copy">core/words/fs.s:7</td></tr>
 <tr><td title="LEDMINUSTASK">led-task</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/led-task.s:16" tabindex="0" role="button" aria-label="Copy location core/words/led-task.s:16" title="Click to copy">core/words/led-task.s:16</td></tr>
 <tr><td title="MANDELBROT">mandelbrot</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/mlc.s:237" tabindex="0" role="button" aria-label="Copy location core/words/mlc.s:237" title="Click to copy">core/words/mlc.s:237</td></tr>
 <tr><td title="QNOP">qnop</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/qnop.s:3" tabindex="0" role="button" aria-label="Copy location core/words/qnop.s:3" title="Click to copy">core/words/qnop.s:3</td></tr>
