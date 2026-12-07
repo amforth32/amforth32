@@ -9,7 +9,11 @@ QEMU := qemu-system-arm -M virt -cpu cortex-a15 -m 1M -kernel build/amforth.elf
 else ifeq ($(strip $(TARGET)), MPS2)
 DIST_TARGET ?= arm-qemu-mps2
 MCU_LD ?= mps2.ld
-QEMU := qemu-system-arm -M mps2-an386 -kernel build/amforth.elf
+# File system: QEMU loads build/fs.tar at FS_ADDR, equal to FS_ORIGIN in mps2.ld
+# (make all checks it). Setting FS_ADDR includes the rules in core/dev/fs.mk
+# (filesys.md section 5d); VIRT has no file system area.
+FS_ADDR := 0x00040000
+QEMU = qemu-system-arm -M mps2-an386 -kernel build/amforth.elf $(FS_LOADER)
 else
 $(error Unknown TARGET '$(TARGET)')
 endif
@@ -20,7 +24,7 @@ AMFORTH ?= $(shell git rev-parse --show-toplevel)
 # Included after various configuration bits are defined (importantly MCU_LD)
 include $(AMFORTH)/arm/dev/Makefile
 
-
+#? --- connections ---
 # -nographic is incompatible with -serial stdio as the monitor takes over the serial device
 ## Start AmForth under QEMU with operator uart connected to stdio
 stdio:

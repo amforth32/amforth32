@@ -60,6 +60,11 @@ RESET  := $(shell tput -Txterm sgr0)
 
 TARGET_MAX_CHAR_NUM=12
 
+# Plain `make` shows the help on every target. Without this the default goal
+# is the first rule make reads, which can be a rule in a target's local .env
+# (included before everything else), e.g. one that uploads to a board.
+.DEFAULT_GOAL := help
+
 ## Show help
 help:
 	@echo ''
@@ -339,3 +344,8 @@ unused:
 	diff -U0 build/word-files - | \
 	egrep -v -e '^(@@|\+\+\+|---) '
 	@rm build/word-files
+
+# File system make rules, only for targets that set FS_ADDR (filesys.md section 5d)
+ifdef FS_ADDR
+include $(AMFORTH)/core/dev/fs.mk
+endif

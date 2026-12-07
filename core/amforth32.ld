@@ -7,6 +7,19 @@ PROVIDE( ram.start = ORIGIN(RAM) );
 PROVIDE( ram.size = LENGTH(RAM) );
 
 /*
+	File system area (filesys.md). An MCU linker script that has one defines
+	FS_ORIGIN and FS_SIZE (and a matching FSFLASH region to reserve it).
+	Without them the area is empty: fs.start = fs.end = 0.
+*/
+PROVIDE( fs.start = DEFINED(FS_ORIGIN) ? FS_ORIGIN : 0 );
+PROVIDE( fs.end   = DEFINED(FS_ORIGIN) ? FS_ORIGIN + FS_SIZE : 0 );
+ASSERT( fs.end - fs.start <= 0 || (fs.end - fs.start) % 512 == 0, "*ERROR* FS_SIZE is not a multiple of 512" )
+ASSERT( fs.start % flash_page == 0 && fs.end % flash_page == 0, "*ERROR* file system area is not flash_page aligned" )
+ASSERT( fs.end <= ORIGIN(FLASH) || fs.start >= ORIGIN(FLASH) + LENGTH(FLASH), "*ERROR* file system area overlaps FLASH" )
+ASSERT( fs.end <= ORIGIN(RAM) || fs.start >= ORIGIN(RAM) + LENGTH(RAM), "*ERROR* file system area overlaps RAM" )
+ASSERT( fs.end <= ORIGIN(PVFLASH) || fs.start >= ORIGIN(PVFLASH) + LENGTH(PVFLASH), "*ERROR* file system area overlaps PVFLASH" )
+
+/*
 	Defining our own PHDRS to control the segment permissions and
 	section allocations explicitly. When running amforth on top of
 	linux kernel, the loader often ignores section attributes and

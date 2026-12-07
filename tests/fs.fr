@@ -1,0 +1,201 @@
+\ Tests for lib/fs.frt on QEMU RV: run with `make fs-test` in rv/mcu/qemu.
+\ The test archive at fs.start holds, in this order:
+\   hello.txt (17 bytes) empty.bin (0) s511 s512 s513 .hidden (6)
+\ Header offsets: 0 512 1024 1536 2560 3584; .hidden at 5120, end at 6144.
+\ These tests write to the area (RAM), they finish with fs.format.
+decimal
+
+TESTING fs.start fs.end
+\ the size comes from the linker (FS_SIZE in qemu.ld); tests derive from it
+T{ fs.end fs.start - 0> -> true }T
+T{ fs.end fs.start - #512 mod -> 0 }T
+
+TESTING fs.valid? fs.first
+T{ fs.valid? -> true }T
+T{ fs.first fs.start = -> true }T
+
+TESTING fs.file?
+T{ s" hello.txt" fs.file? -> fs.start #512 + #17 true }T
+T{ s" hello.txt" fs.file? drop drop #16 s" hello from flash" compare -> 0 }T
+T{ s" empty.bin" fs.file? -> fs.start #1536 + 0 true }T
+T{ s" s511" fs.file? -> fs.start #2048 + #511 true }T
+T{ s" s512" fs.file? -> fs.start #3072 + #512 true }T
+T{ s" s513" fs.file? -> fs.start #4096 + #513 true }T
+T{ s" s513" fs.file? drop + 1- c@ -> char c }T
+T{ s" .hidden" fs.file? rot drop -> #6 true }T
+T{ s" nope" fs.file? -> false }T
+T{ s" hello.tx" fs.file? -> false }T
+T{ s" hello.txt2" fs.file? -> false }T
+T{ s" nope" fs.file? fs.bad -> false 0 }T      \ walk ended cleanly
+
+TESTING fs.file
+T{ fs.file s512 nip -> #512 }T
+T{ s" fs.file nope" ' evaluate catch nip nip -> #-38 }T
+
+TESTING fs.dir
+fs.dir
+
+TESTING fs.cat fs.cated
+fs.cat hello.txt
+s" s511" fs.cated cr
+T{ s" empty.bin" fs.cated -> }T
+T{ s" nope" ' fs.cated catch nip nip -> #-38 }T
+T{ s" fs.cat nope" ' evaluate catch nip nip -> #-38 }T
+
+TESTING fs.printable
+T{ char A fs.printable -> char A }T
+T{ bl fs.printable -> bl }T
+T{ char ~ fs.printable -> char ~ }T
+T{ #9 fs.printable -> #9 }T
+T{ #27 fs.printable -> char . }T
+T{ #13 fs.printable -> char . }T
+T{ 0 fs.printable -> char . }T
+T{ $7f fs.printable -> char . }T
+T{ #200 fs.printable -> char . }T
+
+TESTING fs.dump fs.dumped
+fs.dump hello.txt
+T{ s" empty.bin" fs.dumped -> }T
+T{ s" nope" ' fs.dumped catch nip nip -> #-38 }T
+T{ s" fs.dump nope" ' evaluate catch nip nip -> #-38 }T
+
+TESTING fs.add
+T{ tar.end fs.start - -> #6144 }T
+T{ s" new data" s" new.txt" fs.add -> }T
+T{ s" new.txt" fs.file? -> fs.start #6656 + #8 true }T
+T{ s" new.txt" fs.file? drop s" new data" compare -> 0 }T
+T{ tar.end fs.start - -> #7168 }T
+T{ s" hello.txt" fs.file? nip nip -> true }T
+
+TESTING fs.add replaces
+T{ s" second" s" new.txt" fs.add -> }T
+T{ s" new.txt" fs.file? drop s" second" compare -> 0 }T
+T{ s" new.txt" fs.file? nip nip -> true }T
+
+TESTING fs.delete
+T{ s" new.txt" fs.delete -> }T
+T{ s" new.txt" fs.file? -> false }T
+T{ s" .wh.new.txt" fs.file? rot drop -> 0 true }T
+T{ s" nope" ' fs.delete catch nip nip -> #-38 }T
+T{ s" third" s" new.txt" fs.add -> }T
+T{ s" new.txt" fs.file? drop s" third" compare -> 0 }T
+T{ s" s512" fs.delete -> }T
+T{ s" s512" fs.file? -> false }T
+T{ s" s513" fs.file? nip nip -> true }T
+fs.dir
+
+TESTING fs.add errors
+T{ fs.start fs.end fs.start - s" big" ' fs.add catch nip nip nip nip -> -1 }T
+T{ fs.start 1 s" " ' fs.add catch nip nip nip nip -> -1 }T
+T{ fs.free 0 > -> true }T
+T{ fs.start fs.free 1+ s" toobig" ' fs.add catch nip nip nip nip -> -1 }T
+T{ tar.end fs.start - -> #10240 }T
+
+TESTING fs.delete long names
+create t.long #96 allot  t.long #96 char n fill
+T{ s" x" t.long #96 fs.add -> }T                \ names up to 99 can be added
+T{ t.long #96 fs.file? nip nip -> true }T
+T{ t.long #96 ' fs.delete catch nip nip -> -1 }T   \ .wh. + 96 > 99: refused
+T{ t.long #95 fs.file? -> false }T
+T{ s" y" t.long #95 fs.add -> }T
+T{ t.long #95 fs.delete -> }T                   \ .wh. + 95 = 99: fine
+T{ t.long #95 fs.file? -> false }T
+
+TESTING interrupted write
+\ data written but no header (power lost before the header): not visible
+T{ s" junk" drop tar.end tar.blk + #4 fs.program -> }T
+T{ s" junk" fs.file? fs.bad -> false 0 }T      \ archive still ends cleanly
+T{ s" new" s" new2.txt" ' fs.add catch nip nip nip nip -> -1 }T   \ not erased: refused
+fs.check
+
+TESTING fs.format
+T{ fs.format -> }T
+T{ fs.valid? -> false }T
+T{ fs.first -> 0 }T
+T{ s" hello.txt" fs.file? -> false }T
+T{ fs.free -> fs.end fs.start - #512 - }T
+T{ s" aaa" s" a" fs.add -> }T
+T{ fs.valid? -> true }T
+T{ s" a" fs.file? -> fs.start #512 + #3 true }T
+
+TESTING bad checksum ends the walk
+T{ s" bbb" s" b" fs.add -> }T
+T{ s" b" fs.file? nip nip -> true }T
+T{ fs.start #1024 + #100 + dup c@ 1+ swap c! -> }T
+T{ s" b" fs.file? -> false }T
+T{ s" a" fs.file? nip nip -> true }T
+T{ s" b" fs.file? fs.bad -> false fs.start #1024 + }T
+fs.dir
+fs.check
+T{ fs.format -> }T
+
+TESTING fs.included fs.include
+\ source files are built in RAM and added with fs.add
+create t.src #512 allot
+variable t.n
+: t.new ( -- ) 0 t.n ! ;
+: t.c ( c -- ) t.src t.n @ + c! 1 t.n +! ;
+: t.+ ( c-addr u -- ) t.src t.n @ + swap dup t.n +! move ;
+: t.lf ( c-addr u -- ) t.+ #10 t.c ;
+: t.crlf ( c-addr u -- ) t.+ #13 t.c #10 t.c ;
+: t.save ( c-addr u -- ) t.src t.n @ 2swap fs.add ;
+
+\ LF line ends, last line without LF
+t.new  s" : t.a #1 ;" t.lf  s" : t.b t.a #2 + ;" t.lf  s" #42 constant t.c" t.+
+s" a.frt" t.save
+T{ s" a.frt" fs.included t.b t.c -> #3 #42 }T
+
+\ \ skips only the rest of its line; empty lines
+t.new  s" \ comment" t.lf  s" " t.lf  s" #4 \ more comment" t.lf  s" #5" t.lf
+s" b.frt" t.save
+T{ s" b.frt" fs.included -> #4 #5 }T
+
+\ CRLF line ends (without dropping the CR, ";" and "t.e" would be unknown)
+t.new  s" : t.e #6 ;" t.crlf  s" t.e" t.crlf
+s" c.frt" t.save
+T{ s" c.frt" fs.included -> #6 }T
+
+\ empty file
+t.new  s" e.frt" t.save
+T{ s" e.frt" fs.included -> }T
+
+\ refill inside the file moves to its next line (the rest of the line is
+\ dropped); false at the end
+t.new  s" #7 refill" t.lf  s" drop #8" t.lf  s" refill" t.+
+s" r.frt" t.save
+T{ s" r.frt" fs.included -> #7 #8 false }T
+
+\ nested: the outer file goes on after the include, on the same line
+t.new  s" fs.include a.frt #9" t.lf  s" #10" t.+
+s" n.frt" t.save
+T{ s" n.frt" fs.included t.c -> #9 #10 #42 }T
+T{ fs.include b.frt -> #4 #5 }T
+
+\ errors: missing file; undefined word (prints " in x.frt line 2");
+\ source and refill are restored either way
+t.new  s" #11" t.lf  s" t.nothere" t.lf  s" #12" t.lf
+s" x.frt" t.save
+T{ s" nope.frt" ' fs.included catch nip nip -> #-38 }T
+T{ s" x.frt" ' fs.included catch nip nip -> #-13 }T
+T{ ' source defer@ ' refill defer@ -> ' source-tib ' refill-tib }T
+\ error in a nested file
+t.new  s" #13 fs.include x.frt #14" t.lf
+s" y.frt" t.save
+T{ s" y.frt" ' fs.included catch nip nip -> #-13 }T
+T{ ' source defer@ ' refill defer@ -> ' source-tib ' refill-tib }T
+T{ fs.idepth @ -> 0 }T
+
+TESTING fs.included nesting limit
+\ k1 includes k2 ... k5 includes k6: 6 levels from k1, 5 from k2
+t.new  s" fs.include k2" t.+  s" k1" t.save
+t.new  s" fs.include k3" t.+  s" k2" t.save
+t.new  s" fs.include k4" t.+  s" k3" t.save
+t.new  s" fs.include k5" t.+  s" k4" t.save
+t.new  s" fs.include k6" t.+  s" k5" t.save
+t.new  s" #77" t.+  s" k6" t.save
+T{ fs.imax -> #5 }T
+T{ s" k2" fs.included -> #77 }T
+T{ s" k1" ' fs.included catch nip nip -> -1 }T
+T{ ' source defer@ ' refill defer@ -> ' source-tib ' refill-tib }T
+T{ fs.idepth @ -> 0 }T
+T{ fs.format -> }T

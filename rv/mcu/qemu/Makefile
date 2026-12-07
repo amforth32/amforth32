@@ -11,6 +11,10 @@ TARGET = RVQEMU
 TARGETS = RVQEMU
 MCU_LD := ./qemu.ld
 DIST_TARGET ?= rv-qemu-virt
+# File system: QEMU loads build/fs.tar at FS_ADDR, equal to FS_ORIGIN in qemu.ld
+# (make all checks it). Setting FS_ADDR includes the rules in core/dev/fs.mk
+# (filesys.md section 5d); remove this line for no file system make rules.
+FS_ADDR := 0x80080000
 
 ASFLAGS += -march=rv32imac_zicsr_zifencei -mabi=ilp32
 
@@ -26,7 +30,7 @@ include $(AMFORTH)/rv/dev/Makefile
 # 0x8000_0000 no matter what ENTRY() has in the linker file. The cpu-num=0 sets the PC
 # to the value indicated by ENTRY(), which is much more suitable our needs.
 # The alternative option line gives a hint as to how to set the PC to an absolute address at boot time.
-QEMU := $(QEMU_RV32) -M virt -bios none -device loader,file=build/amforth.elf,cpu-num=0
+QEMU = $(QEMU_RV32) -M virt -bios none -device loader,file=build/amforth.elf,cpu-num=0 $(FS_LOADER)
 #        -device loader,addr=0x20000000,cpu-num=0
 
 # The above is really slow when the memory regions are far apart, supposedly due to a slow generic ELF loader
@@ -35,6 +39,7 @@ QEMU := $(QEMU_RV32) -M virt -bios none -device loader,file=build/amforth.elf,cp
 # it needs to match the start of the FLASH memory region!
 # QEMU := $(QEMU_RV32) -M virt -bios none -device loader,file=build/amforth.bin,addr=0x20010000,cpu-num=0
 
+#? --- connections ---
 ## Start AmForth under QEMU with operator uart connected to stdio
 stdio:
 	$(QEMU) -display none -serial stdio

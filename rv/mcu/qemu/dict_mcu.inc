@@ -7,3 +7,5 @@
 .include "words/irq.s"
 
 .include "words/systick.s"   # faux SysTick (rv/words/systick.s), needs irq.s
+
+.include "words/fs.s"        # core/words/fs.s: fs.start, fs.end (area in qemu.ld)

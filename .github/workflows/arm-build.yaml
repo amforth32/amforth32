@@ -68,6 +68,9 @@ jobs:
       - name: QEMU MPS2 Core Tests
         run: cd arm/mcu/qemu && TARGET=MPS2 TIMEOUT=8s make tests
 
+      - name: QEMU MPS2 FS Tests
+        run: cd arm/mcu/qemu && TARGET=MPS2 make fs-test
+
       - name: Update Refcards
         if: github.ref == 'refs/heads/main'
         uses: JamesIves/github-pages-deploy-action@v4
