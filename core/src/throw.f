@@ -11,7 +11,7 @@
 : throw \# ( k*x n -- k*x | i*x n ) if n !=0 jump to just after corresponding CATCH
     ?dup if             ( n )   \ 0 THROW is no-op
 { .if WANT_THROWTXT == YES }   
-        symbol XT_TASK_SAVE execute     \ save task state to UA        
+        task.save           \ save task state to UA        
 { .endif }
         handler @ ?dup if   \ handled throw
             rp!             ( n )   \ restore RSP to return to

@@ -20,7 +20,7 @@ Also look for TODO: in source files
 * aligned.s and do-aligned.s are identical
 * ud* is broken, what about d*, ud/ ? (need double tests)
 * remove doxliteral.s in favor of doliteral.s
-* clean up all harcoded cell size values, replace with cellsize symbol (including alignment directives)
+* clean up all hardcoded cell size values, replace with cellsize symbol (including alignment directives)
 
 
 # ARM

@@ -5,7 +5,8 @@ NOCOLON "init-ram", INIT_RAM /* ( -- ) startup/reset RAM initialization */
     .word XT_INITMINUSUSER 
 
     .word XT_DOLITERAL, XT_FORTH_WORDLIST, XT_TO_BODY,XT_DUP,XT_CELLPLUS,XT_FETCH,XT_SWAP,XT_FETCH,XT_STORE
-    .word XT_DOLITERAL, XT_DOINITS, XT_FORTH_WORDLIST, XT_TRAVERSEWORDLIST /* initialize values and defers */
+    .word XT_DOLITERAL, XT_DOINITS, XT_DUP, XT_FORTH_WORDLIST, XT_TRAVERSEWORDLIST /* initialize values and defers in forth-wordlist */
+    .word XT_NO_WORDLIST, XT_TRAVERSEWORDLIST /* initialize values and defers in no-wordlist */
     .word XT_EXIT
 END INIT_RAM
 

@@ -2,19 +2,16 @@
 
 : value \# ( x "name" -- ) create value "name" with initial of x 
     flag.value flag.init or to flag.header
-{
-    .if WANT_TRANSPILER == YES
-    .word XT_TPILE_WORD
-    .endif
-}
+{ .if WANT_TRANSPILER == YES }
+    tpile.word
+{ .endif }
     (create) reveal
     ['] (value) @ compile,
         
-{
-    .if WANT_TRANSPILER == YES
-    .word XT_TPILE_LIT
-    .endif
-}        
+{ .if WANT_TRANSPILER == YES }
+    tpile.lit
+{ .endif }
+
     memmode if
         dup ram,            \# flash mode : ram pool a and [a]=x 
     else
@@ -28,10 +25,8 @@
     else
         ,
     then                    \# ram mode : [a]=x
-    [ flash.flush
-    {
-    .if WANT_TRANSPILER == YES
-    .word XT_TPILE_END
-    .endif
-    }
+    symbol XT_LBRACKET execute flash.flush
+{ .if WANT_TRANSPILER == YES }
+    tpile.end
+{ .endif }
 ;

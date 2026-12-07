@@ -117,10 +117,10 @@
     task@ symbol USER_STATUS + task.suspended swap ! ;
 
 : single \# ( -- ) disable task switching
-    symbol XT_NOP is pause ;
+    ['] nop is pause ;
 
 : multi \# ( -- ) enable task switching
-    symbol XT_MTPAUSE is pause ;
+    ['] mtpause is pause ;
 
 : task.ds \# ( n -- ) show datastack of task n (when dormant)
     dup 0 taskn within not if symbol ENTASK throw then
@@ -193,7 +193,7 @@
 
 : show.tasks \# ( -- ) show all tasks
     \ need single or multi
-    symbol XT_PAUSE defer@ symbol XT_NOP = if
+    ['] pause defer@ ['] nop = if
         s" single"
     else
         s" multi"
