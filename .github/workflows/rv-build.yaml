@@ -58,16 +58,19 @@ jobs:
           sudo apt-get install qemu-system
           qemu-system-riscv32 --version
 
-      - name: Build QEMU virt
+      - name: Build QEMU VIRT
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 make all
 
-      - name: QEMU virt Core Tests
+      - name: QEMU VIRT Core Tests
         run: cd rv/mcu/qemu && TIMEOUT=10s make tests
 
-      - name: Build QEMU virt (WANT_ITC)
+      - name: QEMU VIRT FS Tests
+        run: cd rv/mcu/qemu && make fs-test
+
+      - name: Build QEMU VIRT (WANT_ITC)
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 WANT_ITC=1 make all
 
-      - name: QEMU virt Core Tests
+      - name: QEMU VIRT Core Tests
         run: cd rv/mcu/qemu && TIMEOUT=10s make tests
 
       - name: Update Refcards
