@@ -8,7 +8,7 @@ COLON ":", COLON /* ( "name" -- ) create a colon word entry in the dictionary */
     .word XT_TPILE_WORD
 .endif
     .word XT_DOCREATE
-    .word XT_COLONNOCOLON
+    .word XT_COLONNONAME
     .word XT_DROP
     .word XT_EXIT
 END COLON
@@ -25,7 +25,7 @@ COLON ":~", COLONTILDE /* ( "name" -- ) start a colon word that will transpile a
     .word XT_TPILE_NOCOLON
 .endif
     .word XT_DOCREATE
-    .word XT_COLONNOCOLON
+    .word XT_COLONNONAME
     .word XT_DROP
     .word XT_EXIT
 END COLONTILDE

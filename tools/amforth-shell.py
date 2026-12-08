@@ -460,7 +460,7 @@ class AMForth(object):
         "VARIABLE","WHILE","WORD","XOR","[CHAR]",
         # *** Wordset CORE-EXT
         ".R","0<>",
-        "0>","2>R","2R>","2R@",":NOCOLON","?DO","AGAIN","C\"",
+        "0>","2>R","2R>","2R@",":NONAME","?DO","AGAIN","C\"",
         "CASE","COMPILE,","ENDCASE","ENDOF","ERASE","FALSE",
         "HEX","MARKER","NIP","OF","PAD","PARSE","PICK","REFILL",
         "RESTORE-INPUT","ROLL","SAVE-INPUT","SOURCE-ID","TO",

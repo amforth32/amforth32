@@ -118,7 +118,7 @@ The comment must use the `/* .. */` format to be compatible with both ARM and RV
 
 The word definition must end with the `END` macro (it allows emitting proper function blocks for words). The `END` macro requires the same symbol argument that was used to start the word definition.
 
-`NOCOLON` and `NOCODE` macro invocations must include a name argument. The name is not included in the word definition but it is used when transpiling Forth code to ITC. `NOCOLON` and `NOCODE` words are excluded from the reference card, but should still have the standard comment line.
+`NOCOLON` and `NOCODE` macro invocations must include a name argument. The name is used when transpiling Forth code to ITC. `NOCOLON`, `NOCODE` and other `NO-WORD` definitions are excluded from the reference card, but should still have the standard comment line.
 
 ## Cooperative multitasking
 
