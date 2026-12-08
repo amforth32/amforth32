@@ -11,10 +11,15 @@
 #   s5/SP RSP Return Stack Pointer
 #   s6 UP  user area pointer
 #   s7 DEBUG debugger action (used when WANT_DEBUGGER == YES)
-#   t0 temp 
-#   t1 temp
-#   t2 temp
-#   a0..a5 temp
+#   s11    trap frame pointer (reserved for interrupt code, rv/isr.s)
+#
+# Scratch registers in code words: t0..t6. They are caller-saved, nothing
+# lives in them between words, and interrupts save them, so code words use
+# them freely and never save them.
+# a0..a7 are also caller-saved and saved on interrupt, but are reserved for
+# real calls (C functions, interrupt context code). Exception: DO_NEXT
+# (rv/interpreter.s) jumps through a0.
+# Never use s registers as scratch.
 
 .macro NEXT
     j DO_NEXT

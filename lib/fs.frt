@@ -105,7 +105,7 @@ defer fs.check    ( -- )                      \ report on the archive (entries, 
 \ after the end are shown too; throws -38 (non-existent file) if not found
 : fs.dumped ( c-addr u -- )
    fs.file? 0= if #-38 throw then
-   ?dup if #15 + 4 rshift dump else drop then ;   \ dump loops ~2^32 times on 0 lines
+   ?dup if #15 + 4 rshift dump else drop then ;   \ empty file: print nothing
 
 \ parsing form of fs.dumped
 : fs.dump ( "name" -- ) parse-name fs.dumped ;
