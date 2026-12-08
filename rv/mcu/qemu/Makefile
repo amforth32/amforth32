@@ -20,6 +20,7 @@ ASFLAGS += -march=rv32imac_zicsr_zifencei -mabi=ilp32
 
 # Included after various configuration bits are defined (importantly MCU_LD and TARGET)
 include $(AMFORTH)/rv/dev/Makefile
+include $(AMFORTH)/core/dev/shell-socket.mk
 
 .PRECIOUS: amforth.s
 

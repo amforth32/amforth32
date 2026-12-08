@@ -708,7 +708,8 @@ additional definitions (e.g. register names)
             type=float, default=15.0,
             help="Response timeout (seconds, float value)")
         parser.add_argument("--port", "-p", action="store",
-            type=str, default=self.serial_port, help="Serial port name")
+            type=str, default=self.serial_port,
+            help="Serial port name or PySerial URL (for example socket://127.0.0.1:4444)")
         parser.add_argument("--rtscts", action="store_true",
             default=self.serial_rtscts, help="Serial port RTS/CTS enable")
         parser.add_argument("--speed", "-s", action="store",
@@ -766,7 +767,7 @@ additional definitions (e.g. register names)
         return arg.files, (arg.interact or len(arg.files) == 0)
 
     def serial_connect(self, port=None, rtscts=None, speed=None):
-        """Connect to AMForth on a serial port
+        """Connect to AMForth through a serial port or supported PySerial URL.
 
         The port and speed argument are optional.  If not specified
         the current values set in the object are used.  These will be
@@ -787,16 +788,16 @@ additional definitions (e.g. register names)
             self.serial_disconnect()
         try:
             timeout = self._config.current_behavior.timeout
-            self._serialconn = serial.Serial(self.serial_port,
-                                             self.serial_speed,
-                                             serial.EIGHTBITS,
-                                             serial.PARITY_NONE,
-                                             serial.STOPBITS_ONE,
-                                             timeout, False,
-                                             self.serial_rtscts,
-                                             None, False)
-        except serial.SerialException as  e:
-            raise AMForthException("Serial port connect failure: %s" % str(e))
+            self._serialconn = serial.serial_for_url(self.serial_port,
+                                                     self.serial_speed,
+                                                     serial.EIGHTBITS,
+                                                     serial.PARITY_NONE,
+                                                     serial.STOPBITS_ONE,
+                                                     timeout, False,
+                                                     self.serial_rtscts,
+                                                     None, False)
+        except (serial.SerialException, OSError) as e:
+            raise AMForthException("Connection failure: %s" % str(e))
 
     def serial_disconnect(self):
         """Disconnect the serial connection to AMForth
@@ -825,7 +826,7 @@ additional definitions (e.g. register names)
             try:
                 self.send_line("\n") # Get empty line echo to make sure ready
                 self.read_response() # Throw away the response.
-            except serial.SerialException as e:
+            except (serial.SerialException, OSError, AMForthException) as e:
                 self.progress_callback("Error", None, str(e))
                 raise AMForthException("Failed to get prompt: %s" % str(e))
         finally:
