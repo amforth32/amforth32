@@ -86,13 +86,15 @@ tests-mcu-ram:
 FSFLASH_ADDR := 0x10380000
 FSFLASH_SIZE := 0x80000
 FS_TAR ?= build/fs.tar
-# Default contents (FS_FILES not given): the CYW43439 firmware files (from
-# CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt and lib/pico2w-boot.frt as
-# boot.frt (run at power-up), assembled in FS_ROOT by fs-root. Other
+# Default contents (FS_FILES not given): the CYW43439 firmware files and their
+# licence (from CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt and
+# lib/pico2w-boot.frt as boot.frt (run at power-up), assembled in FS_ROOT by
+# fs-root. Other
 # contents: FS_FILES relative to FS_DIR, e.g.
 #   make fs-tar FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
 CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
-CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin
+CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin \
+	LICENSE-permissive-binary-license-1.0.txt
 FS_ROOT := build/fsroot
 ifeq ($(strip $(FS_FILES)),)
 FS_DIR := $(FS_ROOT)
@@ -144,4 +146,27 @@ fs-flash:
 		-ex 'monitor verify_image $(abspath $(FS_TAR)) $(FSFLASH_ADDR) bin' \
 		-ex 'monitor reset run' -ex 'disconnect'
 
-.PHONY: fs-root fs-tar fs-flash
+# UF2 for drag and drop onto the BOOTSEL drive: the image, 0xFF over the page
+# after first_boot (FB_NEXT, as make flash erases it) and the whole file system
+# area (FS_TAR, then 0xFF), all with family UF2_rp2350-riscv, joined by picotool. No
+# RP2350-E10 absolute block: its default address 0x10ffff00 wraps on the 4 MB
+# flash to the last page of the file system area.
+UF2 ?= build/pico2w-rv.uf2
+UF2_rp2350-riscv := rp2350-riscv
+
+## Build $(UF2): image, first-boot page erased, file system (drag and drop)
+uf2: fs-tar
+	@test -f build/amforth.bin || { echo "no build/amforth.bin: run make all first"; exit 1; }
+	@e=$$(( 0x10000000 + $$(wc -c < build/amforth.bin) )); [ $$e -le $$(($(FB_NEXT))) ] || \
+	  { echo "image end ($$e) overlaps the page at $(FB_NEXT)"; exit 1; }
+	head -c 4096 /dev/zero | LC_ALL=C tr '\000' '\377' > build/uf2-fb.bin
+	{ cat $(FS_TAR); head -c $$(( $(FSFLASH_SIZE) - $$(wc -c < $(FS_TAR)) )) /dev/zero | \
+	  LC_ALL=C tr '\000' '\377'; } > build/uf2-fs.bin
+	$(PICOTOOL) uf2 convert build/amforth.bin -t bin build/uf2-core.uf2 -o 0x10000000 --family $(UF2_rp2350-riscv)
+	$(PICOTOOL) uf2 convert build/uf2-fb.bin -t bin build/uf2-fb.uf2 -o $(FB_NEXT) --family $(UF2_rp2350-riscv)
+	$(PICOTOOL) uf2 convert build/uf2-fs.bin -t bin build/uf2-fs.uf2 -o $(FSFLASH_ADDR) --family $(UF2_rp2350-riscv)
+	$(PICOTOOL) uf2 combine build/uf2-core.uf2 build/uf2-fb.uf2 build/uf2-tmp.uf2
+	$(PICOTOOL) uf2 combine build/uf2-tmp.uf2 build/uf2-fs.uf2 $(UF2)
+	@ls -l $(UF2)
+
+.PHONY: fs-root fs-tar fs-flash uf2
