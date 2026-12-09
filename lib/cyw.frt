@@ -214,7 +214,21 @@ variable cyw.wifi.seq     \ sequence number of the next frame to the chip (cyw.w
 variable cyw.wifi.credit  \ highest sequence number the chip takes now
 variable cyw.running      \ true once cyw.up has finished
 
-: cyw.up ( -- )  \ power up the chip and start the Wi-Fi firmware; throws on failure
+\ One task at a time talks to the chip: the top-level words (cyw.up, cyw.bt.up,
+\ cyw.wifi.ioctl, cyw.hci.send, cyw.hci.recv) hold cyw.lock; their waits
+\ (ms) pause, and another task wanting the chip waits in reserve. Not
+\ re-entrant: a locked word must not call another one.
+variable cyw.lock  true cyw.lock !
+: cyw.locked ( i*x xt -- j*x )  \ execute xt holding cyw.lock; released on a throw
+  cyw.lock reserve  catch  cyw.lock release  throw ;
+\ Stopping a task that uses the chip: with the lock held here, the task is
+\ in ms or waiting in reserve, never half way through a chip word. A plain
+\ -task could freeze it holding the lock, and the next chip word would wait
+\ for ever.
+: cyw.-task ( n -- )  \ stop task n safely (a task that uses the chip)
+  cyw.lock reserve  -task  cyw.lock release ;
+
+: (cyw.up) ( -- )
   0 cyw.wifi.seq !  0 cyw.wifi.credit !  false cyw.running !
   cyw.spi.init 0= abort" cyw.up: gSPI"
   cyw.bp.win-reset  cyw.alp 0= abort" cyw.up: ALP clock"
@@ -231,6 +245,8 @@ variable cyw.running      \ true once cyw.up has finished
   cyw.bp.ht-req cyw.bp.clock-csr cyw.bp.reg!                      \ pulls off, HT
   cyw.ht 0= abort" cyw.up: no HT clock after HT request"
   true cyw.running ! ;
+: cyw.up ( -- )  \ power up the chip and start the Wi-Fi firmware; throws on failure
+  ['] (cyw.up) cyw.locked ;
 : cyw.up? ( -- f )  \ chip up and the Wi-Fi firmware running?
   cyw.running @ 0= if false exit then
   cyw.spi.f-bus cyw.spi.bus-status 4 cyw.spi@ cyw.spi.f2-rx-ready and 0<> ;
@@ -299,7 +315,7 @@ variable cyw.bt.ring   variable cyw.bt.wp   variable cyw.bt.rp
   $2010 $2000 do  0 i cyw.bt.ring+ 4 cyw.bp!  4 +loop
   0 cyw.bt.wp !  0 cyw.bt.rp !  true ;
 
-: cyw.bt.up ( -- )  \ BT firmware and rings, after cyw.up; throws on failure
+: (cyw.bt.up) ( -- )
   3 cyw.bt.base $640894 + 4 cyw.bp!  2 ms            \ BT2WLAN_PWRUP_WAKE
   ." BT fw " cyw.bt.version type cr
   tick@ >r cyw.bt.fw tick@ r> -  swap . ." records, " 1000 / . ." ms" cr
@@ -307,6 +323,8 @@ variable cyw.bt.ring   variable cyw.bt.wp   variable cyw.bt.rp
   cyw.bt.rings 0= abort" cyw.bt.up: no ring address"
   cyw.bt.awake cyw.bt.wait 0= abort" cyw.bt.up: BT not awake"
   0 cyw.bt.hc !  cyw.bt.sw-rdy cyw.bt.hc!  cyw.bt.toggle ;
+: cyw.bt.up ( -- )  \ BT firmware and rings, after cyw.up; throws on failure
+  ['] (cyw.bt.up) cyw.locked ;
 
 : cyw.bt.wake ( -- f )  \ embassy bt_bus_request: WAKE_BT, wait for BT_AWAKE
   cyw.bt.hc @ cyw.bt.wake-req or  dup cyw.bt.hc @ <> if cyw.bt.hc! else drop then
@@ -343,15 +361,18 @@ create cyw.hci.pkt 64 allot   variable cyw.hci.n
 : cyw.hci.b, ( c -- )  cyw.hci.pkt cyw.hci.n @ + c!  1 cyw.hci.n +! ;
 : cyw.hci.w, ( u -- )  dup cyw.hci.b,  8 rshift cyw.hci.b, ;
 : cyw.hci.cmd ( opcode plen -- )  0 cyw.hci.n !  swap cyw.hci.w, cyw.hci.b, ;
-: cyw.hci.send ( -- f )  cyw.hci.pkt cyw.hci.n @ 1 cyw.bt.send ;   \ type 1: command
+: (cyw.hci.send) ( -- f )  cyw.hci.pkt cyw.hci.n @ 1 cyw.bt.send ;   \ type 1: command
+: cyw.hci.send ( -- f )  ['] (cyw.hci.send) cyw.locked ;
 
 : cyw.hci.c. ( c -- )  0 <# # # #> type space ;
 : cyw.hci.. ( -- )  \ print the received packet in hex
   ." type " cyw.bt.rxtype @ .  ." : "
   base @ hex  cyw.bt.rx# @ 0 ?do cyw.bt.rx i + c@ cyw.hci.c. loop  base !  cr ;
-: cyw.hci.recv ( ms -- f )  \ wait for one packet and print it
+: (cyw.hci.recv) ( ms -- f )
   0 ?do  cyw.bt.recv if cyw.hci.. unloop true exit then  1 ms  loop
   ." no reply" cr false ;
+: cyw.hci.recv ( ms -- f )  \ wait for one packet and print it
+  ['] (cyw.hci.recv) cyw.locked ;
 : cyw.hci.reset ( -- f )  $0C03 0 cyw.hci.cmd cyw.hci.send ;
 
 : cyw.hci.s, ( addr len -- )  0 ?do  dup i + c@ cyw.hci.b,  loop drop ;
@@ -413,7 +434,8 @@ create cyw.hci.pkt 64 allot   variable cyw.hci.n
 \ sequence, channel (low 4 bits: 0 control, 1 event, 2 data), next length,
 \ header length (offset of the payload), flow control, credit (the highest
 \ sequence number the chip will take), 2 reserved. Event payloads are
-\ big-endian.
+\ big-endian. Messages are printed by the operator task only (led-task is
+\ silent).
 
 : cyw.wifi.h@ ( addr -- u )  dup c@ swap 1+ c@ 8 lshift or ;   \ 16 bit, little-endian
 : cyw.wifi.bh@ ( addr -- u )  dup c@ 8 lshift swap 1+ c@ or ;  \ 16 bit, big-endian
@@ -491,7 +513,8 @@ variable cyw.wifi.trace   \ true: print frames skipped while waiting for a reply
   cyw.wifi.cdc 12 + dup cyw.wifi.h@ swap 2 + cyw.wifi.h@ 16 lshift or ;
 
 : cyw.wifi.send ( data len cmd kind -- f )  \ build the ioctl frame and write it
-  cyw.wifi.get-credit 0= if 2drop 2drop ." cyw.wifi: no credit" cr false exit then
+  cyw.wifi.get-credit 0= if
+    2drop 2drop  operator? if ." cyw.wifi: no credit" cr then  false exit  then
   2swap  dup 28 + >r                       ( cmd kind data len  r: total )
   cyw.wifi.frame r@ 3 + -4 and 0 fill
   r@ 0 cyw.wifi.h!  r@ invert $ffff and 2 cyw.wifi.h!
@@ -511,14 +534,17 @@ variable cyw.wifi.trace   \ true: print frames skipped while waiting for a reply
       cyw.wifi.read  cyw.wifi.valid? if
         cyw.wifi.credit!
         cyw.wifi.mine? if
-          unloop cyw.wifi.status dup if ." ioctl status " dup . cr then 0= exit
+          unloop cyw.wifi.status
+          dup operator? and if ." ioctl status " dup . cr then  0= exit
         then
-        cyw.wifi.trace @ if ." skipped: " cyw.wifi.. then
-      else ." cyw.wifi: bad SDPCM header" cr then
+        cyw.wifi.trace @ operator? and if ." skipped: " cyw.wifi.. then
+      else operator? if ." cyw.wifi: bad SDPCM header" cr then then
     else 1 ms then
-  loop  ." cyw.wifi: no reply" cr false ;
-: cyw.wifi.ioctl ( data len cmd kind -- f )  \ send, wait up to 500 ms for the reply
+  loop  operator? if ." cyw.wifi: no reply" cr then  false ;
+: (cyw.wifi.ioctl) ( data len cmd kind -- f )
   cyw.wifi.send 0= if false exit then  500 cyw.wifi.answer ;
+: cyw.wifi.ioctl ( data len cmd kind -- f )  \ send, wait up to 500 ms for the reply
+  ['] (cyw.wifi.ioctl) cyw.locked ;
 
 \ iovars: data = name, NUL, value; for a get the reply data is the value
 create cyw.wifi.vbuf 256 allot
@@ -545,15 +571,23 @@ create cyw.gpio.buf 2 cells allot   \ "gpioout": mask, value (LE words)
 \ --- on-board LED (chip GPIO 0) -----------------------------------------
 \ The chip cannot report gpioout, so the state is kept here.
 variable led.state
-: cyw.led ( f -- )  dup led.state !  0 cyw.gpio! drop ;
+variable led.errors   \ gpioout ioctls that failed
+: cyw.led ( f -- )  dup led.state !  0 cyw.gpio! 0= if 1 led.errors +! then ;
 : +led ( -- )  true cyw.led ;   \ LED on
 : -led ( -- )  false cyw.led ;  \ LED off
 : led? ( -- f )  led.state @ ;  \ LED on?
 : ^led ( -- )  led? 0= cyw.led ;  \ toggle the LED
 : led.init ( -- )  \ start the chip if it is not running (stops BT), LED off
   cyw.up? 0= if cyw.up cyw.wifi.drain then  -led ;
-: led-task ( -- )  \ flash the LED at 2 Hz; any key stops
-  begin  +led 250 ms  -led 250 ms  key? until  key drop ;
+: led.step ( f -- )  cyw.up? if cyw.led else drop then ;  \ skipped while chip down
+: led-task ( -- )  \ task: flash the LED at 2 Hz, silent (see demo)
+  begin  true led.step 250 ms  false led.step 250 ms  again ;
+: led.on ( -- )  \ start blinking: chip up, led-task as task 1, multitasking on
+  1 task.active? if exit then
+  led.init  ['] led-task 1 task!  1 +task  multi ;
+: led.off ( -- )  \ stop blinking, LED off (+led / -led switch the LED itself)
+  1 cyw.-task  -led ;
+: demo ( -- )  led.on ;  \ the power-up demo: blink the LED, back to the prompt
 
 \ --- stage test words (not API) ------------------------------------------
 
