@@ -587,7 +587,10 @@ variable led.errors   \ gpioout ioctls that failed
   led.init  ['] led-task 1 task!  1 +task  multi ;
 : led.off ( -- )  \ stop blinking, LED off (+led / -led switch the LED itself)
   1 cyw.-task  -led ;
-: demo ( -- )  led.on ;  \ the power-up demo: blink the LED, back to the prompt
+: demo ( -- )  \ power-up demo: chip, BT advertising "AmForth", LED blinking (task 1)
+  1 task.active? if exit then
+  cyw.up  cyw.wifi.drain  cyw.bt.up
+  cyw.hci.reset cyw.hci.done drop  cyw.le.adv-on drop  led.on ;
 
 \ --- stage test words (not API) ------------------------------------------
 

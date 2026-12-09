@@ -57,6 +57,7 @@ THROWERR ECOMPN,   -29	, "compiler nesting"
 THROWERR EOBSOL,   -30	, "obsolescent feature"
 THROWERR EBODY,    -31	, ">BODY used on non-CREATEd definition"
 THROWERR ENMINV,   -32	, "invalid name argument (e.g., TO name)"
+THROWERR ENOFILE,  -38	, "file not found"
 
 THROWERR EWLDEL,   -47	, "compilation word list deleted"
 THROWERR EPOSTP,   -48	, "invalid POSTPONE"

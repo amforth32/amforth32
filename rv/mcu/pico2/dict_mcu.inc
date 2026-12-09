@@ -6,3 +6,4 @@
 .include "words/wordswap.s"
 .include "words/fs.s"          # core: fs.start, fs.end (FSFLASH in pico2.ld)
 .include "words/fslib.s"       # core: fs. words, transpiled from lib/fs.frt
+.include "words/fs-boot.s"     # fs.boot: boot.frt at power-up (turnkey)

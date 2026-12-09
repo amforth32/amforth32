@@ -13,5 +13,8 @@ COLON "applturnkey", APPLTURNKEY /* ( -- ) default turnkey: console init and ban
   .word XT_ZERO, XT_NEWEST, XT_STORE
   .word XT_ZERO, XT_NEWEST, XT_CELLPLUS, XT_STORE
 
+  /* boot.frt from the file system, unless a key within 2 s (words/fs-boot.s) */
+  .word XT_FSDOTBOOT
+
   .word XT_EXIT
 END APPLTURNKEY

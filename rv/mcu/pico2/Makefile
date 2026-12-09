@@ -86,10 +86,21 @@ tests-mcu-ram:
 FSFLASH_ADDR := 0x10380000
 FSFLASH_SIZE := 0x80000
 FS_TAR ?= build/fs.tar
-# Files to archive, relative to FS_DIR, e.g.
+# Default contents (FS_FILES not given): the CYW43439 firmware files (from
+# CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt and lib/pico2w-boot.frt as
+# boot.frt (run at power-up), assembled in FS_ROOT by fs-root. Other
+# contents: FS_FILES relative to FS_DIR, e.g.
 #   make fs-tar FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
+CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
+CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin
+FS_ROOT := build/fsroot
+ifeq ($(strip $(FS_FILES)),)
+FS_DIR := $(FS_ROOT)
+FS_FILES := $(CYW_FW_FILES) cyw.frt boot.frt
+FS_PREP := fs-root
+else
 FS_DIR ?= .
-FS_FILES ?=
+endif
 # Plain ustar, 512-byte records, no macOS metadata, neutral owner: as core/dev/fs.mk
 FS_TAROPTS := --format ustar -b 1
 ifeq ($(shell uname),Darwin)
@@ -99,9 +110,16 @@ else
 FS_TAROPTS += --owner=0 --group=0
 endif
 
-## Build the file system archive $(FS_TAR) from FS_FILES (names relative to FS_DIR)
-fs-tar:
-	@test -n "$(FS_FILES)" || { echo "FS_FILES is empty"; exit 1; }
+## Assemble the default file system contents in $(FS_ROOT)
+fs-root:
+	rm -rf $(FS_ROOT)
+	mkdir -p $(FS_ROOT)
+	cp $(addprefix $(CYW_FW_DIR)/,$(CYW_FW_FILES)) $(FS_ROOT)/
+	cp $(AMFORTH)/lib/cyw.frt $(FS_ROOT)/cyw.frt
+	cp $(AMFORTH)/lib/pico2w-boot.frt $(FS_ROOT)/boot.frt
+
+## Build the file system archive $(FS_TAR) (default contents, or FS_FILES in FS_DIR)
+fs-tar: $(FS_PREP)
 	mkdir -p $(dir $(FS_TAR))
 	$(FS_TARENV) tar $(FS_TAROPTS) -C $(FS_DIR) -cf $(FS_TAR) $(FS_FILES)
 	tar -tvf $(FS_TAR)
@@ -126,4 +144,4 @@ fs-flash:
 		-ex 'monitor verify_image $(abspath $(FS_TAR)) $(FSFLASH_ADDR) bin' \
 		-ex 'monitor reset run' -ex 'disconnect'
 
-.PHONY: fs-tar fs-flash
+.PHONY: fs-root fs-tar fs-flash

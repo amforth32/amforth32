@@ -8,5 +8,8 @@ COLON "appl-turnkey", APPLTURNKEY /* ( -- ) default turnkey: console init and ba
   .word XT_SPACE, XT_ENV_BOARD, XT_TYPE, XT_CR
   .word XT_ENV_DOT_BUILD
 
+  /* boot.frt from the file system, unless a key within 2 s (words/fs-boot.s) */
+  .word XT_FSDOTBOOT
+
   .word XT_EXIT
 END APPLTURNKEY
