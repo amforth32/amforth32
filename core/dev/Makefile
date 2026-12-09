@@ -88,7 +88,9 @@ help:
 	@echo ''
 
 ## Build all files
-all: config build/amforth.bin build/amforth.hex build/amforth.lst build/amforth.sal build/amforth.sym build/amforth.toc build/amforth.txt build/amforth.html
+all: config build/amforth.bin build/amforth.hex build/amforth.lst \
+	build/amforth.sal build/amforth.sym build/amforth.toc \
+	build/amforth.txt build/amforthno.txt build/amforth.html build/amforthno.html
 	@echo INFO: Built $(TARGET) $(REVISION) using $(TC_DIR)
 	@$(SIZE) build/amforth.elf
 	@cd build && ls -l amforth.bin amforth.hex amforth.elf
@@ -169,11 +171,19 @@ build/%.txt: build/%.toc
 	@echo "REBUILD $@"
 	@$(AMFORTH)/tools/refcard.py >$@
 
+build/amforthno.txt: build/amforth.toc
+	@echo "REBUILD $@"
+	@$(AMFORTH)/tools/refcard.py --nowords >$@
+
 build/%.html: build/%.toc
 	@echo "REBUILD $@"
 	@$(AMFORTH)/tools/refcard.py --html >$@
 	@mkdir -p $(AMFORTH)/dist/refcards
 	@cp $@ $(AMFORTH)/dist/refcards/$(ARCH)-$(TARGET).html
+
+build/amforthno.html: build/amforth.toc
+	@echo "REBUILD $@"
+	@$(AMFORTH)/tools/refcard.py --nowords --html >$@
 
 SORT_SYMS_BY_ADDRESS := grep -E '^[0-9a-f]{8} .*' | \
 	awk '{ printf "0x%s\n",$$0; }' | \

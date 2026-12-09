@@ -244,10 +244,26 @@ def parse_toc(filepath, categories):
     
     return words_data
 
-def generate_refcard(categories_file, toc_file):
+def is_selected_word_type(data, nowords):
+    return data['type'].startswith('NO') == nowords
+
+def get_refcard_groups(categories, words_db, nowords):
+    if not nowords:
+        return categories
+
+    words_by_type = {}
+    for word, data in words_db.items():
+        if is_selected_word_type(data, nowords):
+            words_by_type.setdefault(data['type'], []).append(word)
+    return [(word_type, words_by_type[word_type]) for word_type in sorted(words_by_type)]
+
+def generate_refcard(categories_file, toc_file, nowords=False):
     categories = parse_categories(categories_file)
     words_db = parse_toc(toc_file, categories)
-    
+    categories = get_refcard_groups(categories, words_db, nowords)
+    build_info = read_build_info()
+    title = "AmForth32 Reference Card (NOWORDS)" if nowords else "AmForth32 Reference Card"
+
     if not categories or not words_db:
         return
 
@@ -256,6 +272,9 @@ def generate_refcard(categories_file, toc_file):
     w_sig = 30
     
     # Header
+    print(title)
+    print(build_info)
+    print()
     print(f"{'Word':<{w_name}} {'Stack Signature':<{w_sig}} Description")
     print("=" * 80)
 
@@ -267,14 +286,18 @@ def generate_refcard(categories_file, toc_file):
         w_name = 0
         w_sig = 0
         for word in word_list:
-            w_name = max(w_name, len(word))
             data = words_db.get(word)
             if data:
+                if not is_selected_word_type(data, nowords):
+                    continue
                 w_sig = max(w_sig, len(data['signature']))
+            w_name = max(w_name, len(word))
 
         for word in word_list:
             data = words_db.get(word)
             if data:
+                if not is_selected_word_type(data, nowords):
+                    continue
                 name = word
                 sig = data['signature']
                 desc = data['description']
@@ -283,10 +306,12 @@ def generate_refcard(categories_file, toc_file):
                 # Word in category but not in TOC
                 print(f"{word:<{w_name}} {'':<{w_sig}}")
 
-def generate_html_refcard(categories_file, toc_file):
+def generate_html_refcard(categories_file, toc_file, nowords=False):
     categories = parse_categories(categories_file)
     words_db = parse_toc(toc_file, categories)
+    categories = get_refcard_groups(categories, words_db, nowords)
     build_info = read_build_info()
+    title = "AmForth32 Reference Card (NOWORDS)" if nowords else "AmForth32 Reference Card"
     
     # Parse legend
     script_dir = os.path.dirname(os.path.abspath(__file__))
@@ -316,6 +341,8 @@ def generate_html_refcard(categories_file, toc_file):
         for word in word_list:
             data = words_db.get(word)
             if data:
+                if not is_selected_word_type(data, nowords):
+                    continue
                 name = html.escape(word)
                 symbol = html.escape(data['symbol'])
                 type = html.escape(data['type'])
@@ -335,8 +362,7 @@ def generate_html_refcard(categories_file, toc_file):
                         f'<span class="long-description-tooltip" role="tooltip">{comment}</span>'
                         '</span>'
                     )
-                if not type in ['NOCODE', 'NOCOLON']:
-                    table.append(f'<tr><td title="{symbol}">{name}</td><td>{type}</td><td>{sig}</td><td>{desc}{long_description}</td><td class="location" data-copy-path="{loc}" tabindex="0" role="button" aria-label="Copy location {loc}" title="Click to copy">{loc}</td></tr>')
+                table.append(f'<tr><td title="{symbol}">{name}</td><td>{type}</td><td>{sig}</td><td>{desc}{long_description}</td><td class="location" data-copy-path="{loc}" tabindex="0" role="button" aria-label="Copy location {loc}" title="Click to copy">{loc}</td></tr>')
             else:
                 name = html.escape(word)
                 table.append(f"<tr><td>{name}</td></tr>")
@@ -358,6 +384,7 @@ def generate_html_refcard(categories_file, toc_file):
     with open(template_path, 'r') as f:
         template = f.read()
     page = (template.replace("{{STYLES}}", styles)
+                    .replace("{{TITLE}}", html.escape(title))
                     .replace("{{BUILD_INFO}}", html.escape(build_info))
                     .replace("{{CONTENT}}", "\n".join(page_parts)))
     print(page, end="")
@@ -371,10 +398,11 @@ if __name__ == "__main__":
     parser.add_argument("toc_path", nargs='?', default="build/amforth.toc", help="Path to amforth.toc file")
     parser.add_argument("categories_path", nargs='?', default=default_categories, help="Path to categories file")
     parser.add_argument("--html", action="store_true", help="Output in HTML format")
+    parser.add_argument("--nowords", action="store_true", help="Include only NO-WORD definitions")
     
     args = parser.parse_args()
     
     if args.html:
-        generate_html_refcard(args.categories_path, args.toc_path)
+        generate_html_refcard(args.categories_path, args.toc_path, args.nowords)
     else:
-        generate_refcard(args.categories_path, args.toc_path)
+        generate_refcard(args.categories_path, args.toc_path, args.nowords)
