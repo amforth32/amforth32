@@ -16,7 +16,7 @@ The RISC-V version is in `rv/mcu/pico2`; both share the memory layout and
 | Region  | Address    | Size | Use |
 |---------|------------|------|-----|
 | FLASH   | 0x10000000 | 3.5M | vector table, IMAGE_DEF, core: QSPI flash, run in place (XIP) |
-| FS area | 0x10380000 | 512K | file system (planned), not linked yet |
+| FS area | 0x10380000 | 512K | file system: tar archive written from the host |
 | RAM     | 0x20000000 | 504K | RAM dictionary, stacks, tasks |
 | PVFLASH | 0x2007E000 | 8K   | pvalue arenas (SRAM: not persistent) |
 
@@ -57,6 +57,74 @@ serial link sets most of the time). The rule sets `PYTHONUNBUFFERED=1`:
 without it the shell's output and log can stop short (8 KB) and the
 results report `FINISHED: N`. `make tests-mcu` (with `>flash`) fails on
 this target by design.
+
+## File system
+
+The top 512K of the QSPI flash (0x10380000-0x10400000, `FSFLASH` in
+`pico2.ld`) holds a plain ustar archive, read in place through XIP by the
+`fs.` words (`lib/fs.frt`, built in as `core/words/fslib.s`). On the Pico
+it is read-only: `fs.add` and `fs.format` throw -21. The archive is built
+and written from the host:
+
+    make fs-tar FS_DIR=<dir> FS_FILES="<files>"   # build/fs.tar (names relative to FS_DIR)
+    make ocd                                      # in another terminal
+    make fs-flash                                 # erase the area, write, verify, reset
+
+`fs-flash` erases the whole area first, so it replaces the archive. Run it
+from the target whose image is running, with that target's `make ocd`.
+The archive survives `make flash`, power cycles and switching between
+the RISC-V and Arm images; both read the same archive.
+
+At the prompt:
+
+    fs.dir                  \ list: size and name
+    fs.cat hello.txt        \ print a file
+    fs.include hello.frt    \ interpret a file
+    s" hello.txt" fs.file?  \ ( -- addr len true | false ): data in place
+    fs.check                \ entries, end of archive, free space erased?
+
+`core/words/fslib.s` is transpiled from `lib/fs.frt`, then edited once by
+hand: the transpiler writes `DEFER` without a default, so the tar words
+(from `fs.use-tar`) were added as the defaults of its 10 DEFERs. Do it
+again if `lib/fs.frt` is transpiled again.
+
+## CYW43439 (Wi-Fi / Bluetooth)
+
+The Pico 2 W's radio chip is driven over its gSPI bus, bit-banged
+through SIO: WL_REG_ON GP23, WL_D GP24, WL_CS GP25, WL_CLK GP29. Only the
+bit layer is assembler (`words/cyw-spi.s`: `cyw.wl.pins`, `cyw.wl.on`,
+`cyw.wl.off`, `cyw.spi.tx`, `cyw.spi.rx`); everything above is one Forth
+source for both targets, `lib/cyw.frt`, uploaded into the RAM dictionary
+(about 2 minutes; again after every reset):
+
+    ../../../tools/amforth-shell.py --port <MODEM> --speed 115200 -I ../../.. ../../../lib/cyw.frt
+
+The chip firmware is read from the file system. The files come from
+embassy-rs `cyw43-firmware` (Infineon permissive binary licence, not
+GPL); keep them in `toolchain/cyw43-firmware/` (git-ignored) and write
+them to the area once (`43439A0_clm.bin`, the Wi-Fi regulatory data, is
+not used yet: Bluetooth does not need it):
+
+    make fs-tar FS_DIR=../../../toolchain/cyw43-firmware \
+        FS_FILES="43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin"
+    make fs-flash
+
+Words, one prefix per layer: `cyw.wl.` pins, `cyw.spi.` gSPI bus, `cyw.bp.` backplane,
+`cyw.` the chip, `cyw.bt.` Bluetooth core, `cyw.hci.` HCI packets,
+`cyw.le.` BLE advertising. The top words throw with the failing step:
+
+    cyw.up          \ power-cycle the chip, Wi-Fi firmware + NVRAM, wait until running
+    cyw.bt.up       \ BT firmware, ring buffers
+    cyw.hci.reset drop 500 cyw.hci.recv drop      \ prints 0E 04 01 03 0C 00
+    cyw.le.adv-on drop                            \ advertise "AmForth"
+    cyw.le.adv-off drop
+
+`cyw.up` takes about 1.9 s here (firmware download 1.5 s); `c4` runs
+everything up to advertising in about 2.3 s. Other HCI commands:
+`opcode plen cyw.hci.cmd`, parameters with `cyw.hci.b,` / `cyw.hci.w,`,
+then `cyw.hci.send drop 500 cyw.hci.recv drop` (for example `$1009 0` =
+Read BD_ADDR). `c0` ... `c4` are stage test words (gSPI, chip ID,
+firmware, HCI Reset, advertising).
 
 ## Tools
 
