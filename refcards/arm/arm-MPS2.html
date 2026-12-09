@@ -157,7 +157,7 @@ document.addEventListener('keydown', event => {
 </head>
 <body>
 <h1>AmForth32 Reference Card</h1>
-<h2>CORTEX-M4 / QEMU-MPS2 main@06d970e 2026-12-09T01:29:55+00:00</h2>
+<h2>CORTEX-M4 / QEMU-MPS2 main@4919e58 2026-12-09T02:59:50+00:00</h2>
 <p><a href="#STACK">STACK</a> - <a href="#COMPARE">COMPARE</a> - <a href="#MATH">MATH</a> - <a href="#MIXED">MIXED</a> - <a href="#DOUBLE">DOUBLE</a> - <a href="#MEMORY">MEMORY</a> - <a href="#STRING">STRING</a> - <a href="#DICTIONARY">DICTIONARY</a> - <a href="#WORDLIST">WORDLIST</a> - <a href="#COMPILER">COMPILER</a> - <a href="#FLOW">FLOW</a> - <a href="#IO">IO</a> - <a href="#OUTPUT">OUTPUT</a> - <a href="#TASKS">TASKS</a> - <a href="#INTERRUPTS">INTERRUPTS</a> - <a href="#SYSTEM">SYSTEM</a> - <a href="#TOOLS">TOOLS</a> - <a href="#FLASH">FLASH</a> - <a href="#OTHER">OTHER</a> - <a href="#SYSTICK">SYSTICK</a> - <a href="#MCU">MCU</a> - <a href="#UNCATEGORIZED">UNCATEGORIZED</a> - <a href="#LEGEND">LEGEND</a></p>
 <h2 id="STACK">STACK</h2>
 <table>
@@ -912,6 +912,7 @@ and enable systick interrupt</span></span></td><td class="location" data-copy-pa
 <tr><td title="CARETCOMMA">^,</td><td>COLON</td><td>( x -- )</td><td>append x to RAM dictionary</td><td class="location" data-copy-path="core/words/comma.s:5" tabindex="0" role="button" aria-label="Copy location core/words/comma.s:5" title="Click to copy">core/words/comma.s:5</td></tr>
 <tr><td title="CARETCCOMMA">^c,</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/ccomma.s:5" tabindex="0" role="button" aria-label="Copy location core/words/ccomma.s:5" title="Click to copy">core/words/ccomma.s:5</td></tr>
 <tr><td title="CARETDALLOT">^dallot</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/dallot.s:5" tabindex="0" role="button" aria-label="Copy location core/words/dallot.s:5" title="Click to copy">core/words/dallot.s:5</td></tr>
+<tr><td title="ALIAS">alias</td><td>COLONALIAS</td><td>( &quot;&lt;spaces&gt;new-name&quot; &quot;name&quot; -- )</td><td>create alias of existing word</td><td class="location" data-copy-path="core/words/synonym.s:86" tabindex="0" role="button" aria-label="Copy location core/words/synonym.s:86" title="Click to copy">core/words/synonym.s:86</td></tr>
 <tr><td title="COLONQ">colon?</td><td>COLON</td><td>( a -- f )</td><td>f is true if a contains XT of DOCOLON</td><td class="location" data-copy-path="core/words/dicthelp.s:83" tabindex="0" role="button" aria-label="Copy location core/words/dicthelp.s:83" title="Click to copy">core/words/dicthelp.s:83</td></tr>
 <tr><td title="EXITQ">exit?</td><td>COLON</td><td>( a -- f )</td><td>f is true if [a] is XT of EXIT | EXITI</td><td class="location" data-copy-path="core/words/dicthelp.s:98" tabindex="0" role="button" aria-label="Copy location core/words/dicthelp.s:98" title="Click to copy">core/words/dicthelp.s:98</td></tr>
 <tr><td title="FS_END">fs.end</td><td>CONSTANT</td><td>( -- addr )</td><td>end of the file system area (first address after it)</td><td class="location" data-copy-path="core/words/fs.s:10" tabindex="0" role="button" aria-label="Copy location core/words/fs.s:10" title="Click to copy">core/words/fs.s:10</td></tr>
