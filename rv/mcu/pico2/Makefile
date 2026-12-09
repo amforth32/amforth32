@@ -78,3 +78,52 @@ tests-mcu-ram:
 	PYTHONUNBUFFERED=1 $(AMSHELL) -I $(AMFORTH) --no-error-on-output --sym-file build/amforth.sym \
 		--tee ./build/tests-mcu-ram.log ./build/tests-mcu-ram.frt
 	awk -f $(AMFORTH)/tests/results-mcu.awk ./build/tests-mcu-ram.log
+
+# --- file system area (newpico2.md stage F, filesys.md) ---
+# The archive lives in the top 512K of the QSPI flash (FS_ORIGIN / FS_SIZE in
+# pico2.ld) and is written from the host over SWD. FSFLASH_ADDR, not FS_ADDR:
+# FS_ADDR would pull in core/dev/fs.mk, whose rules are for QEMU.
+FSFLASH_ADDR := 0x10380000
+FSFLASH_SIZE := 0x80000
+FS_TAR ?= build/fs.tar
+# Files to archive, relative to FS_DIR, e.g.
+#   make fs-tar FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
+FS_DIR ?= .
+FS_FILES ?=
+# Plain ustar, 512-byte records, no macOS metadata, neutral owner: as core/dev/fs.mk
+FS_TAROPTS := --format ustar -b 1
+ifeq ($(shell uname),Darwin)
+FS_TARENV := COPYFILE_DISABLE=1
+FS_TAROPTS += --no-mac-metadata --no-xattrs --uid 0 --gid 0 --uname root --gname root
+else
+FS_TAROPTS += --owner=0 --group=0
+endif
+
+## Build the file system archive $(FS_TAR) from FS_FILES (names relative to FS_DIR)
+fs-tar:
+	@test -n "$(FS_FILES)" || { echo "FS_FILES is empty"; exit 1; }
+	mkdir -p $(dir $(FS_TAR))
+	$(FS_TARENV) tar $(FS_TAROPTS) -C $(FS_DIR) -cf $(FS_TAR) $(FS_FILES)
+	tar -tvf $(FS_TAR)
+	@n=$$(wc -c < $(FS_TAR)); [ $$n -le $$(($(FSFLASH_SIZE))) ] || \
+	  { echo "$(FS_TAR) ($$n bytes) is larger than the area ($(FSFLASH_SIZE))"; exit 1; }
+
+# Erases the whole area first (also old data the archive does not cover:
+# the last 256 bytes of the chip held 0xEF, newpico2.md RF1), writes and
+# verifies the archive, then resets. Run it from the target whose image is
+# running, with that target's make ocd (GDB is only the transport).
+## Erase the file system area and write $(FS_TAR) to it (needs make ocd running)
+fs-flash:
+	@test -f $(FS_TAR) || { echo "no $(FS_TAR): run make fs-tar first"; exit 1; }
+	@s=$$($(NM) build/amforth.elf | awk '$$3=="fs.start"{print $$1}'); \
+	  [ -n "$$s" ] && [ $$((0x$$s)) -eq $$(($(FSFLASH_ADDR))) ] || \
+	  { echo "fs.start (0x$$s) in build/amforth.elf differs from FSFLASH_ADDR ($(FSFLASH_ADDR))"; exit 1; }
+	$(GDB) -batch \
+		-ex 'target extended-remote :$(GDB_PORT)' \
+		-ex 'monitor reset halt' \
+		-ex 'monitor flash erase_address $(FSFLASH_ADDR) $(FSFLASH_SIZE)' \
+		-ex 'monitor flash write_image $(abspath $(FS_TAR)) $(FSFLASH_ADDR) bin' \
+		-ex 'monitor verify_image $(abspath $(FS_TAR)) $(FSFLASH_ADDR) bin' \
+		-ex 'monitor reset run' -ex 'disconnect'
+
+.PHONY: fs-tar fs-flash

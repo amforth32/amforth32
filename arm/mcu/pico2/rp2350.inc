@@ -173,3 +173,26 @@
 .equ MTIME_CTRL_FULLSPEED , 1 << 1      /* count clk_sys, not the RISCV tick */
 .equ MTIME_CTRL_DBGPAUSE  , 3 << 2      /* pause while core 0 / 1 is halted in debug */
 .equ MTIME_HZ       , CLK_SYS_HZ
+
+/* --- SIO GPIO: offsets from SIO_BASE --- */
+
+.equ SIO_GPIO_IN      , 0x004
+.equ SIO_GPIO_OUT_SET , 0x018
+.equ SIO_GPIO_OUT_CLR , 0x020
+.equ SIO_GPIO_OE_SET  , 0x038
+.equ SIO_GPIO_OE_CLR  , 0x040
+.equ FUNCSEL_SIO      , 5
+.equ PAD_SLEWFAST     , 1 << 0
+.equ PAD_DRIVE_12MA   , 3 << 4
+
+/* --- CYW43439 (Wi-Fi / BT) pins, Pico 2 W (words/cyw-spi.s) --- */
+
+.equ WL_ON_PIN  , 23              /* WL_REG_ON: power / reset, low = chip off */
+.equ WL_D_PIN   , 24              /* WL_D: gSPI data, half duplex, also IRQ */
+.equ WL_CS_PIN  , 25              /* WL_CS: chip select, active low */
+.equ WL_CLK_PIN , 29              /* WL_CLK: gSPI clock, idles low */
+.equ PAD_WL_OUT , PAD_ISO | PAD_IE | PAD_DRIVE_12MA | PAD_SLEWFAST
+.equ PAD_WL_D   , PAD_WL_OUT | PAD_SCHMITT
+/* delay loop count per half clock period: about 1-2 MHz gSPI clock at
+   any clk_sys; tune in stage C2 (newpico2.md) */
+.equ CYW_SPI_HALF , CLK_SYS_HZ / 10000000

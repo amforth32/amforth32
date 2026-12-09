@@ -2,6 +2,10 @@
 
 .include "core/config.inc"
 
+# return stack: 256 cells (core default 40) for nested includes
+# (lib/fs.frt fs.included; newpico2.md decision 24)
+.equ returnstack_size, 256 * cellsize
+
 .equ WANT_IGNORECASE , YES
 .equ WANT_DEBUGGER   , YES
 .equ WANT_TRANSPILER , YES

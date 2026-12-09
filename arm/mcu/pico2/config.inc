@@ -1,5 +1,9 @@
 .include "core/config.inc"
 
+/* return stack: 256 cells (core default 40) for nested includes
+   (lib/fs.frt fs.included; newpico2.md decision 24) */
+.equ returnstack_size, 256 * cellsize
+
 /* SysTick counts the processor clock (CLKSOURCE = 1, set by systick.init) */
 .equ SYSTICK_TICKS_PER_MS, CLK_SYS_HZ / 1000
 

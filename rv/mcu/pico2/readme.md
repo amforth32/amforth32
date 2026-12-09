@@ -78,5 +78,8 @@ BOOTSEL: `make riscv` selects the RISC-V cores, then `make ocd` and
 `make flash`. With an AmForth image in flash, switch to the Arm image
 through the OpenOCD of the architecture that is running: GDB
 `monitor reset halt`, `monitor program <arm/mcu/pico2>/build/amforth.elf
-verify`, `monitor flash erase_address 0x1000d000 0x1000`, `monitor
-reset run`; then restart `make ocd` in the other target.
+verify`, `monitor flash erase_address <next> 0x1000`, `monitor
+reset run`; then restart `make ocd` in the other target. `<next>` is
+the sector after the new image's `first_boot` page, which differs
+between the two images and moves as they grow: `make -n flash` in the
+other target prints it.
