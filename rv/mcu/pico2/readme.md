@@ -1,6 +1,7 @@
 # AmForth32 on the Raspberry Pi Pico 2 W (RP2350, Hazard3 RISC-V)
 
-Work in progress. Runs on Hazard3 core 0, from SRAM, loaded over SWD.
+Work in progress. Runs on Hazard3 core 0, core in QSPI flash (XIP),
+written over SWD; boots on its own.
 
 ## Hardware
 
@@ -8,16 +9,23 @@ Work in progress. Runs on Hazard3 core 0, from SRAM, loaded over SWD.
 - Probe D socket to the Pico SWD header. Probe U socket: probe TX -> GP1,
   probe RX -> GP0, GND. Console: PL011 UART0, 115200 8N1.
 
-## Memory (stage 1)
+## Memory (stage X: core in flash)
 
 | Region  | Address    | Size | Use |
 |---------|------------|------|-----|
-| FLASH   | 0x20000000 | 256K | code, dictionary, Forth "flash" (RAM stores) |
-| RAM     | 0x20040000 | 248K | AmForth RAM |
-| PVFLASH | 0x2007E000 | 8K   | pvalue arenas (RAM) |
+| FLASH   | 0x10000000 | 3.5M | IMAGE_DEF, core: QSPI flash, run in place (XIP) |
+| FS area | 0x10380000 | 512K | file system (planned), not linked yet |
+| RAM     | 0x20000000 | 504K | RAM dictionary, stacks, tasks |
+| PVFLASH | 0x2007E000 | 8K   | pvalue arenas (SRAM: not persistent) |
 
-The startup clears RAM, PVFLASH and the free FLASH (SRAM is not zero at
-power up). Interrupts are off: a trap stops in `_trap_loop`.
+New words go into RAM. The flash dictionary is read-only
+(`words/flash.s`): `>flash` followed by a definition, `!i` and
+`flash.erase` throw -21 (unsupported operation); the first-boot page
+erase that `warm` does on every boot is a silent no-op. Nothing compiled
+at the prompt survives a reset.
+
+The startup clears RAM and PVFLASH (SRAM is not zero at power up).
+Interrupts are off: a trap stops in `_trap_loop`.
 
 ## Clocks
 
@@ -34,18 +42,17 @@ does not depend on clk_sys. The TIMER0 tick generator gives 1 MHz from the
 
 ## Tests
 
-The standard MCU suite runs on the board over `MODEM`, after `make load` of
-an image built with `WANT_IGNORECASE=1`:
+The standard MCU tests run on the board over `MODEM`, compiled into RAM
+(`tests/tests-mcu-ram.frt`: as `tests-mcu.frt` without `>flash`):
 
-    WANT_IGNORECASE=1 make all
-    make load
-    PYTHONUNBUFFERED=1 WANT_IGNORECASE=1 make tests-mcu
+    make tests-mcu-ram
 
-Without `PYTHONUNBUFFERED=1` the shell's output and `build/tests-mcu.log`
-can stop short (8 KB) and the results report `FINISHED: N`. Expected:
-`FINISHED: Y, PASS: 607, FAIL: 0, UNKNOWN: 0`; about 66 s at 150 MHz,
-about 2 minutes with NOPLL (the shell waits for the echo of every
-character, so the serial link sets most of the time).
+Expected: `FINISHED: Y, PASS: 607, FAIL: 0, UNKNOWN: 0`, about 71-75 s
+at 150 MHz (the shell waits for the echo of every character, so the
+serial link sets most of the time). The rule sets `PYTHONUNBUFFERED=1`:
+without it the shell's output and log can stop short (8 KB) and the
+results report `FINISHED: N`. `make tests-mcu` (with `>flash`) fails on
+this target by design.
 
 ## Tools
 
@@ -56,9 +63,20 @@ xpack riscv-none-elf toolchain. Local settings in `.env` (git-ignored):
 ## Use
 
     make all
-    make riscv      # Pico in BOOTSEL: reboot into BOOTSEL on the RISC-V cores
     make ocd        # in another terminal; GDB server on :3333
-    make load       # load build/amforth.elf into SRAM and run
+    make flash      # write build/amforth.elf to the QSPI flash and boot it
     make shell      # amforth-shell on MODEM
 
-A power cycle boots the Arm cores again: repeat `make riscv` (BOOTSEL).
+`make load` is the same as `make flash`. The Pico boots the image on its
+own after a reset or power cycle; the boot ROM picks the architecture
+from the image (IMAGE_DEF), so a RISC-V image boots on RISC-V even
+after a power cycle. `make flash` also erases the 4K sector after the
+first-boot page (`warm` looks at it).
+
+First time, with a blank (or non-AmForth) flash, the Pico starts in
+BOOTSEL: `make riscv` selects the RISC-V cores, then `make ocd` and
+`make flash`. With an AmForth image in flash, switch to the Arm image
+through the OpenOCD of the architecture that is running: GDB
+`monitor reset halt`, `monitor program <arm/mcu/pico2>/build/amforth.elf
+verify`, `monitor flash erase_address 0x1000d000 0x1000`, `monitor
+reset run`; then restart `make ocd` in the other target.

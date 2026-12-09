@@ -8,6 +8,11 @@
 .equ WANT_TRANSPILER, YES
 .equ WANT_IGNORECASE , YES
 
+/* Stage X: core in QSPI flash (XIP), read-only at run time
+   (words/flash.s). Real flash values: 4K sectors, erased = all ones. */
+.equ flash_page, 4*1024
+.equ flash_erased, 0xFFFFFFFF /* a word in erased flash */
+
 /* Bring-up: the startup sends 'U' forever instead of starting Forth.
    FIRSTLIGHT=1 make all (Makefile) defines it. */
 .ifndef WANT_FIRSTLIGHT

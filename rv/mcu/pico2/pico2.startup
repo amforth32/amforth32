@@ -36,7 +36,8 @@ _start:
 
 # IMAGE_DEF block (RP2350 datasheet, boot ROM "block" format): tells
 # the boot ROM this is a RISC-V executable for the RP2350 and where to
-# start. Not needed when loading over SWD; harmless there.
+# start. The boot ROM finds it in the first 4K of flash and enters
+# _start (in flash, XIP) with sp = _eusrstack (RAM).
 	.p2align 2
 	.word 0xffffded3            # PICOBIN_BLOCK_MARKER_START
 	.byte 0x42, 0x01            # IMAGE_TYPE item, 1 word
@@ -209,23 +210,15 @@ _start:
 .endif
 
 	# SRAM is not cleared at power up. Clear what QEMU starts with
-	# zeroed: RAM, PVFLASH (erased = 0) and the free FLASH above the
-	# image, except the first_boot page (core/words/first-boot.s).
+	# zeroed: RAM and PVFLASH (erased = 0). FLASH is the QSPI flash
+	# (stage X): left alone. .data and amramres are empty on this
+	# target (checked in the build: newpico2.md RX1), so nothing is
+	# copied from flash.
 
 	la t0, ram.start            # RAM and PVFLASH are adjacent
 	la t1, pvflash.start
 	la t2, pvflash.size
 	add t1, t1, t2
-	call _zero
-
-	la t0, dp0.flash            # userdict up to first_boot
-	la t1, first_boot
-	call _zero
-
-	la t0, first_boot           # userdict after first_boot
-	li t2, flash_page
-	add t0, t0, t2
-	la t1, flash.max
 	call _zero
 
 	la gp, __global_pointer$

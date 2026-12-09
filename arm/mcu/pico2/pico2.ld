@@ -1,14 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /*
-	Raspberry Pi Pico 2 W (RP2350), Arm core, stage 1: everything in SRAM.
+	Raspberry Pi Pico 2 W (RP2350), Arm core, stage X: core in QSPI flash,
+	run in place through XIP; RAM dictionary only (newpico2.md).
 	Same layout as rv/mcu/pico2/pico2.ld.
 
-	FLASH    0x20000000  256K  vector table, code, dictionary, Forth "flash" (RAM stores)
-	RAM      0x20040000  248K
-	PVFLASH  0x2007E000    8K  pvalue arenas (RAM, erased = 0)
+	FLASH    0x10000000  3.5M  vector table, IMAGE_DEF, core (read-only
+	                           at run time: words/flash.s)
+	         0x10380000  512K  file system area (stage F), not linked
+	RAM      0x20000000  504K  RAM dictionary, stacks, tasks
+	PVFLASH  0x2007E000    8K  pvalue arenas (SRAM, not persistent)
 
-	SRAM is not zero at power up: the startup clears RAM, PVFLASH and
-	the free part of FLASH (userdict), as QEMU would have them.
+	SRAM is not zero at power up: the startup clears RAM and PVFLASH.
+	OpenOCD's flash work area (0x20010000, 64K, backed up) is inside RAM:
+	reset after flash operations.
 */
 OUTPUT_FORMAT("elf32-littlearm")
 OUTPUT_ARCH(arm)
@@ -18,14 +22,14 @@ PVFLASH_PAGE = 1K;
 PVFLASH_CELL = 4;
 PVFLASH_ERASED = 0x00000000;
 PVFLASH_SIZE = 8K;
-RAM_ORIGIN = 0x20040000;
-RAM_SIZE = 256K - PVFLASH_SIZE;
+RAM_ORIGIN = 0x20000000;
+RAM_SIZE = 512K - PVFLASH_SIZE;
 PVFLASH_ORIGIN = RAM_ORIGIN + RAM_SIZE;
 
 /* !! Memory regions are defined early and their parameters MUST NOT be computed from object file symbols !! */
 MEMORY
 {
-   FLASH (RWX)   : ORIGIN = 0x20000000, LENGTH = 256K
+   FLASH (RX)    : ORIGIN = 0x10000000, LENGTH = 3584K
    RAM   (WAIL)  : ORIGIN = RAM_ORIGIN, LENGTH = RAM_SIZE
    PVFLASH(RW)   : ORIGIN = PVFLASH_ORIGIN, LENGTH = PVFLASH_SIZE
 }

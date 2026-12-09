@@ -30,7 +30,7 @@ vector_table:
 /*
    IMAGE_DEF block (RP2350 datasheet, boot ROM "block" format), within the
    first 4K: an Arm secure executable for the RP2350. The boot ROM takes
-   the vector table at the image start. Not needed when loading over SWD.
+   the vector table at the image start (0x10000000, the start of flash).
 */
 .p2align 2
 .word 0xffffded3            @ PICOBIN_BLOCK_MARKER_START
@@ -253,8 +253,9 @@ _start:
 .endif
 
     /* SRAM is not cleared at power up. Clear what QEMU starts with
-       zeroed: RAM, PVFLASH (erased = 0) and the free FLASH above the
-       image, except the first_boot page (core/words/first-boot.s). */
+       zeroed: RAM and PVFLASH (erased = 0). FLASH is the QSPI flash
+       (stage X): left alone. .data is empty on this target; amramres
+       (empty too) is copied by COLD (arm/words/cold.s). */
 
     movs r2, #0
 
@@ -262,16 +263,6 @@ _start:
     ldr r1, =pvflash.start
     ldr r3, =pvflash.size
     add r1, r1, r3
-    ZERO_RANGE
-
-    ldr r0, =dp0.flash          @ userdict up to first_boot
-    ldr r1, =first_boot
-    ZERO_RANGE
-
-    ldr r0, =first_boot         @ userdict after first_boot
-    ldr r3, =flash_page
-    add r0, r0, r3
-    ldr r1, =flash.max
     ZERO_RANGE
 
     cpsie i                     @ as after reset; NVIC IRQs stay off

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 #
 # Raspberry Pi Pico 2 W (RP2350), Arm Cortex-M33 core 0.
-# Stage 1: image in SRAM at 0x20000000, loaded over SWD with the
-# Raspberry Pi Debug Probe. See readme.md.
+# Stage X: core in QSPI flash at 0x10000000 (XIP), written over SWD with
+# the Raspberry Pi Debug Probe (make flash). See readme.md.
 
 -include .env
 
@@ -43,16 +43,34 @@ ocd:
 	$(OPENOCD) -s $(OPENOCD_SCRIPTS) -f interface/cmsis-dap.cfg \
 		-c "adapter speed 5000" -f target/rp2350.cfg
 
-## Load build/amforth.elf (as built, no rebuild) into SRAM and run it (needs make ocd running)
-# reset halt first: loading over the halted BOOTSEL boot ROM and resuming
-# never reaches _start (HardFault in the boot ROM).
-load:
+# GDB load writes flash through OpenOCD's rp2xxx flash driver, whose work
+# area is in RAM: reset afterwards (boot ROM -> IMAGE_DEF -> vector table).
+# The 4K sector after the first_boot page is erased too: warm's
+# init.dp.flash looks at it and would try to erase it if old data were
+# there (read-only flash: words/flash.s throws). newpico2.md RX2.
+FB_NEXT = $(shell printf '0x%x' $$((0x$$($(NM) build/amforth.elf | awk '$$3=="first_boot"{print $$1}') + 4096)))
+## Write build/amforth.elf (as built, no rebuild) to the QSPI flash and boot it (needs make ocd running)
+flash:
 	$(GDB) -batch build/amforth.elf \
 		-ex 'target extended-remote :$(GDB_PORT)' \
-		-ex 'monitor reset halt' -ex 'flushregs' -ex 'load' \
-		-ex 'monitor resume' -ex 'disconnect'
+		-ex 'monitor reset halt' -ex 'load' \
+		-ex 'monitor flash erase_address $(FB_NEXT) 0x1000' \
+		-ex 'monitor reset run' -ex 'disconnect'
+
+## Same as flash (the image is linked for the QSPI flash)
+load: flash
 
 ## Connect GDB to the running core (needs make ocd running)
 gdb:
 	$(GDBPY) build/amforth.elf --quiet \
 		-ex 'target extended-remote :$(GDB_PORT)'
+
+# Own copy of the core tests-mcu rule (core/dev/Makefile) for the RAM-only
+# dictionary: tests/tests-mcu-ram.frt has no >flash. PYTHONUNBUFFERED=1:
+# without it the shell output and log can stop at 8 KB (newpico2.md R5).
+## Run tests-mcu-ram.frt (RAM dictionary, no >flash) through amforth-shell on hardware
+tests-mcu-ram:
+	$(SKIP) -I $(AMFORTH) $(AMFORTH)/tests/tests-mcu-ram.frt > ./build/tests-mcu-ram.frt
+	PYTHONUNBUFFERED=1 $(AMSHELL) -I $(AMFORTH) --no-error-on-output --sym-file build/amforth.sym \
+		--tee ./build/tests-mcu-ram.log ./build/tests-mcu-ram.frt
+	awk -f $(AMFORTH)/tests/results-mcu.awk ./build/tests-mcu-ram.log
