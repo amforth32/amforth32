@@ -54,10 +54,10 @@ CODEWORD "irq.on", IRQ_ON /* ( n -- ) enable interrupt slot n, see trap!, throws
     slli    t2, t2, 2
     add     t1, t1, t2
     andi    t2, t0, 31
-    li      a0, 1
-    sll     a0, a0, t2
+    li      t3, 1
+    sll     t3, t3, t2
     lw      t2, 0(t1)
-    or      t2, t2, a0
+    or      t2, t2, t3
     sw      t2, 0(t1)
 
     li      t1, 0x800            /* mie.MEIE: let the PLIC through */
@@ -89,11 +89,11 @@ CODEWORD "irq.off", IRQ_OFF /* ( n -- ) disable interrupt slot n, see trap! */
     slli    t2, t2, 2
     add     t1, t1, t2
     andi    t2, t0, 31
-    li      a0, 1
-    sll     a0, a0, t2
-    not     a0, a0
+    li      t3, 1
+    sll     t3, t3, t2
+    not     t3, t3
     lw      t2, 0(t1)
-    and     t2, t2, a0
+    and     t2, t2, t3
     sw      t2, 0(t1)
     NEXT
 

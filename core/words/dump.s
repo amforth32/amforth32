@@ -10,7 +10,7 @@
 #           then ;
 
 
-COLON "?ascii", QASCII /* ( c -- f ) f is true if c is printable character */
+COLON "?ascii", QASCII /* ( c -- c' ) c' is c if printable ($20..$7E), else '.' */
     .word XT_DUP, XT_DOLITERAL,0x20,XT_LESS
     .word XT_DOCONDBRANCH,PFA_QASCII1
 	.word XT_DROP, XT_DOLITERAL,0x2e
@@ -22,22 +22,6 @@ PFA_QASCII1:
 PFA_QASCII2:
     .word XT_EXIT
 END QASCII
-
-# MFD COLON ".2hex", DOT2HEX 
-#     .word XT_BASE,XT_FETCH,XT_TO_R,XT_HEX
-#     .word XT_S2D,XT_L_SHARP,XT_SHARP,XT_SHARP,XT_SHARP_G,XT_TYPE
-#     .word XT_R_FROM,XT_BASE,XT_STORE
-#     .word XT_EXIT
-
-# #: .2hex base @ >r hex s>d <# # # #> type r> base ! ;
-# #: .4hex base @ >r hex s>d <# # # # # #> type r> base ! ;
-
-# MFD COLON ".4hex", DOT4HEX
-#     .word XT_BASE,XT_FETCH,XT_TO_R,XT_HEX
-#     .word XT_S2D,XT_L_SHARP,XT_SHARP,XT_SHARP,XT_SHARP,XT_SHARP
-#     .word XT_SHARP_G,XT_TYPE
-#     .word XT_R_FROM,XT_BASE,XT_STORE
-#     .word XT_EXIT
 
 COLON ".8hex", DOT8HEX /* ( u -- ) display u as 8 digit hex */
     .word XT_BASE,XT_FETCH,XT_TO_R,XT_HEX
@@ -111,16 +95,16 @@ RDOTDOT_0001:
     .word XT_SHARP_G,XT_TYPE
     .word XT_R_FROM,XT_BASE,XT_STORE
     .word XT_EXIT
+END RDOTDOT
 
-
-#: dump ( addr count -- )
-#  swap $f invert and $swap
-#  cr 0
-#  do dup .8hex space
-#     $10 0 do dup i + c@ .2hex space loop 2 spaces
+#: dump ( a u -- )  \ u lines of 16 bytes
+#  swap 3 invert and swap
+#  cr 0 ." -------- 00--------- 04--------- 08--------- 0C---------" cr
+#  ?do dup 8x. space
+#     $10 0 do dup i + c@ 2x. space loop 4 spaces
 #     $10 0 do dup i + c@ ?ascii emit loop
-#     $10 + cr 
-#  $10 +loop drop ;
+#     $10 + cr
+#  loop drop ;
 
 COLON "dump" , DUMP /* ( a u -- ) dump u lines of 16 bytes including [a] */
 #    .word XT_SWAP,XT_DOLITERAL, 0xf, XT_INVERT,XT_AND,XT_SWAP
@@ -128,6 +112,7 @@ COLON "dump" , DUMP /* ( a u -- ) dump u lines of 16 bytes including [a] */
     .word XT_CR,XT_ZERO
     STRING "-------- 00--------- 04--------- 08--------- 0C---------"
     .word XT_TYPE, XT_CR
+    .word XT_QDOCHECK,XT_DOCONDBRANCH,PFA_DUMP5   /* ?do: nothing to do for u = 0 */
     .word XT_DODO
 
 PFA_DUMP0:
@@ -147,25 +132,6 @@ PFA_DUMP3:
 PFA_DUMP4:
     .word XT_DOLITERAL,0x10,XT_PLUS,XT_CR,XT_DOLOOP,PFA_DUMP0
 
+PFA_DUMP5:
     .word XT_DROP,XT_EXIT
 END DUMP
-
-#COLON "dump", DUMP
-#    .word XT_SWAP,XT_DOLITERAL, 0xfffffff0, XT_AND,XT_SWAP
-#    .word XT_CR,XT_ZERO,XT_DODO
-#PFA_DUMP0:
-#      .word XT_DUP,XT_DOT8HEX,XT_SPACE
-#      .word XT_DOLITERAL,0x10,XT_ZERO,XT_DODO
-#  PFA_DUMP1:
-#        .word XT_DUP,XT_I,XT_PLUS,XT_CFETCH,XT_DOT2HEX,XT_SPACE,XT_DOLOOP,PFA_DUMP1
-#  PFA_DUMP2:
-#      .word XT_SPACE,XT_SPACE
-#      .word XT_DOLITERAL,0x10,XT_ZERO,XT_DODO
-#  PFA_DUMP3:
-#        .word XT_DUP,XT_I,XT_PLUS,XT_CFETCH,XT_QASCII, XT_EMIT,XT_DOLOOP,PFA_DUMP3
-#  PFA_DUMP4:
-
-#      .word XT_DOLITERAL,0x10,XT_PLUS,XT_CR
-#PFA_DUMP5:
-#    .word XT_DOLITERAL,0x10,XT_DOPLUSLOOP,PFA_DUMP0
-#.word XT_DROP,XT_EXIT

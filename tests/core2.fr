@@ -116,6 +116,40 @@ T{ cmp.buf 1 s" a" compare -> 1 }T      \ characters compare unsigned
 T{ s" ABC" s" abc" compare -> 0 }T
 T{ s" abc" s" ABD" compare -> -1 }T     \ without folding 'a' > 'A' would give 1
 
+TESTING ud/mod
+\ ( ud1 ud2 -- ud3 ud4 ) ud3 remainder, ud4 quotient; doubles are lo hi
+T{ 7 0 2 0 ud/mod -> 1 0 3 0 }T
+T{ 0 0 5 0 ud/mod -> 0 0 0 0 }T          \ zero dividend
+T{ 3 0 5 0 ud/mod -> 3 0 0 0 }T          \ dividend < divisor
+T{ 5 0 5 0 ud/mod -> 0 0 1 0 }T          \ dividend = divisor
+T{ -1 -1 1 0 ud/mod -> 0 0 -1 -1 }T      \ divide by 1
+T{ 0 1 2 0 ud/mod -> 0 0 $80000000 0 }T  \ bit crosses from high cell to low
+T{ -1 -1 0 1 ud/mod -> -1 0 -1 0 }T      \ divisor 2^32: low cell 0, no throw
+T{ -1 -1 -1 -1 ud/mod -> 0 0 1 0 }T      \ largest / largest
+T{ -2 -1 -1 -1 ud/mod -> -2 -1 0 0 }T    \ just below the divisor
+T{ -1 -1 1 $80000000 ud/mod -> -2 $7FFFFFFF 1 0 }T  \ divisor above 2^63
+T{ -1 -1 3 0 ud/mod -> 0 0 $55555555 $55555555 }T   \ alternating quotient bits
+T{ 1 0 0 0 ' ud/mod catch nip nip nip nip -> #-10 }T \ divide by zero
+
+TESTING d+ d-
+T{ 1 0 2 0 d+ -> 3 0 }T
+T{ -1 0 1 0 d+ -> 0 1 }T                 \ carry from low to high
+T{ -1 0 0 0 d+ -> -1 0 }T                \ no carry
+T{ -1 -1 1 0 d+ -> 0 0 }T                \ negative plus positive
+T{ 3 0 1 0 d- -> 2 0 }T
+T{ 0 1 1 0 d- -> -1 0 }T                 \ borrow from high to low
+T{ 5 1 5 0 d- -> 0 1 }T                  \ low cells equal: no borrow
+T{ 0 0 1 0 d- -> -1 -1 }T                \ result below zero
+
+TESTING dump
+\ dump prints, which results.awk cannot parse: run it with emit silenced;
+\ emit is restored even if dump throws, then the error is passed on
+: dump.quiet ( a u -- )
+   ['] emit defer@ >r  ['] drop ['] emit defer!
+   ['] dump catch  r> ['] emit defer!  throw ;
+T{ here 1 dump.quiet -> }T               \ one line, stack clean
+T{ here 0 dump.quiet -> }T               \ 0 lines: header only, returns
+
 TESTING catch/throw
 
 : t1 9 ;

@@ -26,10 +26,6 @@ DO_EXECUTE:
         lw a0, 0(s1) # @W, address of some executable code
         addi s1,s1,4 # INC W, points now to PFA
         jalr zero,a0,0 # jump to code
-#DO_EXECUTE:
-#        lw   s10, 0(s1) # @W, address of some executable code
-#        addi s1,s1,4 # INC W, points now to PFA
-#        jalr zero,s10,0 # jump to code
 .size _INTERPRETER, . - _INTERPRETER
 
 .if WANT_DEBUGGER == YES

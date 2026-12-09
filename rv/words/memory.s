@@ -1,92 +1,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Memory access
 
-# This seems to have some problems Mon 15 Dec 25 12:07:29
-# and only appears to work for backward copy....
-# replacing by move.s 
-# # -----------------------------------------------------------------------------
-#   CODEWORD  "move",MOVE  # Move some bytes around. This can cope with overlapping memory areas.
-# # -----------------------------------------------------------------------------
-#   addi s5, s5, -12
-#   sw ra,  8(s5)
-#   sw a0, 4(s5)
-#   sw a1, 0(s5)   
-
-#   popdadouble a0, a1
-
-#   # Count > 0 ?
-#   beq a0, zero, 3f # Nothing to do if count is zero.
-
-#   # Compare source and destination address to find out which direction to copy.
-#   beq a1, s3, 3f # If source and destionation are the same, nothing to do.
-#   bltu a3, s3, 2f
-  
-#   addi s3, s3, -1
-#   addi s5, a1, -1
-
-# 1:# Source > Destination --> Backward move
-#   add t0, s3, a0
-#   lbu t0, 0(t0)
-  
-#   add t1, a1, a0
-#   sb t0, 0(t1)
-  
-#   addi a0, a0, -1
-#   bne a0, zero, 1b
-#   j 3f
-
-# 2:# Source < Destination --> Forward move
-#   lbu t0, 0(s3)
-#   sb t0, 0(a1)
-  
-#   addi s3, s3, 1
-#   addi a1, a1, 1
-#   addi a0, a0, -1
-#   bne a0, zero, 2b
-
-# 3:
-#   lw s3, 0(s4)
-#   addi s4, s4, 4
-
-#   lw ra,  8(s5)
-#   lw a0, 4(s5)
-#   lw a1, 0(s5)
-#   addi s5, s5, 12
-
-#   NEXT
-
-
-
 # -----------------------------------------------------------------------------
-  CODEWORD  "fill", FILL  /* ( addr n c -- ) fill n bytes from addr with c */
+  CODEWORD  "fill", FILL  /* ( addr u c -- ) store byte c in u bytes from addr */
 # -----------------------------------------------------------------------------
 /*
  6.1.1540 FILL CORE ( c-addr u char -- ) If u is greater than zero, store char in each of u consecutive characters of memory beginning at c-addr.
 */
-  addi s5, s5, -8
-  sw a0,  4(s5)
-  sw a1, 0(s5)
-
-  popdadouble a0, a1
-  #popda a0 # Filling byte
-  #popda a1 # Count
-  # TOS       Destination
-
-  beq a1, zero, 2f
-
-1:addi a1, a1, -1
-  add t0, s3, a1
-  sb a0, 0(t0)
-  bne a1, zero, 1b
-
-2:
-  lw s3, 0(s4)
-  addi s4, s4, 4
-
-  lw a0,  4(s5)
-  lw a1, 0(s5)
-  addi s5, s5, 8
-
+  lw   t1, 0(s4)        # u
+  lw   t0, 4(s4)        # addr
+  beqz t1, 2f
+  add  t1, t0, t1       # end = addr + u
+1:sb   s3, 0(t0)        # c is TOS
+  addi t0, t0, 1
+  bne  t0, t1, 1b
+2:lw   s3, 8(s4)        # drop 3
+  addi s4, s4, 12
   NEXT
 END FILL
 
