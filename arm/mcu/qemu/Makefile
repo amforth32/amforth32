@@ -23,6 +23,7 @@ AMFORTH ?= $(shell git rev-parse --show-toplevel)
 
 # Included after various configuration bits are defined (importantly MCU_LD)
 include $(AMFORTH)/arm/dev/Makefile
+include $(AMFORTH)/core/dev/shell-socket.mk
 
 #? --- connections ---
 # -nographic is incompatible with -serial stdio as the monitor takes over the serial device

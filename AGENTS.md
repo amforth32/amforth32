@@ -24,6 +24,7 @@ Run Make from the MCU directory being built. The MCU Makefile sets target-specif
 - QEMU targets commonly provide `make stdio`, `make pty`, `make debug`, and `make gdb`; check that MCU's Makefile and `make help` for exact support.
 - `make tests` runs the standard suite under QEMU. Use `WANT_IGNORECASE=1 make tests` because the standard test sources use uppercase word names. `make test TEST=<name>` runs an individual test file from `tests/`.
 - `make tests-mcu` uses the attached physical board and serial configuration. Target-specific commands such as `upload`, `boot`, `ocd`, and `shell` may communicate with or modify real hardware; inspect the selected target and its README before using them.
+- In `arm/mcu/qemu` and `rv/mcu/qemu`, `make shell` starts QEMU and connects `amforth-shell.py` over a TCP socket when `MODEM` is unset. It stops QEMU when the shell exits. The socket defaults to `127.0.0.1:4444`; override `SOCKET_PORT` as needed. Setting `MODEM=<device>` selects the serial-port shell instead. Keep `SOCKET_HOST` at `127.0.0.1` unless remote access is intentional.
 - The Linux ARM target also defines `dtests`, `drun`, and `run`; target-specific Makefiles may override or extend shared target behavior.
 
 Cross-toolchain defaults and setup are defined in `arm/dev/Makefile` and `rv/dev/Makefile`. MCU Makefiles may use a local, git-ignored `.env` for serial ports and programmer/debugger paths. Do not overwrite or expose local `.env` settings.

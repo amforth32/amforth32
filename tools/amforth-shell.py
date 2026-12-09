@@ -310,7 +310,14 @@ class AMForthException(Exception):
     pass
 
 class Behaviors(object):
-    """Simple class for storing configurable processing behaviors"""
+    """Stores the processing behavior active for one file or one input line.
+
+    A behavior contains shell configuration that is scoped to an operation:
+    working directory, filename, serial timeout, directive handling, output
+    validation, and Forth words that introduce strings or character literals.
+    Copies of this object allow a directive to override behavior for the
+    current file or for only the next line without changing the defaults.
+    """
     def __init__(self):
         self.working_directory = os.getcwd()
         self.filename = None
@@ -357,11 +364,14 @@ class Behaviors(object):
 
 
 class BehaviorManager(object):
-    """Class for determining currently configured behavior
+    """Determines and scopes the behavior used while processing shell input.
 
-    This class manages the lifetime of behaviors established through
-    configuration options and directives to minimize the impact of
-    that support on the AMForth class. """
+    The manager holds the command-line defaults and tracks behavior changes
+    established by directives.  Nested file uploads receive a copy of the
+    caller's behavior, while one-line overrides are applied by advance_line()
+    and expire after that line.  This keeps the lifetime and precedence rules
+    for behavior directives out of AMForth's serial and file-transfer code.
+    """
     def __init__(self):
         self.default_behavior = Behaviors()
         self.clear()
@@ -419,7 +429,12 @@ class BehaviorManager(object):
 
 
 class AMForth(object):
-    "Class for interacting with the AMForth interpreter"
+    """Interact with an AMForth target through a serial connection.
+
+    This class owns command-line startup, file uploads, interactive input,
+    response handling, host-side directives, source transpiling, and cached
+    information about the target and host file system.
+    """
 
     amforth_error_cre = re.compile(r" \?\? -\d+ \d+ \r\n> $")
     upload_directives = [
@@ -534,6 +549,7 @@ class AMForth(object):
         "T{", "}T",
     ]
     def __init__(self, serial_port="/dev/amforth", rtscts=False, speed=38400):
+        """Initialize shell state, without opening the serial connection."""
         self.debug = False
         self.max_line_length = 100
         self.progress_callback = self.print_progress
@@ -620,6 +636,7 @@ class AMForth(object):
 
     @serial_rtscts.setter
     def serial_rtscts(self, value):
+        """Set RTS/CTS flow control and reconnect if it changes."""
         if self._serial_rtscts != value:
             self._serial_rtscts = value
             self.serial_reconnect()
@@ -631,6 +648,7 @@ class AMForth(object):
 
     @serial_speed.setter
     def serial_speed(self, value):
+        """Set the serial baud rate and reconnect if it changes."""
         if self._serial_speed != value:
             self._serial_speed = value
             self.serial_reconnect()
@@ -690,7 +708,8 @@ additional definitions (e.g. register names)
             type=float, default=15.0,
             help="Response timeout (seconds, float value)")
         parser.add_argument("--port", "-p", action="store",
-            type=str, default=self.serial_port, help="Serial port name")
+            type=str, default=self.serial_port,
+            help="Serial port name or PySerial URL (for example socket://127.0.0.1:4444)")
         parser.add_argument("--rtscts", action="store_true",
             default=self.serial_rtscts, help="Serial port RTS/CTS enable")
         parser.add_argument("--speed", "-s", action="store",
@@ -748,7 +767,7 @@ additional definitions (e.g. register names)
         return arg.files, (arg.interact or len(arg.files) == 0)
 
     def serial_connect(self, port=None, rtscts=None, speed=None):
-        """Connect to AMForth on a serial port
+        """Connect to AMForth through a serial port or supported PySerial URL.
 
         The port and speed argument are optional.  If not specified
         the current values set in the object are used.  These will be
@@ -769,16 +788,16 @@ additional definitions (e.g. register names)
             self.serial_disconnect()
         try:
             timeout = self._config.current_behavior.timeout
-            self._serialconn = serial.Serial(self.serial_port,
-                                             self.serial_speed,
-                                             serial.EIGHTBITS,
-                                             serial.PARITY_NONE,
-                                             serial.STOPBITS_ONE,
-                                             timeout, False,
-                                             self.serial_rtscts,
-                                             None, False)
-        except serial.SerialException as  e:
-            raise AMForthException("Serial port connect failure: %s" % str(e))
+            self._serialconn = serial.serial_for_url(self.serial_port,
+                                                     self.serial_speed,
+                                                     serial.EIGHTBITS,
+                                                     serial.PARITY_NONE,
+                                                     serial.STOPBITS_ONE,
+                                                     timeout, False,
+                                                     self.serial_rtscts,
+                                                     None, False)
+        except (serial.SerialException, OSError) as e:
+            raise AMForthException("Connection failure: %s" % str(e))
 
     def serial_disconnect(self):
         """Disconnect the serial connection to AMForth
@@ -807,7 +826,7 @@ additional definitions (e.g. register names)
             try:
                 self.send_line("\n") # Get empty line echo to make sure ready
                 self.read_response() # Throw away the response.
-            except serial.SerialException as e:
+            except (serial.SerialException, OSError, AMForthException) as e:
                 self.progress_callback("Error", None, str(e))
                 raise AMForthException("Failed to get prompt: %s" % str(e))
         finally:
@@ -817,6 +836,7 @@ additional definitions (e.g. register names)
     amforth_error_re = re.compile(r" \?\? -\d+ \d+\s*$")
 
     def _argument_path(self, filename):
+        """Resolve a command-line or directive path against the AmForth root."""
         if filename.startswith("~/"):
             return os.path.abspath(os.path.join(self._amforth_root, filename[2:]))
         if not os.path.dirname(filename):
@@ -824,6 +844,7 @@ additional definitions (e.g. register names)
         return os.path.abspath(filename)
 
     def _resolve_word_target(self, filename):
+        """Resolve a source target to an assembly file under a words directory."""
         if filename.startswith("~/"):
             path = os.path.abspath(os.path.join(self._amforth_root, filename[2:]))
         elif os.path.dirname(filename):
@@ -844,6 +865,7 @@ additional definitions (e.g. register names)
         return self._select_indexed_path("target files matching " + filename, matches)
 
     def _select_indexed_path(self, description, matches):
+        """Prompt for a choice when a filename has multiple matches."""
         print("Multiple " + description + ":")
         for index, match in enumerate(matches, 1):
             print(f"  {index}: ~/{os.path.relpath(match, self._amforth_root)}")
@@ -861,6 +883,7 @@ additional definitions (e.g. register names)
             print(f"Enter a number from 1 to {len(matches)}")
 
     def _source_from_target(self, target_path):
+        """Read and validate the original source path recorded in an assembly target."""
         provenance_re = re.compile(
             r"^\s*#\s*transpiling\s+(.+?)\s+on\s+\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}\s*$"
         )
@@ -881,6 +904,14 @@ additional definitions (e.g. register names)
         raise AMForthException("No valid transpiling provenance header in " + target_path)
 
     def transpile_file(self, filename):
+        """Transpile a source or update an assembly target, preserving provenance.
+
+        The method resolves source and target filenames, enables the target-side
+        transpiler, uploads the source as a trace-producing operation, and then
+        either prints generated assembly or writes it back to the selected
+        assembly file. Target transpiler support is detected before output is
+        generated.
+        """
         ext = os.path.splitext(filename)[1]
         source_extensions = (".f", ".frt", ".fr", ".fs", ".fth")
         target_path = None
@@ -934,6 +965,7 @@ additional definitions (e.g. register names)
             self.progress_callback("Information", None, f"Updated ~/{os.path.relpath(target_path, self._amforth_root)}")
 
     def resolve_file_path(self, filename):
+        """Resolve a bare filename through the host search path."""
         if os.path.dirname(filename):
             fpath = filename
             self.progress_callback("Information", None, "using " + filename + " verbatim")
@@ -949,6 +981,13 @@ additional definitions (e.g. register names)
         return fpath
 
     def upload_file(self, filename, install=False, fpath=None):
+        """Upload one Forth file while isolating file-scoped behavior.
+
+        This resolves the file, pushes a copied behavior context for nested
+        directives, changes to the file directory, sends each line, and restores
+        the caller's context in a finally block. Duplicate require operations
+        are skipped unless the file is explicitly installed.
+        """
         if not install and filename in self._uploaded:
             return False
         else:
@@ -1001,6 +1040,13 @@ additional definitions (e.g. register names)
         return True
 
     def _send_file_contents(self, f):
+        """Process an open file line-by-line and send executable Forth to the target.
+
+        The method advances next-line behavior for each line, handles blank and
+        comment text, extracts directives, manages transpiler pass-through
+        regions, sends Forth, and validates responses. Output and error policy
+        are checked against the behavior active for the current line.
+        """
         in_comment = False
         lineno = 0
         comment = []
@@ -1159,6 +1205,14 @@ additional definitions (e.g. register names)
             raise AMForthException("Unclosed pass-through block at end of file")
 
     def preprocess_line(self, line, in_delim_comment=False, directives=[]):
+        """Normalize source text and extract an optional shell directive.
+
+        This removes comments and whitespace that need not reach the target,
+        preserves strings and character literals, applies application/register
+        substitutions and standard lowercase names, and recognizes directives
+        only in uncommented or commented positions allowed by current behavior.
+        It also carries parenthesized-comment state across physical lines.
+        """
         # Compresses whitespace, including comments so send minimum
         # data to atmega
         result =  []
@@ -1253,11 +1307,13 @@ additional definitions (e.g. register names)
                 directive, " ".join(directive_arg))
 
     def _record_error(self, lineno):
+        """Record the current file and line as the latest editable error."""
         fn = self._config.current_behavior.filename
         if fn:
             self._last_error = (fn, lineno)
 
     def _split_space_or_tab(self, line):
+        """Split a line on spaces and tabs while preserving empty separators."""
         result = [""]
         for c in line:
             if c == " " or c == "\t":
@@ -1267,6 +1323,13 @@ additional definitions (e.g. register names)
         return result
 
     def handle_common_directives(self, directive, directive_arg):
+        """Execute directives shared by file uploads and interactive input.
+
+        The implementation dispatches include/require and working-directory
+        operations, plus timeout, error, output, word-preprocessing, and directive
+        configuration overrides. Some overrides change the current file while
+        "-next" variants copy the current behavior for exactly the next line.
+        """
         if directive == "#include" or directive == "#require":
             fn = directive_arg.strip()
             fn = fn.strip('"')
@@ -1333,6 +1396,7 @@ additional definitions (e.g. register names)
             raise AMForthException(errmsg)
 
     def _yes_or_no_arg(self, directive_arg):
+        """Parse an optional yes/no directive argument, defaulting to yes."""
         if not directive_arg:
             return True
         else:
@@ -1345,6 +1409,7 @@ additional definitions (e.g. register names)
                 raise AMForthException(errmsg)
 
     def send_line(self, line):
+        """Write a line to the target and verify that each character is echoed."""
         if len(line) > self.max_line_length - 1: # For newline
             raise AMForthException("Input line > %d char"
                                    % self.max_line_length)
@@ -1374,7 +1439,12 @@ additional definitions (e.g. register names)
 
     _debugger_itc_re = re.compile(r"\|D ([0-9A-F]{8}) ([0-9A-F]{8})(?:\s+(\S+))?(\s+<<\(IP\)<<)?\s*")
     def read_response_interactive(self):
-        """ Enhanced read_response() for interactive session.
+        """Read one response and format interactive debugger and symbol records.
+
+        Normal responses are returned unchanged. Debugger responses are parsed
+        into data-stack, return-stack, instruction-pointer, and ITC frames,
+        with numeric addresses translated through the loaded symbol tables.
+        The debugger-active state is updated from the response type.
         """
         response = self.read_response()
         # handle debugger info lines
@@ -1416,6 +1486,7 @@ additional definitions (e.g. register names)
         return response
 
     def read_response(self):
+        """Read one target response until an error or success terminator."""
         if self.debug:
             sys.stderr.write("|r(     )")
         response = ""
@@ -1445,7 +1516,11 @@ additional definitions (e.g. register names)
 
     _symbol_table_re = re.compile(r"^0x([0-9a-f]{8}).*(\S+)\s+(\S+)\s+(\S+)$")
     def _load_symbols(self):
-        """ Load symbols from the symbol table.
+        """Load XT, RAM-area, and variable addresses from the symbol table.
+
+        Symbols are sorted into separate arrays for binary lookup. Loading occurs
+        only once, and read or format errors clear the loaded XT cache and are
+        reported through the progress callback without stopping the shell.
         """
         if len(self._xt_addresses) > 0:
             return
@@ -1493,6 +1568,12 @@ additional definitions (e.g. register names)
 
     _address_re = re.compile(r"([0-9A-F]+)(\+[0-9]+)?")
     def _translate_address(self, addr):
+        """Translate a numeric debugger address to the nearest known symbol.
+
+        XT addresses use exact-symbol lookup, RAM areas use relative offsets,
+        and variable/value/defer addresses use exact variable lookup. The
+        optional address suffix is retained for XT symbols.
+        """
         match = self._address_re.match(addr)
         if not match:
             return None
@@ -1535,7 +1616,13 @@ additional definitions (e.g. register names)
 
     @staticmethod
     def _collapse_adjacent_labels(lines):
-        """Merge adjacent label tokens and rewrite their references per word."""
+        """Merge adjacent label tokens and rewrite branch references per word.
+
+        It groups trace tokens belonging to one word definition, detects adjacent label
+        sequences, aliases each later adjacent label to the first label, removes
+        redundant labels, and rewrites forward/backward label references.
+        Finalization occurs at word boundaries and at the end of each word.
+        """
         result = list(lines)
         word_entries = []
         aliases = {}
@@ -1591,6 +1678,8 @@ additional definitions (e.g. register names)
         return result
 
     def process_transpiled_lines(self, lines, filename):
+        """Convert target transpiler traces into formatted ITC assembly source.
+        """
         lines = self._collapse_adjacent_labels(lines)
         source_path = os.path.relpath(filename, self._amforth_root)
         print(f"# transpiling {source_path} on {datetime.now():%Y/%m/%d %H:%M:%S}\n")
@@ -1840,12 +1929,20 @@ additional definitions (e.g. register names)
                 output_line_prefix_len = 0
 
     def print_progress(self, type, lineno, info):
+        """Print a default progress record for GUI-independent shell callbacks."""
         if not lineno:
             print("|%s=%s" % (type[:1], info))
         else:
             print ("|%s|%5d|%s" % (type[:1], lineno, info))
 
     def interact(self):
+        """Run the interactive prompt and dispatch typed lines and directives.
+
+        The loop maintains a file-like behavior context, refreshes prompt state,
+        applies line preprocessing, handles shell-only commands, and sends normal
+        Forth input to the target. It restores the serial timeout and working
+        directory and pops the behavior context when the session ends.
+        """
         self.progress_callback("Interact", None,
                                "Entering amforth interactive interpreter")
         # Use null filename "file" to capture interactive config
@@ -1953,6 +2050,7 @@ additional definitions (e.g. register names)
                                "Leaving interactive interpreter")
 
     def _init_readline(self):
+        """Initialize line editing, history, completion, and target metadata."""
         if not self._readline_initialized:
             readline.set_completer_delims(" ")
             readline.set_completer(self._rlcompleter)
@@ -1974,6 +2072,7 @@ additional definitions (e.g. register names)
             atexit.register(readline.write_history_file, histfn)
 
     def _update_words(self):
+        """Refresh the target word list and only reload it when the dictionary changes."""
         # get all words that are available in the search order
         self.progress_callback("Information", None, "getting words")
         self.send_line("base @ decimal dp u. base !")
@@ -1992,6 +2091,7 @@ additional definitions (e.g. register names)
             self._amforth_words = words.split(" ") + self.interact_directives
 
     def _update_stack(self):
+        """Refresh the target data-stack display."""
         # get current state of mcu Forth data stack
         self.send_line(".s")
         words=self.read_response()
@@ -2001,6 +2101,7 @@ additional definitions (e.g. register names)
         self._amforth_stack=words[:-3]
             
     def _update_cpu(self):
+        """Detect the target CPU and load its register definitions."""
         self.progress_callback("Information", None, "getting MCU name..")
         self.send_line("s\" cpu\" environment search-wordlist drop execute itype")
         words = self.read_response()
@@ -2030,6 +2131,7 @@ additional definitions (e.g. register names)
           self.progress_callback("Warning", None, "failed loading register definitions for " + mcudef + " (" + flavor + ")  .. continuing")
 
     def _update_files(self):
+      """Index host source files and assembly word files for include and editing."""
       self.progress_callback("Information", None, "getting filenames on the host")
       self._filedirs = {}
       self._word_files = {}
@@ -2108,6 +2210,7 @@ additional definitions (e.g. register names)
         paths.sort()
 
     def _update_uploaded_files(self):
+       """Read the target's uploaded-wordlist and track files it already contains."""
        self.progress_callback("Information", None, "getting filenames from the controller")
        self.send_line("uploaded-wl show-wordlist")
        files = self.read_response()
@@ -2119,6 +2222,7 @@ additional definitions (e.g. register names)
        self._update_uploaded = True
 
     def _rlcompleter(self, text, state):
+        """Provide readline completions for words, directives, files, and directories."""
         if state == 0:
             line_words = readline.get_line_buffer().split(" ")
             if line_words and line_words[-1] == text:
@@ -2126,7 +2230,7 @@ additional definitions (e.g. register names)
             while line_words and line_words[-1] == "":
                 line_words = line_words[:-1]
             if line_words:
-                if line_words[-1] in ["#require", "#include", "#edit"]:
+                if line_words[-1] in ["#require", "#include", "#edit", "#transpile"]:
                     self._rl_matches = [f for f in self._filedirs.keys()
                                           if f.startswith(text)]
                 elif line_words[-1] == "#cd":
@@ -2163,6 +2267,7 @@ additional definitions (e.g. register names)
                 return None
 
     def edit_file(self, filename, lineno=0):
+        """Open a source file in the configured editor at an optional line."""
         if self.editor:
             # Have to construct command line differently for different
             # editors to be able to move to specific line...

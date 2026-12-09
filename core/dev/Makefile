@@ -219,9 +219,11 @@ AMSHELL=$(AMFORTH)/tools/amforth-shell.py --port $(MODEM) --speed $(SPEED) $1
 # export AMFORTH_LIB=.:$(AMFORTH)/tests:$(AMFORTH)/lib:$(AMFORTH)/examples
 
 ## Connect via AmShell (needs MODEM)
+ifneq ($(strip $(MODEM)),)
 shell:
 	# export EDITOR in your .env file to make the #edit shell directive work.
 	$(AMSHELL) --no-error-on-output --sym-file build/amforth.sym -i $(ARGS)
+endif
 
 # Running full test suite:
 # Not finished means we didn't get through the whole test file.
