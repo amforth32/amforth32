@@ -224,9 +224,10 @@ variable cyw.lock  true cyw.lock !
 \ Stopping a task that uses the chip: with the lock held here, the task is
 \ in ms or waiting in reserve, never half way through a chip word. A plain
 \ -task could freeze it holding the lock, and the next chip word would wait
-\ for ever.
+\ for ever. Through cyw.locked, so a throw from -task (a bad task number)
+\ releases the lock too.
 : cyw.-task ( n -- )  \ stop task n safely (a task that uses the chip)
-  cyw.lock reserve  -task  cyw.lock release ;
+  ['] -task cyw.locked ;
 
 : (cyw.up) ( -- )
   0 cyw.wifi.seq !  0 cyw.wifi.credit !  false cyw.running !
