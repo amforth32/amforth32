@@ -12,9 +12,12 @@
 .equ WANT_TRANSPILER, YES
 .equ WANT_IGNORECASE , YES
 
-/* Stage X: core in QSPI flash (XIP), read-only at run time
-   (words/flash.s). Real flash values: 4K sectors, erased = all ones. */
+/* QSPI NOR flash: 4K erase sectors, erased = all ones; written by
+   words/flash.k (RAM) through words/flash-prims.s and words/flash.s.
+   flash_cell: the unit the cache hands to flash.write (decision 72);
+   the flash itself programs any 1..256 bytes within a 256-byte page. */
 .equ flash_page, 4*1024
+.equ flash_cell, 4
 .equ flash_erased, 0xFFFFFFFF /* a word in erased flash */
 
 /* Bring-up: the startup sends 'U' forever instead of starting Forth.

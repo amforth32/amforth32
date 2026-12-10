@@ -13,6 +13,11 @@
 
 .include "mcu/pico2/pico2.startup"
 
+# RAM resident code (amramres, copied by pico2.startup) ---------
+
+.section amres,"ax"
+.include "mcu/pico2/words/flash.k"   # QSPI flash program / erase
+
 # amforth --------------------------------------------
 
 .section amforth,"ax"

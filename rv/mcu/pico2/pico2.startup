@@ -211,15 +211,27 @@ _start:
 
 	# SRAM is not cleared at power up. Clear what QEMU starts with
 	# zeroed: RAM and PVFLASH (erased = 0). FLASH is the QSPI flash
-	# (stage X): left alone. .data and amramres are empty on this
-	# target (checked in the build: newpico2.md RX1), so nothing is
-	# copied from flash.
+	# (stage X): left alone. .data is empty on this target
+	# (checked in the build: newpico2.md RX1); amramres is copied below.
 
 	la t0, ram.start            # RAM and PVFLASH are adjacent
 	la t1, pvflash.start
 	la t2, pvflash.size
 	add t1, t1, t2
 	call _zero
+
+	# amramres: RAM resident code (words/flash.k), from its load
+	# address in flash (as arm/words/cold.s does for the RA4M1)
+	la t0, RAM_lower_res
+	la t1, RAM_upper_res
+	la t2, FSH_lower_res
+5:	bgeu t0, t1, 6f
+	lw t3, 0(t2)
+	sw t3, 0(t0)
+	addi t0, t0, 4
+	addi t2, t2, 4
+	j 5b
+6:
 
 	la gp, __global_pointer$
 	la sp, _eusrstack

@@ -17,6 +17,10 @@
 .section .vector, "ax"
 .include "mcu/pico2/vectors.s"    /* vector table, IMAGE_DEF, _start */
 
+/* RAM resident code (amramres, copied by COLD) */
+.section amres, "ax"
+.include "mcu/pico2/words/flash.k"   /* QSPI flash program / erase */
+
 .section amforth, "ax"
 
 STARTDICT
