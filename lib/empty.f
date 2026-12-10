@@ -8,8 +8,8 @@
 ;
 
 : empty.flash \# ( -- ) empty the flash dictionary
-    core-wordlist is forth-wordlist
-    vp0 is vp
+    core-wordlist to forth-wordlist   \ pvalues: to logs the new value
+    vp0 to vp                         \ in PVFLASH, is would not
     dp0.flash flash.erase
     memmode if
         dp0.flash is dp

@@ -209,14 +209,14 @@ _start:
 	j 7b
 .endif
 
-	# SRAM is not cleared at power up. Clear what QEMU starts with
-	# zeroed: RAM and PVFLASH (erased = 0). FLASH is the QSPI flash
-	# (stage X): left alone. .data is empty on this target
-	# (checked in the build: newpico2.md RX1); amramres is copied below.
+	# SRAM is not cleared at power up. Clear RAM (what QEMU starts with
+	# zeroed). FLASH and PVFLASH are the QSPI flash: left alone. .data
+	# is empty on this target (checked in the build: newpico2.md RX1);
+	# amramres is copied below.
 
-	la t0, ram.start            # RAM and PVFLASH are adjacent
-	la t1, pvflash.start
-	la t2, pvflash.size
+	la t0, ram.start
+	la t1, RAM_ORIGIN
+	la t2, RAM_SIZE
 	add t1, t1, t2
 	call _zero
 

@@ -22,8 +22,7 @@
    system, never the core image (EFWADDR). The RAM routine refuses
    outside [first_boot, fs.end) as well.
 
-   PVFLASH is still SRAM here (stage W3): its primitives are the core RAM
-   versions.
+   PVFLASH (pvalue arenas) is flash too, written the same way (stage W3).
 
    Same file in rv/mcu/pico2/words and arm/mcu/pico2/words: change both.
 */
@@ -106,22 +105,22 @@ COLON "~flash.erase", TILDEFLASH_ERASE /* ( addr -- ) erase the 4K flash page at
 END TILDEFLASH_ERASE
 
 /* ---------------------------------------------------------------------- */
-/* PVFLASH primitives: SRAM, as core/words/flash.s (stage W3 moves PVFLASH
-   into flash) */
+/* PVFLASH primitives: PVFLASH is two 4K sectors of the QSPI flash just
+   below the file system (pico2.ld, decision 75), written like the flash
+   dictionary (as on the CH32V307) */
 
 NOCOLON "~2!pvf", TILDE2STORE_PVF /* ( x1 x2 addr -- ) [addr] = x2, [addr+cellsize] = x1 (in the PV flash) */
 	/* don't allow writing below pvflash.start */
 	.word XT_DUP, XT_PVFLASH_START, XT_LESS, XT_DOCONDBRANCH, 1f
 		.word XT_DOLITERAL, EFWADDR, XT_THROW
 1:	/* then */
-	.word XT_2STORE, XT_EXIT
+	.word XT_TUCK, XT_STORE_I
+	.word XT_CELLPLUS, XT_STORE_I
+	.word XT_EXIT
 END TILDE2STORE_PVF
 
 COLON "~pvflash.erase", TILDEPVFLASH_ERASE /* ( addr -- ) erase PV flash page at addr */
-    .word XT_DUP, XT_PVFLASH_PAGE, XT_PLUS, XT_SWAP, XT_DODO
-1:
-		.word XT_PVFLASH_ERASED, XT_I, XT_STORE
-	.word XT_DOLITERAL, 4, XT_DOPLUSLOOP, 1b
+	.word XT_TILDEFLASH_ERASE
 	.word XT_EXIT
 END TILDEPVFLASH_ERASE
 

@@ -252,16 +252,16 @@ _start:
     b 7b
 .endif
 
-    /* SRAM is not cleared at power up. Clear what QEMU starts with
-       zeroed: RAM and PVFLASH (erased = 0). FLASH is the QSPI flash
-       (stage X): left alone. .data is empty on this target; amramres
-       (empty too) is copied by COLD (arm/words/cold.s). */
+    /* SRAM is not cleared at power up. Clear RAM (what QEMU starts
+       with zeroed). FLASH and PVFLASH are the QSPI flash: left alone.
+       .data is empty on this target; amramres (words/flash.k) is
+       copied by COLD (arm/words/cold.s). */
 
     movs r2, #0
 
-    ldr r0, =ram.start          @ RAM and PVFLASH are adjacent
-    ldr r1, =pvflash.start
-    ldr r3, =pvflash.size
+    ldr r0, =ram.start
+    ldr r1, =RAM_ORIGIN
+    ldr r3, =RAM_SIZE
     add r1, r1, r3
     ZERO_RANGE
 
