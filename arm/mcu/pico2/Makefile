@@ -83,9 +83,9 @@ FSFLASH_ADDR := 0x10380000
 FSFLASH_SIZE := 0x80000
 FS_TAR ?= build/fs.tar
 # Default contents (FS_FILES not given): the CYW43439 firmware files and their
-# licence (from CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt and
-# lib/pico2w-boot.frt as boot.frt (run at power-up), assembled in FS_ROOT by
-# fs-root. Other
+# licence (from CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt,
+# lib/pico2-usb.frt as usb.frt and lib/pico2w-boot.frt as boot.frt (run at
+# power-up), assembled in FS_ROOT by fs-root. Other
 # contents: FS_FILES relative to FS_DIR, e.g.
 #   make fs-tar FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
 CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
@@ -94,7 +94,7 @@ CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin \
 FS_ROOT := build/fsroot
 ifeq ($(strip $(FS_FILES)),)
 FS_DIR := $(FS_ROOT)
-FS_FILES := $(CYW_FW_FILES) cyw.frt boot.frt
+FS_FILES := $(CYW_FW_FILES) cyw.frt usb.frt boot.frt
 FS_PREP := fs-root
 else
 FS_DIR ?= .
@@ -114,6 +114,7 @@ fs-root:
 	mkdir -p $(FS_ROOT)
 	cp $(addprefix $(CYW_FW_DIR)/,$(CYW_FW_FILES)) $(FS_ROOT)/
 	cp $(AMFORTH)/lib/cyw.frt $(FS_ROOT)/cyw.frt
+	cp $(AMFORTH)/lib/pico2-usb.frt $(FS_ROOT)/usb.frt
 	cp $(AMFORTH)/lib/pico2w-boot.frt $(FS_ROOT)/boot.frt
 
 ## Build the file system archive $(FS_TAR) (default contents, or FS_FILES in FS_DIR)
