@@ -213,6 +213,7 @@ $20 constant cyw.spi.f2-rx-ready     \ in cyw.spi.bus-status
 variable cyw.wifi.seq     \ sequence number of the next frame to the chip (cyw.wifi)
 variable cyw.wifi.credit  \ highest sequence number the chip takes now
 variable cyw.running      \ true once cyw.up has finished
+variable cyw.wl.radio     \ true once cyw.wl.up has run (radio brought up)
 
 \ One task at a time talks to the chip: the top-level words (cyw.up, cyw.bt.up,
 \ cyw.wifi.ioctl, cyw.hci.send, cyw.hci.recv) hold cyw.lock; their waits
@@ -231,7 +232,7 @@ variable cyw.lock  true cyw.lock !   \ true = free; compiled into flash it is
   ['] -task cyw.locked ;
 
 : (cyw.up) ( -- )
-  0 cyw.wifi.seq !  0 cyw.wifi.credit !  false cyw.running !
+  0 cyw.wifi.seq !  0 cyw.wifi.credit !  false cyw.running !  false cyw.wl.radio !
   cyw.spi.init 0= abort" cyw.up: gSPI"
   cyw.bp.win-reset  cyw.alp 0= abort" cyw.up: ALP clock"
   cyw.fw 0= abort" cyw.up: firmware readback"
@@ -594,6 +595,123 @@ variable led.errors   \ gpioout ioctls that failed
   cyw.lock release   \ nothing holds it yet (RAM is cleared at reset)
   cyw.up  cyw.wifi.drain  cyw.bt.up
   cyw.hci.reset cyw.hci.done drop  cyw.le.adv-on drop  led.on ;
+
+\ --- cyw.wl: Wi-Fi radio, user words (stage N) ------------------------------
+\ The cyw.wifi. words below return flags; these throw (core/words/throwerr.s):
+\ -267 firmware refused, -268 chip or radio not up, -269 country refused
+\ (the radio is then on XX), -270 channel not allowed in the country.
+\ The country starts as XX (worldwide, cautious): a fresh board fails safe.
+
+2   constant cyw.wlc.up         3   constant cyw.wlc.down
+22  constant cyw.wlc.set-auth   30  constant cyw.wlc.set-channel
+64  constant cyw.wlc.set-antdiv 110 constant cyw.wlc.set-gmode
+118 constant cyw.wlc.set-ap     142 constant cyw.wlc.set-band
+162 constant cyw.wlc.get-up
+
+: cyw.wl.ok ( f -- )  0= if -267 throw then ;
+variable cyw.wl.buf  10 cells cell- allot   \ small ioctl / iovar values
+: cyw.wl.u32! ( u c-addr u -- )  \ set a u32 iovar
+  rot cyw.wl.buf !  cyw.wl.buf 4 2swap cyw.wifi.iovar! cyw.wl.ok ;
+: cyw.wl.2u32! ( u1 u2 c-addr u -- )  \ set a two-u32 iovar (bsscfg index, value)
+  2swap cyw.wl.buf cell+ !  cyw.wl.buf !  cyw.wl.buf 8 2swap cyw.wifi.iovar! cyw.wl.ok ;
+: cyw.wl.u32@ ( c-addr u -- u )  4 cyw.wifi.iovar@ cyw.wl.ok @ ;
+: cyw.wl.cmd! ( u cmd -- )  \ ioctl set with a u32
+  swap cyw.wl.buf !  cyw.wl.buf 4 rot cyw.wifi.set cyw.wifi.ioctl cyw.wl.ok ;
+: cyw.wl.cmd ( cmd -- )  0 0 rot cyw.wifi.set cyw.wifi.ioctl cyw.wl.ok ;  \ no data
+: cyw.wl.cmd@ ( cmd -- u )  \ ioctl get of a u32
+  0 cyw.wl.buf !  cyw.wl.buf 4 rot cyw.wifi.get cyw.wifi.ioctl cyw.wl.ok  cyw.wifi.reply @ ;
+
+\ CLM (regulatory data) from the file system, in chunks through "clmload"
+228 constant cyw.wl.clm-max
+variable cyw.wl.dl  cyw.wl.clm-max 12 + cell- allot   \ 12-byte header, chunk
+: cyw.wl.clm-chunk ( src n flag -- )
+  $1000 or $20000 or cyw.wl.dl !  dup cyw.wl.dl cell+ !  0 cyw.wl.dl 8 + !
+  >r cyw.wl.dl 12 + r@ move  cyw.wl.dl r> 12 + s" clmload" cyw.wifi.iovar! cyw.wl.ok ;
+: cyw.wl.clm ( -- )  \ load the CLM blob; clmload_status must be 0
+  s" 43439A0_clm.bin" cyw.blob  2                    ( addr len flag )
+  begin over while
+    >r 2dup cyw.wl.clm-max min                       ( addr len addr' n )
+    dup 3 pick = r> swap if 4 or then                ( addr len addr' n flag )
+    over >r cyw.wl.clm-chunk  r> /string  0
+  repeat drop 2drop
+  s" clmload_status" cyw.wl.u32@ if -267 throw then ;
+
+\ country: abbrev[4], rev -1, ccode[4]; cyw.wl.code holds the requested code
+variable cyw.wl.code                       \ 2 chars; 0 (after reset) = XX
+variable cyw.wl.cc  2 cells allot          \ 12 bytes
+: cyw.wl.code$ ( -- c-addr u )
+  cyw.wl.code @ if cyw.wl.code 2 else s" XX" then ;
+: (cyw.wl.cc!) ( c-addr u -- f )  \ send a 2-char country, read it back, compare
+  2 min  cyw.wl.cc 12 0 fill  2dup cyw.wl.cc swap move  2dup cyw.wl.cc 8 + swap move
+  -1 cyw.wl.cc cell+ !  cyw.wl.cc 12 s" country" cyw.wifi.iovar! 0= if 2drop false exit then
+  100 ms  s" country" 12 cyw.wifi.iovar@ 0= if drop 2drop false exit then
+  8 + 2 compare 0= ;
+: cyw.wl.country-apply ( -- )  \ the requested code, or XX and throw -269
+  cyw.wl.code$ (cyw.wl.cc!) if exit then
+  0 cyw.wl.code !  s" XX" (cyw.wl.cc!) drop  -269 throw ;
+
+\ radio up / down
+\ cyw.wl.up? is a flag, not WLC_GET_UP: with mpc 1 (the default) the firmware
+\ turns the radio off while idle (no AP, not joined) and GET_UP then reads 0.
+: cyw.wl.up? ( -- f )  cyw.up? cyw.wl.radio @ and ;
+: cyw.wl.events-off ( -- )  \ no firmware events for now: iface 0, 24 bytes of 0
+  cyw.wl.buf 28 0 fill  cyw.wl.buf 28 s" bsscfg:event_msgs" cyw.wifi.iovar! cyw.wl.ok ;
+: cyw.wl.up ( -- )  \ Wi-Fi radio up: CLM, country (XX unless set), WLC_UP
+  cyw.up? 0= if -268 throw then  cyw.wl.up? if exit then
+  cyw.wl.clm  0 s" bus:txglom" cyw.wl.u32!  cyw.wl.country-apply
+  0 cyw.wlc.set-antdiv cyw.wl.cmd!  cyw.wl.events-off
+  cyw.wlc.up cyw.wl.cmd  50 ms
+  1 cyw.wlc.set-gmode cyw.wl.cmd!  0 cyw.wlc.set-band cyw.wl.cmd!  true cyw.wl.radio ! ;
+: cyw.wl.down ( -- )
+  cyw.wl.up? 0= if exit then  cyw.wlc.down cyw.wl.cmd  false cyw.wl.radio ! ;
+
+\ country words
+: cyw.wl.country! ( c-addr u -- )  \ "GB": set (now, if the radio is up); XX on refusal
+  dup 2 <> if 2drop -24 throw then  cyw.wl.code swap move
+  cyw.wl.up? if cyw.wl.country-apply then ;
+: cyw.wl.country. ( -- )  \ country and rev reported by the firmware
+  s" country" 12 cyw.wifi.iovar@ cyw.wl.ok  dup 8 + 2 type ."  rev " cell+ @ . ;
+\ channels: per_chan_info flags, bit 0/1 valid (hw/sw), $20 passive (listen
+\ only), $40 seen with $20 (meaning unknown). WLC_GET_VALID_CHANNELS also lists
+\ passive channels, so it is not used. With the Pico 2 W CLM, XX and GB both
+\ give 1-11 (12-13 passive).
+: cyw.wl.chan-info ( ch -- u )  \ per_chan_info flags of channel ch
+  >r s" per_chan_info" cyw.wifi.name  r> over cyw.wifi.vbuf + c!   \ byte: unaligned
+  4 + cyw.wifi.vbuf swap  cyw.wifi.getvar cyw.wifi.get cyw.wifi.ioctl cyw.wl.ok
+  cyw.wifi.reply @ ;
+: cyw.wl.chan? ( ch -- f )  \ may the radio send on channel ch? valid, not passive
+  dup 1 15 within 0= if drop false exit then  cyw.wl.chan-info $63 and 3 = ;
+: cyw.wl.channels. ( -- )  \ channels the AP may use in the current country
+  15 1 do i cyw.wl.chan? if i . then loop ;
+: cyw.wl.mac. ( -- )  \ MAC address, hex
+  s" cur_etheraddr" 6 cyw.wifi.iovar@ cyw.wl.ok
+  base @ >r hex  6 0 do dup i + c@ 0 <# # # #> type  i 5 < if [char] : emit then loop
+  drop r> base ! ;
+
+\ access point (open; WPA2 is stage N5): AP only, on interface 0
+variable cyw.wl.ssid  9 cells allot   \ u32 bsscfg index 0, u32 len, 32 bytes
+: cyw.wl.ssid! ( c-addr u -- )
+  cyw.wl.ssid 40 0 fill  32 min dup cyw.wl.ssid cell+ !  cyw.wl.ssid 8 + swap move ;
+: cyw.wl.ap? ( -- f )  \ AP running?
+  cyw.wl.up? 0= if false exit then
+  s" bss" 8 cyw.wifi.iovar@ if @ 0<> else drop false then ;   \ name, index 0
+: cyw.wl.ap ( c-addr u ch -- )  \ open AP named c-addr u on channel ch
+  cyw.wl.up? 0= if drop 2drop -268 throw then
+  dup cyw.wl.chan? 0= if drop 2drop -270 throw then
+  >r cyw.wl.ssid!
+  cyw.wlc.down cyw.wl.cmd  0 0 s" bsscfg:sup_wpa" cyw.wl.2u32!
+  0 s" apsta" cyw.wl.u32!  cyw.wlc.up cyw.wl.cmd
+  0 cyw.wlc.set-auth cyw.wl.cmd!  1 cyw.wlc.set-ap cyw.wl.cmd!
+  cyw.wl.ssid 40 s" bsscfg:ssid" cyw.wifi.iovar! cyw.wl.ok
+  r> cyw.wlc.set-channel cyw.wl.cmd!
+  0 0 s" bsscfg:wsec" cyw.wl.2u32!  0 s" mfp" cyw.wl.u32!
+  0 0 s" bsscfg:wpa_auth" cyw.wl.2u32!
+  22 s" 2g_mrate" cyw.wl.u32!            \ multicast 11 Mb/s (units of 500 kb/s)
+  0 1 s" bss" cyw.wl.2u32! ;              \ BSS up: beacons start
+: cyw.wl.ap.off ( -- )  \ stop the AP, radio back up as a station
+  cyw.wl.up? 0= if exit then
+  0 0 s" bss" cyw.wl.2u32!  0 cyw.wlc.set-ap cyw.wl.cmd!
+  cyw.wlc.down cyw.wl.cmd  1 s" apsta" cyw.wl.u32!  cyw.wlc.up cyw.wl.cmd ;
 
 \ --- stage test words (not API) ------------------------------------------
 
