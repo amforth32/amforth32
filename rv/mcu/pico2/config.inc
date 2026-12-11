@@ -2,6 +2,14 @@
 
 .include "core/config.inc"
 
+# tasks: 8 (core default 4): operator, LED 1, USB 2, Wi-Fi drain 3, 4..7
+# free. Every task area and its initialisation follow TASKN (core/amforth32.s
+# .rept TASKN; init-user via init-ram; taskn). 1560 bytes each.
+.set TASKN , 8
+
+# rampool (value pool, vp0..vp.max): 32K (core default 8K)
+.equ rampool_size, 32*1024
+
 # return stack: 256 cells (core default 40) for nested includes
 # (lib/fs.frt fs.included; newpico2.md decision 24)
 .equ returnstack_size, 256 * cellsize
