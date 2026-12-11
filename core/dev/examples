@@ -1,0 +1,934 @@
+## AmForth32 Reference Card Examples
+##
+## Format:
+##   word [word2 ...]
+##       indented example line 1
+##       indented example line 2
+##
+## Lines starting with '##' are comments. Any non-indented line names one or
+## more space-separated Forth words; the indented lines below it form their
+## hover example (common leading indentation is stripped).
+
+## === STACK ===
+
+dup
+    5 dup            \ ( -- 5 5 )
+
+?dup
+    0 ?dup           \ ( -- 0 )
+    5 ?dup           \ ( -- 5 5 )
+
+swap
+    1 2 swap         \ ( -- 2 1 )
+
+over
+    1 2 over         \ ( -- 1 2 1 )
+
+drop
+    1 2 drop         \ ( -- 1 )
+
+rot
+    1 2 3 rot        \ ( -- 2 3 1 )
+
+-rot
+    1 2 3 -rot       \ ( -- 3 1 2 )
+
+tuck
+    1 2 tuck         \ ( -- 2 1 2 )
+
+nip
+    1 2 nip          \ ( -- 2 )
+
+pick
+    10 20 30 0 pick  \ ( -- 10 20 30 30 )  same as dup
+    10 20 30 1 pick  \ ( -- 10 20 30 20 )  same as over
+    10 20 30 2 pick  \ ( -- 10 20 30 10 )
+
+2dup
+    1 2 2dup         \ ( -- 1 2 1 2 )
+
+2swap
+    1 2 3 4 2swap    \ ( -- 3 4 1 2 )
+
+2over
+    1 2 3 4 2over    \ ( -- 1 2 3 4 1 2 )
+
+2drop
+    1 2 3 4 2drop    \ ( -- 1 2 )
+
+2rot
+    1 2 3 4 5 6 2rot \ ( -- 3 4 5 6 1 2 )
+
+2nip
+    1 2 3 4 2nip     \ ( -- 3 4 )
+
+depth
+    10 20 depth      \ ( -- 10 20 2 )
+
+?stack
+    ?stack           \ throws on stack underflow
+
+sp0
+    sp0 sp!          \ reset data stack to empty
+
+sp@
+    sp@ hex.         \ print current data stack pointer
+
+sp!
+    sp0 sp!          \ clear data stack
+
+>r
+    : add-saved ( a b c -- a+c b )
+        swap >r + r> ;
+    1 2 3 add-saved  \ ( -- 4 2 )
+
+r>
+    : stash ( a b -- a b )
+        >r dup r> swap drop ;
+
+r@
+    : use-r ( a b -- a+b b )
+        >r r@ + r> ;
+    10 3 use-r       \ ( -- 13 3 )
+
+rdrop
+    : early-r ( x -- )
+        >r rdrop ;   \ discard top of return stack
+
+rdepth
+    rdepth .         \ print current return stack depth
+
+2>r 2r@ 2r>
+    : with-pair ( a b x -- x a b )
+        rot rot 2>r 2r@ 2drop 2r> ;
+
+n>r nr>
+    : save-n ( x1 x2 -- x1 x2 )
+        2 n>r        \ move 2 items + count to return stack
+        nr> drop ;   \ restore items, drop count
+
+>l l@ l>
+    5 >l l@ l>       \ ( -- 5 5 )
+
+2>l 2l@ 2l>
+    1 2 2>l 2l@ 2l>  \ ( -- 1 2 1 2 )
+
+ldrop ldepth
+    ldepth 1 >l ldepth ldrop ldepth   \ ( -- 0 1 0 )
+
+## === COMPARE ===
+
+umin
+    -1 5 umin        \ ( -- 5 )   -1 is 0xFFFFFFFF unsigned
+
+umax
+    -1 5 umax        \ ( -- -1 )  -1 is 0xFFFFFFFF unsigned
+
+max
+    -3 5 max         \ ( -- 5 )
+
+min
+    -3 5 min         \ ( -- -3 )
+
+=
+    5 5 =            \ ( -- -1 )  true
+    5 6 =            \ ( -- 0 )   false
+
+<>
+    5 6 <>           \ ( -- -1 )  true
+    5 5 <>           \ ( -- 0 )   false
+
+>
+    5 3 >            \ ( -- -1 )  signed: 5 > 3
+    -1 1 >           \ ( -- 0 )
+
+<
+    -1 1 <           \ ( -- -1 )  signed: -1 < 1
+    5 3 <            \ ( -- 0 )
+
+<=
+    3 3 <=           \ ( -- -1 )
+    4 3 <=           \ ( -- 0 )
+
+>=
+    3 3 >=           \ ( -- -1 )
+    2 3 >=           \ ( -- 0 )
+
+0<
+    -5 0<            \ ( -- -1 )
+    0 0<             \ ( -- 0 )
+
+0<>
+    42 0<>           \ ( -- -1 )
+    0 0<>            \ ( -- 0 )
+
+0=
+    0 0=             \ ( -- -1 )
+    5 0=             \ ( -- 0 )
+
+0>
+    5 0>             \ ( -- -1 )
+    0 0>             \ ( -- 0 )
+    -1 0>            \ ( -- 0 )
+
+within
+    5 0 10 within    \ ( -- -1 )  0 <= 5 < 10
+    10 0 10 within   \ ( -- 0 )   upper bound is exclusive
+    -1 0 10 within   \ ( -- 0 )
+
+u>
+    -1 5 u>          \ ( -- -1 )  0xFFFFFFFF > 5 unsigned
+
+u<
+    5 -1 u<          \ ( -- -1 )  5 < 0xFFFFFFFF unsigned
+
+u<=
+    5 5 u<=          \ ( -- -1 )
+    5 -1 u<=         \ ( -- -1 )
+
+u>=
+    -1 5 u>=         \ ( -- -1 )
+    5 5 u>=          \ ( -- -1 )
+
+## === MATH ===
+
+*
+    6 7 *            \ ( -- 42 )
+
++
+    10 25 +          \ ( -- 35 )
+
+-
+    10 3 -           \ ( -- 7 )
+
+/
+    17 5 /           \ ( -- 3 )
+    -17 5 /          \ ( -- -3 )
+
+mod
+    17 5 mod         \ ( -- 2 )
+
+/mod
+    17 5 /mod        \ ( -- 2 3 )   remainder=2, quotient=3
+
+*/
+    1000 355 113 */  \ ( -- 3141 )  double-cell intermediate product
+
+*/mod
+    10 7 3 */mod     \ ( -- 1 23 )  70 / 3 -> rem=1, quot=23
+
+u/mod
+    17 5 u/mod       \ ( -- 2 3 )   unsigned rem=2, quot=3
+
+1-
+    10 1-            \ ( -- 9 )
+
+1+
+    10 1+            \ ( -- 11 )
+
+2-
+    10 2-            \ ( -- 8 )
+
+2+
+    10 2+            \ ( -- 12 )
+
+2/
+    10 2/            \ ( -- 5 )
+    -5 2/            \ ( -- -3 )  arithmetic shift right by 1
+
+2*
+    7 2*             \ ( -- 14 )
+
+not
+    0 not            \ ( -- -1 )  logical NOT
+    42 not           \ ( -- 0 )
+
+or
+    $0F $F0 or       \ ( -- $FF )
+
+and
+    $3C $0F and      \ ( -- $0C )
+
+xor
+    $FF $0F xor      \ ( -- $F0 )
+
+invert
+    0 invert         \ ( -- -1 )  bitwise NOT (~x)
+    1 invert         \ ( -- -2 )
+
+lshift
+    1 8 lshift       \ ( -- 256 )
+
+rshift
+    -1 28 rshift     \ ( -- $0F ) logical shift right (zero-filled)
+
+ashift
+    -16 2 ashift     \ ( -- -4 )  arithmetic shift right (sign-extended)
+
+abs
+    -42 abs          \ ( -- 42 )
+    42 abs           \ ( -- 42 )
+
+negate
+    42 negate        \ ( -- -42 )
+    -42 negate       \ ( -- 42 )
+
+## === MIXED ===
+
+m*
+    -6 7 m*          \ ( -- -42 -1 )  signed 64-bit double (lo hi)
+    100000 100000 m* \ ( -- lo hi )   signed 10,000,000,000
+
+m+
+    -1 0 1 m+        \ ( -- 0 1 )     add single to double with carry
+
+um*
+    $10000 $10000 um*   \ ( -- 0 1 )  unsigned 2^16 * 2^16 = 2^32
+
+um/mod
+    7 0 2 um/mod     \ ( -- 1 3 )     unsigned double 7 / 2 -> rem=1, quot=3
+
+sm/rem m/mod
+    -7 s>d 2 sm/rem  \ ( -- -1 -3 )   symmetric: rem=-1, quot=-3
+
+## === DOUBLE ===
+
+s>d
+    5 s>d            \ ( -- 5 0 )
+    -5 s>d           \ ( -- -5 -1 )   sign-extended to double cell
+
+d=
+    1 0 1 0 d=       \ ( -- -1 )
+    1 0 1 1 d=       \ ( -- 0 )
+
+d0=
+    0 0 d0=          \ ( -- -1 )
+    0 1 d0=          \ ( -- 0 )
+
+d0<
+    -1 -1 d0<        \ ( -- -1 )
+    5 0 d0<          \ ( -- 0 )
+
+d>
+    2 0 1 0 d>       \ ( -- -1 )
+    0 1 -1 0 d>      \ ( -- -1 )
+
+d<
+    -1 -1 0 0 d<     \ ( -- -1 )
+    1 0 2 0 d<       \ ( -- -1 )
+
+d+
+    -1 0 1 0 d+      \ ( -- 0 1 )     carry from low to high cell
+    1 0 2 0 d+       \ ( -- 3 0 )
+
+d-
+    0 1 1 0 d-       \ ( -- -1 0 )    borrow from high to low cell
+    3 0 1 0 d-       \ ( -- 2 0 )
+
+d/
+    100 0 7 0 d/     \ ( -- 14 0 )
+
+d/mod
+    17 0 5 0 d/mod   \ ( -- 2 0 3 0 ) rem=(2 0), quot=(3 0)
+
+ud/mod
+    7 0 2 0 ud/mod   \ ( -- 1 0 3 0 ) unsigned rem=(1 0), quot=(3 0)
+
+d2/
+    0 1 d2/          \ ( -- $80000000 0 )
+
+d2*
+    $80000000 0 d2*  \ ( -- 0 1 )
+
+dnegate
+    5 0 dnegate      \ ( -- -5 -1 )
+    -5 -1 dnegate    \ ( -- 5 0 )
+
+dabs
+    -5 -1 dabs       \ ( -- 5 0 )
+
+## === MEMORY ===
+
+! @
+    variable x
+    42 x !           \ store 42 into x
+    x @ .            \ fetch and print 42
+
+h! h@
+    variable buf
+    $1234 buf h!     \ store 16-bit halfword
+    buf h@ hex.      \ fetch 16-bit halfword
+
+c! c@
+    variable buf
+    65 buf c!        \ store byte 'A'
+    buf c@ emit      \ fetch byte and print 'A'
+
++!
+    variable cnt
+    0 cnt !
+    5 cnt +!         \ cnt is now 5
+    -2 cnt +!        \ cnt is now 3
+
+fill
+    create buf 16 allot
+    buf 16 bl fill   \ fill 16 bytes with ASCII space (32)
+
+move
+    create src 16 allot
+    create dst 16 allot
+    src dst 16 move  \ copy 16 bytes from src to dst (overlap-safe)
+
+2! 2@
+    2 nvariable pair
+    10 20 pair 2!    \ store pair (20 at [pair], 10 at [pair+4])
+    pair 2@          \ ( -- 10 20 )
+
+cell
+    cell .           \ prints 4 (32-bit cell size in bytes)
+
+cells
+    10 cells         \ ( -- 40 )  byte size of 10 cells
+
+cell+
+    here cell+       \ advance address by 1 cell (+4)
+
+cell-
+    here cell-       \ step address back by 1 cell (-4)
+
+char+
+    here char+       \ advance address by 1 byte (+1)
+
+chars
+    16 chars         \ ( -- 16 )  byte size of 16 characters
+
+here allot align aligned
+    here 16 allot    \ reserve 16 bytes in RAM; leave start addr
+    here 1+ aligned  \ round address up to next 4-byte boundary
+    align            \ align HERE to cell boundary
+
+>ram >flash memmode
+    >flash           \ compile subsequent definitions to flash
+    memmode .        \ prints -1 (flash mode)
+    >ram             \ switch back to compiling to RAM
+    memmode .        \ prints 0 (RAM mode)
+
+vhere vallot valign
+    vhere 32 vallot  \ reserve 32 bytes in variable RAM pool
+    valign           \ cell-align VP
+
+dhere dallot dalign
+    dhere hex.       \ current dictionary pointer address
+    dalign           \ cell-align DP
+
+up@ up!
+    up@ hex.         \ print current task's user-area base address
+
+## === STRING ===
+
+."
+    : greet ." Hello, Forth!" cr ;
+    greet            \ prints: Hello, Forth!
+
+s"
+    : msg s" AmForth32" ;
+    msg type         \ prints: AmForth32
+
+sub-string?
+    s" wor" s" hello world" sub-string?   \ ( -- -1 )  true
+    s" xyz" s" hello world" sub-string?   \ ( -- 0 )   false
+
+number
+    s" 1234" number  \ ( -- 1234 1 -1 )  value, size=1 cell, ok=true
+    s" nope" number  \ ( -- 0 )          false
+
+>number
+    0 0 s" 42abc" >number  \ ( -- 42 0 addr' 3 )  stops at 'a'
+
+digit?
+    char 9 digit?    \ ( -- 9 -1 )
+    char Z digit?    \ ( -- 0 )   in decimal base
+
+toupper
+    char a toupper emit   \ prints: A
+
+/string
+    s" hello" 2 /string type   \ prints: llo
+
+parse
+    : next-csv ( -- addr u ) [char] , parse ;
+    next-csv one,two type      \ prints: one
+
+parse-name
+    parse-name hello type      \ prints: hello
+
+cskip
+    s"    hello" bl cskip type \ prints: hello
+
+cscan
+    s" one two" bl cscan type  \ prints: one
+
+search
+    s" hello world" s" wor" search   \ ( -- s" world" -1 )
+    s" hello world" s" xyz" search   \ ( -- s" hello world" 0 )
+
+sift
+    s" wor" s" hello world" sift     \ ( -- s" world" -1 )
+    s" xyz" s" hello world" sift     \ ( -- s" xyz" 0 )
+
+bounds
+    : show-bytes ( addr u -- )
+        bounds ?do i c@ emit loop ;
+    s" ABC" show-bytes               \ prints: ABC
+
+compare
+    s" abc" s" abc" compare          \ ( -- 0 )   equal
+    s" abc" s" abd" compare          \ ( -- -1 )  s1 < s2
+    s" abd" s" abc" compare          \ ( -- 1 )   s1 > s2
+
+count
+    create cstr 3 c, char A c, char B c, char C c,
+    cstr count type                  \ prints: ABC
+
+## === DICTIONARY ===
+
+'
+    ' dup execute    \ same as: dup
+    ' + hex.         \ print XT of +
+
+,
+    create tbl 10 , 20 , 30 ,
+    tbl cell+ @ .    \ prints 20
+
+c,
+    create bytes $01 c, $02 c, $03 c,
+    bytes 2 + c@ .   \ prints 3
+
+h,
+    create halves $1234 h, $5678 h,
+    halves 2 + h@ hex.
+
+s,
+    create greeting s" hi" s,
+    greeting count type   \ prints: hi
+
+compile,
+    : my-dup [ ' dup compile, ] ;
+    5 my-dup         \ ( -- 5 5 )
+
+value to
+    10 value limit
+    limit .          \ prints 10
+    25 to limit
+    limit .          \ prints 25
+
+variable
+    variable total
+    100 total !
+    total @ .        \ prints 100
+
+nvariable
+    4 nvariable vec  \ allocate 4 zeroed cells in RAM
+    99 vec 2 cells + !
+    vec 2 cells + @ .   \ prints 99
+
+constant
+    42 constant answer
+    answer .         \ prints 42
+
+:noname
+    :noname ( n -- 2n ) 2* ;   \ ( -- xt )
+    5 swap execute .           \ prints 10
+
+:immed
+    :immed my-comment [char] ) parse 2drop ;
+
+synonym
+    synonym plus +
+    3 4 plus .       \ prints 7
+
+is
+    defer greet
+    : hi ." hi" ;
+    ' hi is greet
+    greet            \ prints: hi
+
+find
+    create nm 3 c, char d c, char u c, char p c,
+    nm find          \ ( -- xt -1 )  found non-immediate word
+
+find-xt
+    s" dup" find-xt  \ ( -- xt -1 )  -1=normal, 1=immediate, 0=not found
+
+forget
+    : tmp1 1 ;
+    : tmp2 2 ;
+    forget tmp1      \ removes tmp2 and tmp1 from RAM wordlist
+
+words
+    words            \ list all visible words in current search order
+
+execute
+    3 4 ' + execute .   \ prints 7
+
+evaluate
+    s" 2 3 + ." evaluate   \ prints 5
+
+xt>string
+    ' dup xt>string type   \ prints: dup
+
+>body
+    variable x  7 x !
+    ' x >body @ .          \ prints 7 (PFA holds x's RAM address)
+
+xt>ffa ffa>string ffa2cfa
+    ' dup xt>ffa dup ffa>string type   \ prints: dup
+    ffa2cfa                            \ returns ' dup
+
+xt>nfa nfa>string nfa>xt
+    ' dup xt>nfa dup nfa>string type   \ prints: dup
+    nfa>xt                             \ returns ' dup
+
+## === WORDLIST ===
+
+wordlist
+    wordlist constant my-wl   \ create a new empty wordlist
+
+get-current set-current
+    get-current >r            \ save current compilation wordlist
+    my-wl set-current         \ compile new definitions into my-wl
+    : helper 42 ;
+    r> set-current            \ restore previous compilation wordlist
+
+search-wordlist
+    s" dup" core-wordlist search-wordlist   \ ( -- xt -1 )
+
+show-wordlist
+    ram-wordlist show-wordlist   \ list all words in ram-wordlist
+
+traverse-wordlist
+    : show-one ( ffa -- true ) ffa>string type space true ;
+    ' show-one ram-wordlist traverse-wordlist
+
+order
+    order            \ display current search order and compilation wordlist
+
+only forth core nonly
+    only             \ search order: RAM dictionary mode
+    forth            \ search order: FLASH dictionary mode
+    core             \ search order: core words only
+    nonly            \ search order: RAM + NO-words (internals)
+
+get-order set-order previous
+    get-order                 \ ( -- wid_n ... wid_1 n )
+    my-wl swap 1+ set-order   \ prepend my-wl to search order
+    previous                  \ remove top wordlist from search order
+
+empty.ram
+    empty.ram        \ forget all runtime RAM definitions
+
+empty.flash
+    empty.flash      \ erase user flash dictionary
+
+## === COMPILER ===
+
+: ;
+    : square ( n -- n^2 ) dup * ;
+    7 square .       \ prints 49
+
+(
+    : double ( n -- 2n ) 2* ;   \ stack-effect comment ignored to ')'
+
+\
+    5 dup + .        \ rest of line is a comment
+
+\#
+    \# shell/script-style line comment (skips to end of line)
+
+recurse
+    : fact ( n -- n! )
+        dup 2 < if drop 1 exit then
+        dup 1- recurse * ;
+    5 fact .         \ prints 120
+
+postpone
+    : endif postpone then ; immediate
+    : test ( f -- ) if ." yes" endif ;
+
+immediate
+    : [hello] ." compiling!" cr ; immediate
+
+state
+    state @ .        \ prints 0 while interpreting, -1 while compiling
+
+create
+    create squares 0 , 1 , 4 , 9 , 16 ,
+    squares 3 cells + @ .   \ prints 9
+
+<builds builds> does>
+    : adder ( n "name" -- )
+        <builds , builds> does> @ + ;
+    10 adder +10
+    5 +10 .          \ prints 15
+
+char
+    char A .         \ prints 65 (interpreting)
+
+[char]
+    : emit-star ( -- ) [char] * emit ;
+    emit-star        \ prints: *
+
+[ ]
+    : secs/day ( -- n ) [ 24 60 * 60 * ] literal ;
+    secs/day .       \ prints 86400 (computed at compile time)
+
+[']
+    : call-plus ( a b -- a+b ) ['] + execute ;
+    3 4 call-plus .  \ prints 7
+
+[compile]
+    : my-if [compile] if ; immediate
+
+[defined] [undefined]
+    [defined] dup .        \ prints -1 (true)
+    [undefined] bogus .    \ prints -1 (true)
+
+compile
+    : compile-dup ( -- ) compile dup ; immediate
+
+literal
+    : pi*1000 [ 3141 ] literal ;
+    pi*1000 .        \ prints 3141
+
+2literal
+    : pair [ 10 20 ] 2literal ;
+    pair             \ ( -- 10 20 )
+
+sliteral
+    : banner [ s" AmForth" ] sliteral type ;
+    banner           \ prints: AmForth
+
+defer defer! defer@
+    defer action
+    : say-hi ." hi" ;
+    ' say-hi ' action defer!   \ same as: ' say-hi is action
+    action                     \ prints: hi
+    ' action defer@ xt>string type   \ prints: say-hi
+
+## === FLOW ===
+
+if else then
+    : sign. ( n -- )
+        0< if ." negative" else ." non-negative" then ;
+    -3 sign.         \ prints: negative
+    5 sign.          \ prints: non-negative
+
+ahead
+    : skip-demo ( -- )
+        ahead ." skipped" then ." reached" ;
+
+begin until
+    : countdown ( n -- )
+        begin dup . 1- dup 0= until drop ;
+    3 countdown      \ prints: 3 2 1
+
+begin while repeat
+    : count-up ( n -- )
+        0 begin 2dup > while dup . 1+ repeat 2drop ;
+    4 count-up       \ prints: 0 1 2 3
+
+begin again
+    : forever ( -- )
+        begin key emit again ;   \ infinite loop (exit with exit/throw)
+
+do loop i
+    : zero-to-4 ( -- )
+        5 0 do i . loop ;
+    zero-to-4        \ prints: 0 1 2 3 4
+
+?do
+    : print-n ( n -- )
+        0 ?do i . loop ;
+    0 print-n        \ skips loop body (prints nothing)
+    3 print-n        \ prints: 0 1 2
+
++loop
+    : evens ( -- )
+        10 0 do i . 2 +loop ;
+    evens            \ prints: 0 2 4 6 8
+
+j
+    : grid ( -- )
+        3 0 do
+            2 0 do j . i . space loop
+            cr
+        loop ;
+
+leave
+    : stop-at-3 ( -- )
+        10 0 do i dup 3 = if drop leave then . loop ;
+    stop-at-3        \ prints: 0 1 2
+
+unloop
+    : find-5 ( -- f )
+        10 0 do i 5 = if unloop true exit then loop false ;
+
+exit
+    : abs-pos ( n -- )
+        dup 0< if drop exit then . ;
+
+case of endof endcase
+    : digit-name ( n -- )
+        case
+            0 of ." zero" endof
+            1 of ." one"  endof
+            ." other"
+        endcase ;
+    1 digit-name     \ prints: one
+
+match act end endmatch
+    : classify ( n -- )
+        match
+            ['] 0< act ." negative" end
+            ['] 0= act ." zero"     end
+            ." positive"
+        endmatch ;
+    -5 classify      \ prints: negative
+
+catch throw
+    : risky ( n -- n ) dup 0< if -100 throw then 2* ;
+    5  ' risky catch . .   \ prints: 0 10   (no throw)
+    -3 ' risky catch . .   \ prints: -100 -3 (caught -100)
+
+abort
+    : fail ( -- ) ." fatal" cr abort ;
+
+abort"
+    : check-pos ( n -- )
+        0< abort" must be non-negative" ;
+
+?abort
+    : check ( f -- ) s" bad input" ?abort ;
+
+err?
+    -13 err? type    \ prints error message for throw code -13
+
+## === IO ===
+
+emit
+    65 emit          \ prints: A
+    char ! emit      \ prints: !
+
+emit?
+    emit? .          \ -1 if serial transmitter is ready
+
+key
+    key .            \ wait for a character and print its ASCII code
+
+key?
+    : wait-key begin key? until key ;
+
+accept
+    create linebuf 80 allot
+    linebuf 80 accept   \ read line into linebuf, leave byte count
+
+source tib #tib >in
+    source type      \ print current input line buffer
+    >in @ .          \ current parse offset inside SOURCE
+
+refill
+    refill .         \ refill input buffer; returns -1 on success
+
+?crlf
+    10 ?crlf         \ ( -- -1 )  LF is cr/lf
+    13 ?crlf         \ ( -- -1 )  CR is cr/lf
+    65 ?crlf         \ ( -- 0 )
+
+bs
+    bs               \ emit backspace character (0x08)
+
+## === OUTPUT ===
+
+.
+    -42 .            \ prints: -42
+    123 .            \ prints: 123
+
+u.
+    -1 u.            \ prints: 4294967295
+
+u.r
+    42 6 u.r         \ prints:     42 (right-aligned in 6 cols)
+
+d.
+    -12345 s>d d.    \ prints: -12345
+
+d.r
+    -42 s>d 6 d.r    \ prints:    -42 (right-aligned in 6 cols)
+
+ud.
+    100000 100000 um* ud.   \ prints: 10000000000
+
+ud.r
+    42 0 6 ud.r      \ prints:     42
+
+r.
+    $A5 r.           \ prints bit-index header + 32-bit binary
+
+r..
+    $A5 r..          \ prints 32-bit binary without header
+
+hex.
+    $1234 hex.       \ prints: 00001234  (8 hex digits + space)
+
+dec.
+    hex $2A dec.     \ prints: 42  (in base 10, restores base)
+
+uhex.
+    decimal 255 uhex.   \ prints: FF  (in base 16, restores base)
+
+8x. .8hex
+    $AB 8x.          \ prints: 000000AB (no trailing space)
+
+2x.
+    $0F 2x.          \ prints: 0F (2 hex digits, no space)
+
+x.
+    42 x.            \ prints: 42 (no trailing space)
+
+space
+    42 x. space 43 x.   \ prints: 42 43
+
+spaces
+    5 spaces ." indented"
+
+bl
+    bl emit          \ emit one ASCII space (32)
+
+cr
+    ." line 1" cr ." line 2"
+
+type
+    s" hello" type   \ prints: hello
+
+itype
+    s" hello" itype  \ prints: hello
+
+base
+    base @ .         \ prints 10 in decimal (always prints "10" in own base!)
+
+decimal hex binary
+    hex FF .         \ prints: FF
+    binary 1010 .    \ prints: 1010
+    decimal 42 .     \ prints: 42
+
+<# # #s sign hold #>
+    : .signed ( n -- )
+        dup abs 0 <# #s rot sign #> type ;
+    -123 .signed     \ prints: -123
+
+    : .hex-byte ( u -- )
+        0 <# # # [char] $ hold #> type ;
+    hex AB .hex-byte \ prints: $AB
+
+pad
+    s" test" pad over - swap move   \ pad is the end of the 256B scratch buffer

@@ -78,40 +78,77 @@ document.addEventListener('keydown', event => {
         copyLocation(cell);
     }
 });
-function positionLongDescription(button) {
-    const tooltip = button.parentElement.querySelector('.long-description-tooltip');
-    const anchor = button.getBoundingClientRect();
+function positionTooltipAt(anchorEl, tooltip) {
+    const anchor = anchorEl.getBoundingClientRect();
     const bounds = tooltip.getBoundingClientRect();
     const margin = 8;
+    const gap = 6;
     const left = Math.max(margin, Math.min(anchor.left, window.innerWidth - bounds.width - margin));
-    const above = anchor.top - bounds.height - margin;
-    const top = above >= margin
-        ? above
-        : Math.min(anchor.bottom + margin, window.innerHeight - bounds.height - margin);
+    const above = anchor.top - bounds.height - gap;
+    const below = anchor.bottom + gap;
+    let top;
+    if (above >= margin) {
+        top = above;
+    } else if (below + bounds.height <= window.innerHeight - margin) {
+        top = below;
+    } else {
+        top = Math.max(margin, window.innerHeight - bounds.height - margin);
+    }
     tooltip.style.left = `${left}px`;
-    tooltip.style.top = `${Math.max(margin, top)}px`;
+    tooltip.style.top = `${top}px`;
+}
+function positionLongDescription(button) {
+    const tooltip = button.parentElement.querySelector('.long-description-tooltip');
+    positionTooltipAt(button, tooltip);
+}
+function positionWordExample(cell) {
+    const tooltip = cell.querySelector('.word-example-tooltip');
+    if (!tooltip) return;
+    const label = cell.querySelector('.word-example-label') || cell;
+    positionTooltipAt(label, tooltip);
+}
+function closeWordExamples(exceptCell) {
+    document.querySelectorAll('.word-example.is-open').forEach(openCell => {
+        if (openCell !== exceptCell) {
+            openCell.classList.remove('is-open');
+            openCell.setAttribute('aria-expanded', 'false');
+        }
+    });
 }
 document.addEventListener('pointerover', event => {
     const button = event.target.closest('.long-description-toggle');
     if (button) positionLongDescription(button);
+    const cell = event.target.closest('.word-example');
+    if (cell && !event.target.closest('.word-example-tooltip')) positionWordExample(cell);
 });
 document.addEventListener('focusin', event => {
     const button = event.target.closest('.long-description-toggle');
     if (button) positionLongDescription(button);
+    const cell = event.target.closest('.word-example');
+    if (cell) positionWordExample(cell);
 });
 document.addEventListener('click', event => {
+    if (event.target.closest('.word-example-tooltip')) return;
     const button = event.target.closest('.long-description-toggle');
+    const cell = event.target.closest('.word-example');
     document.querySelectorAll('.long-description-toggle[aria-expanded="true"]').forEach(openButton => {
         if (openButton !== button) {
             openButton.setAttribute('aria-expanded', 'false');
             openButton.parentElement.classList.remove('is-open');
         }
     });
+    closeWordExamples(cell);
     if (button) {
         const isOpen = button.getAttribute('aria-expanded') === 'true';
         button.setAttribute('aria-expanded', String(!isOpen));
         button.parentElement.classList.toggle('is-open', !isOpen);
         if (!isOpen) positionLongDescription(button);
+    }
+    if (cell) {
+        const isOpen = cell.classList.contains('is-open');
+        cell.classList.toggle('is-open', !isOpen);
+        cell.setAttribute('aria-expanded', String(!isOpen));
+        if (!isOpen) positionWordExample(cell);
     }
 });
 document.addEventListener('keydown', event => {
@@ -120,6 +157,20 @@ document.addEventListener('keydown', event => {
             button.setAttribute('aria-expanded', 'false');
             button.parentElement.classList.remove('is-open');
         });
+        closeWordExamples(null);
+        if (document.activeElement && document.activeElement.closest('.word-example')) {
+            document.activeElement.blur();
+        }
+        return;
+    }
+    const cell = event.target.closest('.word-example');
+    if (cell && (event.key === 'Enter' || event.key === ' ')) {
+        event.preventDefault();
+        const isOpen = cell.classList.contains('is-open');
+        closeWordExamples(cell);
+        cell.classList.toggle('is-open', !isOpen);
+        cell.setAttribute('aria-expanded', String(!isOpen));
+        if (!isOpen) positionWordExample(cell);
     }
 });
 </script>
