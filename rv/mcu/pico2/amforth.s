@@ -27,6 +27,8 @@
 
 STARTDICT
 
+.include "isr.s"            # isrstub: trap entry (mtvec, pico2.startup)
+
 .include "dict_prims.inc"
 .include "dict_secs.inc"
 .include "dict_mcu.inc"
@@ -35,3 +37,9 @@ STARTDICT
 ENDDICT
 
 .option pop                 # restore option set
+
+# isrstub (rv/isr.s) tells an interrupted task from an interrupted
+# handler by address: every task return stack must lie above ISR_stack
+.if (RAM_lower_TASK0_returnstack - RAM_upper_ISR_stack) < 0
+.error "a task return stack is below ISR_stack (rv/isr.s)"
+.endif

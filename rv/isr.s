@@ -6,7 +6,12 @@ nullhandler: 1: j 1b
 faulthandler: 1: j 1b 
 
 # Does not return. The trap frame, mcause, mepc and mtval are left for GDB.
-_trap_exception:  1:  j 1b
+# A target that defines TRAP_REPORT (before this file) reports them first.
+_trap_exception:
+.ifdef TRAP_REPORT
+	j TRAP_REPORT
+.endif
+1:	j 1b
 
 
 isrstub:
@@ -95,11 +100,23 @@ isrstub:
 	li t1, MCAUSE_MEI
 	bne t0, t1, 2f
 
+.ifdef PLIC_CLAIM
 	li t1, PLIC_CLAIM              # external: the PLIC has the source
 	lw t0, 0(t1)
 	beqz t0, _trap_return          # spurious, nothing to complete
 	sw t0, TF_CLAIM(s11)
 	addi t0, t0, PLIC_SLOT_BASE
+.else
+	# Hazard3 (RP2350) Xh3irq: meinext has the highest-priority IRQ
+	# that is enabled and pending. No UPDATE write: meicontext is not
+	# used (no nesting by priority). Nothing to complete either: the
+	# IRQ is level-sensitive and the handler clears it at the source.
+	csrr t0, CSR_MEINEXT
+	bltz t0, _trap_return          # NOIRQ: gone already, spurious
+	srli t0, t0, 2                 # IRQ field is bits 10:2
+	andi t0, t0, 0x1ff
+	addi t0, t0, IRQ_SLOT_BASE     # slot = 16 + IRQ
+.endif
 
 2:	li t1, TRAP_SLOTS
 	bgeu t0, t1, _trap_return

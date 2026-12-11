@@ -5,3 +5,4 @@
 .include "words/fslib.s"         /* core: fs. words, transpiled from lib/fs.frt */
 .include "words/fs-boot.s"       /* fs.boot: boot.frt at power-up (turnkey) */
 .include "words/flash-prims.s"   /* (n!i) (flash.erase) flash.id: RAM routine words/flash.k */
+.include "words/irq.s"            /* irq.on irq.off irq.pending?: trap! slots (NVIC, SysTick) */

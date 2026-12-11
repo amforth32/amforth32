@@ -7,6 +7,10 @@
 /* SysTick counts the processor clock (CLKSOURCE = 1, set by systick.init) */
 .equ SYSTICK_TICKS_PER_MS, CLK_SYS_HZ / 1000
 
+/* systick.init: CLKSOURCE | ENABLE, no TICKINT (ms runs on TIMER0;
+   decision I-D3). 15 irq.on sets TICKINT for a SysTick handler. */
+.equ SYSTICK_CSR_INIT, 0x05
+
 .equ WANT_SEE , YES
 .equ WANT_DEBUGGER, YES
 .equ WANT_TRANSPILER, YES

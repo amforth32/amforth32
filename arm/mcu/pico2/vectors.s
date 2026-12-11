@@ -5,27 +5,33 @@
 
    Replaces arm/vectors.s: reset goes to _start, not straight to COLD,
    because over SWD the core arrives from the boot ROM, not from reset.
-   The 52 RP2350 IRQ vectors come with the interrupt stage; until then
-   _start disables every NVIC IRQ the boot ROM may have left on.
+   SysTick and the 52 RP2350 IRQs (exceptions 16-67) enter isrstub
+   (arm/isr.s), which runs the trap! slot of the exception number:
+   slot 16 + n is IRQ n, as on the RISC-V side. _start disables every
+   NVIC IRQ the boot ROM may have left on; irq.on enables one
+   (words/irq.s). Faults print on UART0 (fault_report), then stop.
 */
 
 vector_table:
 .word RAM_upper_ISR_stack @ 00: initial MSP value
 .word _start          @ 01: Reset Vector
-.word nullhandler     @ 02: NMI
-.word faulthandler    @ 03: HARD fault
-.word nullhandler     @ 04: MPU fault
-.word nullhandler     @ 05: bus fault
-.word nullhandler     @ 06: usage fault
-.word nullhandler     @ 07: secure fault
+.word fault_report    @ 02: NMI
+.word fault_report    @ 03: HARD fault
+.word fault_report    @ 04: MPU fault
+.word fault_report    @ 05: bus fault
+.word fault_report    @ 06: usage fault
+.word fault_report    @ 07: secure fault
 .word 0               @ 08: Reserved
 .word 0               @ 09: Reserved
 .word 0               @ 10: Reserved
-.word nullhandler     @ 11: SVCall handler
-.word nullhandler     @ 12: Debug monitor handler
+.word fault_report    @ 11: SVCall handler
+.word fault_report    @ 12: Debug monitor handler
 .word 0               @ 13: Reserved
-.word nullhandler     @ 14: PendSV handler
+.word fault_report    @ 14: PendSV handler
 .word isrstub         @ 15: SysTick handler
+.rept 52
+.word isrstub         @ 16-67: RP2350 IRQ 0-51 (slot = exception number)
+.endr
 
 /*
    IMAGE_DEF block (RP2350 datasheet, boot ROM "block" format), within the
@@ -268,5 +274,65 @@ _start:
     cpsie i                     @ as after reset; NVIC IRQs stay off
     ldr r0, =PFA_COLD
     bx r0
+
+/* A fault (or NMI, SVC, PendSV, debug monitor): print
+     *** fault ipsr pc cfsr: xxxxxxxx xxxxxxxx xxxxxxxx
+   on UART0 (polled), then stop. pc is the stacked pc, from the stack
+   the exception used (EXC_RETURN bit 2: PSP, the Forth tasks). */
+.thumb_func
+fault_report:
+    cpsid i
+    tst lr, #4
+    ite eq
+    mrseq r4, msp
+    mrsne r4, psp
+    ldr r5, [r4, #24]           @ stacked pc
+    ldr r6, =fault_text
+1:  ldrb r0, [r6], #1
+    cbz r0, 2f
+    bl fault_emit
+    b 1b
+2:  mrs r1, ipsr
+    bl fault_hex
+    mov r1, r5
+    bl fault_hex
+    ldr r1, =ARM_CFSR
+    ldr r1, [r1]
+    bl fault_hex
+    movs r0, #13
+    bl fault_emit
+    movs r0, #10
+    bl fault_emit
+3:  b 3b
+
+.thumb_func
+fault_hex:                      @ r1 as 8 hex digits and a space
+    push {r4, lr}
+    movs r4, #8
+1:  lsrs r0, r1, #28
+    adds r0, #48
+    cmp r0, #58
+    blo 2f
+    adds r0, #39                @ a-f
+2:  bl fault_emit
+    lsls r1, r1, #4
+    subs r4, #1
+    bne 1b
+    movs r0, #32
+    bl fault_emit
+    pop {r4, pc}
+
+.thumb_func
+fault_emit:                     @ r0 to UART0, waits while the FIFO is full
+    ldr r2, =UART0_BASE
+1:  ldr r3, [r2, #UART_FR]
+    tst r3, #UART_FR_TXFF
+    bne 1b
+    str r0, [r2, #UART_DR]
+    bx lr
+
+fault_text:
+    .asciz "\r\n*** fault ipsr pc cfsr: "
+    .p2align 2
 
 .ltorg

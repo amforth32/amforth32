@@ -2,13 +2,43 @@
 #
 # Pico 2 W (RP2350) startup, Hazard3 RISC-V core 0.
 #
-# Interrupts stay off until the interrupt stage: any trap stops in
-# _trap_loop, with mcause / mepc / mtval left for GDB.
+# Traps: during the startup any trap stops in _trap_loop (mcause / mepc
+# / mtval left for GDB). Before COLD, mtvec is set to isrstub (rv/isr.s,
+# direct mode): interrupts go to their trap! slot (0-15 core: mcause
+# code; 16 + n: RP2350 IRQ n, from the Hazard3 meinext CSR); exceptions
+# are printed on UART0 by TRAP_REPORT, then stop. MIE stays off until
+# +int; each source is enabled with irq.on (words/irq.s).
 
 .option norvc               # j 1f at _start must be 4 bytes, so the
 .option norelax             # IMAGE_DEF block sits at offset 4
 
-.globl _start , PFA_COLD
+.globl _start , PFA_COLD , isrstub , DO_EXECUTE
+
+# trap entry (rv/isr.s) and the Hazard3 interrupt CSRs (Xh3irq)
+.equ MCAUSE_MEI     , 11            # machine external interrupt
+.equ IRQ_SLOT_BASE  , 16            # slot = 16 + RP2350 IRQ number
+.equ IRQ_COUNT      , 52            # RP2350 IRQs 0-51
+.equ TRAP_SLOTS     , IRQ_SLOT_BASE + IRQ_COUNT
+.equ CSR_MEIEA      , 0xbe0         # enable array: window index 4:0, bits 31:16
+.equ CSR_MEIPA      , 0xbe1         # pending array, the same windows
+.equ CSR_MEINEXT    , 0xbe4         # bit 31 NOIRQ, bits 10:2 IRQ
+
+# trap frame on ISR_stack at s11, in bytes (as rv/mcu/qemu/qemu.startup)
+#    0 .. 60  ra t0-t6 a0-a7
+#   64 .. 100 s1-s10
+#  104        0 (the PLIC claim id on QEMU)
+#  108        mepc
+#  112        mstatus
+#  116        debug_break if WANT_DEBUGGER
+.equ TF_CLAIM   , 104
+.equ TF_MEPC    , 108
+.equ TF_MSTATUS , 112
+.if WANT_DEBUGGER == YES
+.equ TF_DEBUG_BREAK , 116
+.equ TF_SIZE    , 120
+.else
+.equ TF_SIZE    , 116
+.endif
 
 # Start a PLL (RP2350 datasheet / pico-sdk pll_init): the PLL is out of
 # reset and powered down. Uses t1-t3.
@@ -237,6 +267,9 @@ _start:
 	la sp, _eusrstack
 	la s11, RAM_upper_ISR_stack # trap frames grow down from here
 
+	la t0, isrstub              # direct mode: every trap enters isrstub
+	csrw mtvec, t0              # (s11 is set; MIE and mie are still 0)
+
 	j PFA_COLD                  # ram_vector and in-isr? are zero now
 
 # zero [t0, t1), word aligned; uses t0
@@ -250,6 +283,56 @@ _zero:
 	.p2align 2
 _trap_loop:
 	j _trap_loop
+
+# An exception (not an interrupt) in isrstub: print
+#   *** trap mcause mepc mtval: xxxxxxxx xxxxxxxx xxxxxxxx
+# on UART0 (polled), then stop. The trap frame is on ISR_stack at s11.
+# Uses t0-t6 and a0-a3 (saved in the frame).
+TRAP_REPORT:
+	la a1, _trap_text
+1:	lbu a0, 0(a1)
+	beqz a0, 2f
+	jal _trap_emit
+	addi a1, a1, 1
+	j 1b
+2:	csrr a1, mcause
+	jal a3, _trap_hex
+	csrr a1, mepc
+	jal a3, _trap_hex
+	csrr a1, mtval
+	jal a3, _trap_hex
+	li a0, 13
+	jal _trap_emit
+	li a0, 10
+	jal _trap_emit
+3:	j 3b
+
+_trap_hex:                      # a1 as 8 hex digits and a space; returns via a3
+	li a2, 8
+1:	srli a0, a1, 28
+	addi a0, a0, 48
+	li t0, 58
+	bltu a0, t0, 2f
+	addi a0, a0, 39             # a-f
+2:	jal _trap_emit
+	slli a1, a1, 4
+	addi a2, a2, -1
+	bnez a2, 1b
+	li a0, 32
+	jal _trap_emit
+	jr a3
+
+_trap_emit:                     # a0 to UART0, waits while the FIFO is full
+	li t0, UART0_BASE
+1:	lw t1, UART_FR(t0)
+	andi t1, t1, UART_FR_TXFF
+	bnez t1, 1b
+	sw a0, UART_DR(t0)
+	ret
+
+_trap_text:
+	.asciz "\r\n*** trap mcause mepc mtval: "
+	.p2align 2
 
 _park:
 	wfi
