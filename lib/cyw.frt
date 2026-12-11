@@ -37,7 +37,7 @@ $20BE constant cyw.spi.irq-wanted  \ FIFO, errors, F2 packet, F1 overflow, F1_IN
 
 variable cyw.spi.status        \ status word of the last 32-bit access
 variable cyw.spi.tries         \ FEEDBEAD polls cyw.spi.init needed
-create cyw.spi.buf 2 cells allot   \ command word, data word
+variable cyw.spi.buf 2 cells cell- allot   \ command word, data word
 
 : cyw.spi.cmd ( write? fn addr len -- cmd )  \ gSPI command word, incrementing
   $7ff and  swap $1ffff and 11 lshift or  swap 3 and 28 lshift or
@@ -115,7 +115,7 @@ variable cyw.bp.win            \ window now set (address bits 31..15)
 : cyw.bpc! ( c addr -- )  1 cyw.bp! ;
 
 \ block write: 64-byte chunks that never cross the 32 KB window
-create cyw.bp.buf 17 cells allot   \ command word + 16 data words
+variable cyw.bp.buf 17 cells cell- allot   \ command word + 16 data words
 : cyw.bp.chunk ( src addr n -- )  \ n 1..64, addr 4-aligned
   >r  dup cyw.bp.window  $7fff and $8000 or
   true cyw.spi.f-bp rot r@ cyw.spi.cmd cyw.bp.buf !
@@ -218,7 +218,8 @@ variable cyw.running      \ true once cyw.up has finished
 \ cyw.wifi.ioctl, cyw.hci.send, cyw.hci.recv) hold cyw.lock; their waits
 \ (ms) pause, and another task wanting the chip waits in reserve. Not
 \ re-entrant: a locked word must not call another one.
-variable cyw.lock  true cyw.lock !
+variable cyw.lock  true cyw.lock !   \ true = free; compiled into flash it is
+                                    \ 0 (held) after a reset: demo releases it
 : cyw.locked ( i*x xt -- j*x )  \ execute xt holding cyw.lock; released on a throw
   cyw.lock reserve  catch  cyw.lock release  throw ;
 \ Stopping a task that uses the chip: with the lock held here, the task is
@@ -279,7 +280,7 @@ variable cyw.bt.n    variable cyw.bt.a    variable cyw.bt.src
 
 \ n bytes to an unaligned chip address: whole words, the bytes around the
 \ record kept from what the chip holds (as embassy)
-create cyw.bt.buf 66 cells allot
+variable cyw.bt.buf 66 cells cell- allot
 variable cyw.bt.start   variable cyw.bt.pre   variable cyw.bt.tot
 : cyw.bt.rec ( dest src n -- )
   rot dup 3 and cyw.bt.pre !  -4 and cyw.bt.start !
@@ -341,7 +342,7 @@ variable cyw.bt.ring   variable cyw.bt.wp   variable cyw.bt.rp
   3 + -4 and 0 ?do  dup i + @ cyw.bt.w!  4 +loop drop
   cyw.bt.wp @ $2000 cyw.bt.ring+ 4 cyw.bp!  cyw.bt.toggle  true ;
 
-create cyw.bt.rx 256 allot   variable cyw.bt.rx#   variable cyw.bt.rxtype
+variable cyw.bt.rx 256 cell- allot   variable cyw.bt.rx#   variable cyw.bt.rxtype
 : cyw.bt.avail ( -- n )  $2008 cyw.bt.ring+ 4 cyw.bp@  cyw.bt.rp @ -  $fff and ;
 : cyw.bt.r@ ( -- x )
   cyw.bt.rp @ $1000 + cyw.bt.ring+ 4 cyw.bp@  cyw.bt.rp @ 4 + $fff and cyw.bt.rp ! ;
@@ -358,7 +359,7 @@ create cyw.bt.rx 256 allot   variable cyw.bt.rx#   variable cyw.bt.rxtype
 \ --- cyw.hci: HCI packets -------------------------------------------------
 \ command:  opcode plen cyw.hci.cmd  <parameters with cyw.hci.b, cyw.hci.w,>
 \           cyw.hci.send
-create cyw.hci.pkt 64 allot   variable cyw.hci.n
+variable cyw.hci.pkt 64 cell- allot   variable cyw.hci.n
 : cyw.hci.b, ( c -- )  cyw.hci.pkt cyw.hci.n @ + c!  1 cyw.hci.n +! ;
 : cyw.hci.w, ( u -- )  dup cyw.hci.b,  8 rshift cyw.hci.b, ;
 : cyw.hci.cmd ( opcode plen -- )  0 cyw.hci.n !  swap cyw.hci.w, cyw.hci.b, ;
@@ -443,7 +444,7 @@ create cyw.hci.pkt 64 allot   variable cyw.hci.n
 : cyw.wifi.b@ ( addr -- u )  dup cyw.wifi.bh@ 16 lshift swap 2 + cyw.wifi.bh@ or ;
 
 2048 constant cyw.wifi.max
-create cyw.wifi.rx cyw.wifi.max allot   \ received frame
+variable cyw.wifi.rx cyw.wifi.max cell- allot   \ received frame
 variable cyw.wifi.rx#                   \ its length
 
 : cyw.wifi.pending ( -- len )  \ length of the F2 frame waiting, 0 if none
@@ -495,7 +496,7 @@ variable cyw.wifi.rx#                   \ its length
 0 constant cyw.wifi.get   2 constant cyw.wifi.set   \ CDC kind
 262 constant cyw.wifi.getvar   263 constant cyw.wifi.setvar
 
-create cyw.wifi.tx  cyw.wifi.max cell+ allot  \ command word, frame
+variable cyw.wifi.tx  cyw.wifi.max cell+ cell- allot  \ command word, frame
 : cyw.wifi.frame ( -- addr )  cyw.wifi.tx cell+ ;
 : cyw.wifi.c! ( c off -- )  cyw.wifi.frame + c! ;
 : cyw.wifi.h! ( u off -- )  2dup cyw.wifi.c!  swap 8 rshift swap 1+ cyw.wifi.c! ;
@@ -548,7 +549,7 @@ variable cyw.wifi.trace   \ true: print frames skipped while waiting for a reply
   ['] (cyw.wifi.ioctl) cyw.locked ;
 
 \ iovars: data = name, NUL, value; for a get the reply data is the value
-create cyw.wifi.vbuf 256 allot
+variable cyw.wifi.vbuf 256 cell- allot
 : cyw.wifi.name ( c-addr u -- n )  \ name and NUL to cyw.wifi.vbuf, n = u + 1
   cyw.wifi.vbuf 256 0 fill  dup >r cyw.wifi.vbuf swap move  r> 1+ ;
 : cyw.wifi.iovar@ ( c-addr u len -- addr f )  \ get an iovar: len bytes at addr
@@ -562,7 +563,7 @@ create cyw.wifi.vbuf 256 allot
   cyw.wifi.vbuf r> cyw.wifi.setvar cyw.wifi.set cyw.wifi.ioctl ;
 
 \ chip GPIOs (0..2); the Pico 2 W LED is on GPIO 0
-create cyw.gpio.buf 2 cells allot   \ "gpioout": mask, value (LE words)
+variable cyw.gpio.buf 2 cells cell- allot   \ "gpioout": mask, value (LE words)
 : cyw.gpio! ( f n -- f )  \ set chip GPIO n on / off
   1 swap lshift  dup cyw.gpio.buf !  and cyw.gpio.buf cell+ !
   cyw.gpio.buf 8 s" gpioout" cyw.wifi.iovar! ;
@@ -590,6 +591,7 @@ variable led.errors   \ gpioout ioctls that failed
   1 cyw.-task  -led ;
 : demo ( -- )  \ power-up demo: chip, BT advertising "AmForth", LED blinking (task 1)
   1 task.active? if exit then
+  cyw.lock release   \ nothing holds it yet (RAM is cleared at reset)
   cyw.up  cyw.wifi.drain  cyw.bt.up
   cyw.hci.reset cyw.hci.done drop  cyw.le.adv-on drop  led.on ;
 

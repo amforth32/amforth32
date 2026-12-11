@@ -75,15 +75,15 @@ variable usb.ep0.pid               \ next IN packet DATA1?
 variable usb.ep0.zlp               \ a zero-length packet ends the data stage
 variable usb.ep0.data?             \ IN data stage running (status OUT follows)
 variable usb.ep0.out-req           \ OUT data stage running for this request
-create usb.line-coding  0 , 0 ,    \ CDC: baud (32), stop bits, parity, data bits
+variable usb.line-coding  cell allot \ CDC: baud (32), stop bits, parity, data bits
 variable usb.lines                 \ CDC: DTR bit 0, RTS bit 1
-create usb.pkt 8 allot             \ copy of the last setup packet
-create usb.str-buf 64 allot        \ string descriptor, built on request
+variable usb.pkt 8 cell- allot             \ copy of the last setup packet
+variable usb.str-buf 64 cell- allot        \ string descriptor, built on request
 
 \ rings: in / out are free-running counters, index = counter and 255
 256 constant usb.ring#
-create usb.rx 256 allot            \ received from the host (EP2 OUT)
-create usb.tx 256 allot            \ to the host (EP2 IN)
+variable usb.rx 256 cell- allot            \ received from the host (EP2 OUT)
+variable usb.tx 256 cell- allot            \ to the host (EP2 IN)
 variable usb.rx.in   variable usb.rx.out
 variable usb.tx.in   variable usb.tx.out
 variable usb.out.pid               \ EP2 OUT: next packet DATA1?
@@ -94,7 +94,7 @@ variable usb.in.zlp                \ last packet was 64 bytes: a ZLP ends it
 
 variable usb.n.reset   variable usb.n.setup   variable usb.n.stall
 variable usb.n.in      variable usb.n.out
-create usb.log 64 cells allot      \ first 32 setup packets, 2 cells each
+variable usb.log 64 cells cell- allot      \ first 32 setup packets, 2 cells each
 variable usb.log#
 
 \ --- helpers -------------------------------------------------------------
@@ -360,7 +360,7 @@ variable usb.s-emit?  variable usb.s-emit
   $0c usb.pwr !                \ VBUS_DETECT, VBUS_DETECT_OVERRIDE_EN
   1 usb.main-ctrl !            \ controller on, device, PHY isolation off
   usb.sie-ep0-1buf usb.sie-ctrl !
-  usb.state0  0 usb.log# !
+  usb.state0  0 usb.log# !  0 usb.line-coding !  0 usb.line-coding cell+ !
   0 usb.n.reset !  0 usb.n.setup !  0 usb.n.stall !  0 usb.n.in !  0 usb.n.out !
   usb.sie-pullup usb.sie-ctrl usb.set + ! ;
 
