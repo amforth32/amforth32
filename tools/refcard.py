@@ -335,7 +335,11 @@ def generate_html_refcard(categories_file, toc_file, nowords=False):
     page_parts.append("<p>" + " - ".join(links) + "</p>")
 
     for cat_name, word_list in categories:
-        table = [f'<h2 id="{html.escape(cat_name)}">{html.escape(cat_name)}</h2>', "<table>"]
+        cat_esc = html.escape(cat_name)
+        table = [
+            f'<h2 id="{cat_esc}"><span>{cat_esc}</span><a class="back-top" href="#top">&uarr; top</a></h2>',
+            "<table>",
+        ]
         table.append("<tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>")
         
         for word in word_list:
@@ -370,7 +374,7 @@ def generate_html_refcard(categories_file, toc_file, nowords=False):
         page_parts.append("\n".join(table))
 
     # Add Legend section from parsed legend data
-    legend_parts = ['<h2 id="LEGEND">LEGEND</h2>']
+    legend_parts = ['<h2 id="LEGEND"><span>LEGEND</span><a class="back-top" href="#top">&uarr; top</a></h2>']
     for section_name, table_rows in legend.items():
         legend_parts.append(f'<h3>{html.escape(section_name)}</h3>')
         legend_parts.append('<table>')

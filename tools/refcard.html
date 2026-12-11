@@ -5,6 +5,43 @@
 <title>AmForth32 Reference Card</title>
 {{STYLES}}
 <script>
+const THEME_KEY = 'amforth-refcard-theme';
+function applyTheme(mode) {
+    if (mode === 'light' || mode === 'dark') {
+        document.documentElement.dataset.theme = mode;
+    } else {
+        delete document.documentElement.dataset.theme;
+        mode = 'system';
+    }
+    document.querySelectorAll('.theme-toggle button[data-theme-choice]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.themeChoice === mode));
+    });
+}
+function loadTheme() {
+    try {
+        return localStorage.getItem(THEME_KEY) || 'system';
+    } catch {
+        return 'system';
+    }
+}
+function saveTheme(mode) {
+    try {
+        if (mode === 'system') localStorage.removeItem(THEME_KEY);
+        else localStorage.setItem(THEME_KEY, mode);
+    } catch {}
+}
+applyTheme(loadTheme());
+document.addEventListener('DOMContentLoaded', () => {
+    applyTheme(loadTheme());
+});
+document.addEventListener('click', event => {
+    const btn = event.target.closest('.theme-toggle button[data-theme-choice]');
+    if (btn) {
+        const mode = btn.dataset.themeChoice;
+        saveTheme(mode);
+        applyTheme(mode);
+    }
+});
 function copyLocation(cell) {
     const path = cell.dataset.copyPath;
     const fallbackCopy = () => {
@@ -87,8 +124,11 @@ document.addEventListener('keydown', event => {
 });
 </script>
 </head>
-<body>
+<body id="top">
+<div class="page-header">
 <h1>{{TITLE}}</h1>
+<div class="theme-toggle" role="group" aria-label="Color theme"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div>
+</div>
 <h2>{{BUILD_INFO}}</h2>
 {{CONTENT}}
 </body>
