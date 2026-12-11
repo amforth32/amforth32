@@ -19,8 +19,8 @@
 6 constant ap.channel
 
 : ap.name ( "name" -- c-addr u )  \ the next word of input, 1 to 32 characters
-  parse-name  dup 0= if 2drop -16 throw then      \ no name given
-  dup 32 > if 2drop -24 throw then ;              \ too long for an SSID
+  parse-name  dup 0= if 2drop #-16 throw then      \ no name given
+  dup #32 > if 2drop #-24 throw then ;              \ too long for an SSID
 : ap.radio ( -- )  cyw.wl.up? 0= if cyw.wl.up then ;   \ radio up (CLM, country)
 : ap.done ( -- )  ." advertising on channel " ap.channel . cr ;
 

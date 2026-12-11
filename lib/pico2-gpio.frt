@@ -23,7 +23,7 @@ $d0000000 constant pin.sio      \ SIO: GPIO_IN +4, OUT_SET +$18, OUT_CLR +$20 ..
 $40028000 constant pin.io       \ IO_BANK0: STATUS at 8n, CTRL at 8n+4
 $40038000 constant pin.pads     \ PADS_BANK0: GPn at 4+4n
 #30 constant pin.count          \ GP0-29
--266 constant pin.esys          \ "pin in system use" (core EPINSYS)
+#-266 constant pin.esys          \ "pin in system use" (core EPINSYS)
 
 \ --- the guard -------------------------------------------------------------
 
@@ -36,7 +36,7 @@ variable pins.freed             \ pins released by the user (0: none)
 \ --- naming pins ------------------------------------------------------------
 
 : gp ( n -- mask port )  \ pin GPn
-  dup 0 pin.count within 0= if -24 throw then  1 swap lshift pin.sio ;
+  dup 0 pin.count within 0= if #-24 throw then  1 swap lshift pin.sio ;
 : pin: ( n "name" -- )  gp <builds , , does> 2@ ;          \ name ( -- mask port )
 : rawpin: ( mask port "name" -- )  <builds , , does> 2@ ; \ a group of pins
 

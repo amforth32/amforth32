@@ -11,7 +11,7 @@ decimal
 \ --- cyw.wl: the chip's pins ----------------------------------------------
 
 : cyw.wl.reset ( -- )  \ power-cycle the chip
-  cyw.wl.pins  cyw.wl.off 20 ms  cyw.wl.on 250 ms ;
+  cyw.wl.pins  cyw.wl.off #20 ms  cyw.wl.on #250 ms ;
 
 \ --- cyw.spi: gSPI bus ----------------------------------------------------
 
@@ -33,14 +33,14 @@ $99 constant cyw.spi.irq-errors    \ DATA_UNAVAILABLE CMD_ERROR DATA_ERROR F1_OV
 $20BE constant cyw.spi.irq-wanted  \ FIFO, errors, F2 packet, F1 overflow, F1_INTR (BT)
 
 : cyw.spi.swap16 ( x -- x' )  \ swap the 16-bit halves (16-bit-swapped mode)
-  dup 16 lshift  swap 16 rshift or ;
+  dup #16 lshift  swap #16 rshift or ;
 
 variable cyw.spi.status        \ status word of the last 32-bit access
 variable cyw.spi.tries         \ FEEDBEAD polls cyw.spi.init needed
 variable cyw.spi.buf 2 cells cell- allot   \ command word, data word
 
 : cyw.spi.cmd ( write? fn addr len -- cmd )  \ gSPI command word, incrementing
-  $7ff and  swap $1ffff and 11 lshift or  swap 3 and 28 lshift or
+  $7ff and  swap $1ffff and #11 lshift or  swap 3 and #28 lshift or
   swap if $80000000 or then  $40000000 or ;
 
 \ 32-bit mode (after cyw.spi.init), len 1..4 bytes
@@ -60,7 +60,7 @@ variable cyw.spi.buf 2 cells cell- allot   \ command word, data word
   cyw.spi.swap16 cyw.spi.buf cell+ !  cyw.spi.buf 2 cyw.spi.tx drop ;
 
 : cyw.spi.feedbead? ( -- f )  \ poll test-ro, up to 50 reads
-  50 0 do
+  #50 0 do
     cyw.spi.test-ro cyw.spi.s@ $FEEDBEAD = if i 1+ cyw.spi.tries ! true unloop exit then
   loop  false ;
 
@@ -103,8 +103,8 @@ variable cyw.bp.win            \ window now set (address bits 31..15)
 : cyw.bp.window ( addr -- )  \ point the 32 KB window at addr
   $FFFF8000 and  dup cyw.bp.win @ = if drop exit then
   dup  8 rshift $ff and cyw.bp.win-low  cyw.bp.reg!
-  dup 16 rshift $ff and cyw.bp.win-mid  cyw.bp.reg!
-  dup 24 rshift         cyw.bp.win-high cyw.bp.reg!
+  dup #16 rshift $ff and cyw.bp.win-mid  cyw.bp.reg!
+  dup #24 rshift         cyw.bp.win-high cyw.bp.reg!
   cyw.bp.win ! ;
 : cyw.bp.addr ( addr len -- f1addr len )  \ offset in window, 32-bit flag
   >r dup cyw.bp.window  $7fff and  r@ 4 = if $8000 or then  r> ;
@@ -115,7 +115,7 @@ variable cyw.bp.win            \ window now set (address bits 31..15)
 : cyw.bpc! ( c addr -- )  1 cyw.bp! ;
 
 \ block write: 64-byte chunks that never cross the 32 KB window
-variable cyw.bp.buf 17 cells cell- allot   \ command word + 16 data words
+variable cyw.bp.buf #17 cells cell- allot   \ command word + 16 data words
 : cyw.bp.chunk ( src addr n -- )  \ n 1..64, addr 4-aligned
   >r  dup cyw.bp.window  $7fff and $8000 or
   true cyw.spi.f-bp rot r@ cyw.spi.cmd cyw.bp.buf !
@@ -123,7 +123,7 @@ variable cyw.bp.buf 17 cells cell- allot   \ command word + 16 data words
   cyw.bp.buf r> 3 + 2 rshift 1+ cyw.spi.tx cyw.spi.status ! ;
 : cyw.bp.write ( src addr len -- )  \ copy len bytes to chip memory at addr
   begin dup while
-    over $7fff and $8000 swap - over min 64 min  >r
+    over $7fff and $8000 swap - over min #64 min  >r
     2 pick 2 pick r@ cyw.bp.chunk
     rot r@ + rot r@ + rot r> -
   repeat  drop 2drop ;
@@ -133,7 +133,7 @@ variable cyw.bp.src   variable cyw.bp.dst
 : cyw.bp.same? ( off -- f )  dup cyw.bp.dst @ + 4 cyw.bp@  swap cyw.bp.src @ + @ = ;
 : cyw.bp.check ( src addr len -- f )  \ len >= 4, src and addr 4-aligned
   -4 and 4 -  >r  cyw.bp.dst !  cyw.bp.src !
-  r@ cyw.bp.same?  r> 0 ?do  i cyw.bp.same? and  4096 +loop ;
+  r@ cyw.bp.same?  r> 0 ?do  i cyw.bp.same? and  #4096 +loop ;
 
 \ --- cyw: the chip ------------------------------------------------------
 
@@ -143,7 +143,7 @@ $18000000 constant cyw.chipcommon  \ chip ID in bits 15..0, rev in 19..16
   cyw.bp.alp-req cyw.bp.clock-csr cyw.bp.reg!
   $10 cyw.bp.f2-watermark cyw.bp.reg!
   cyw.bp.f2-watermark cyw.bp.reg@ $10 <> if ." watermark failed" cr false exit then
-  100 0 do
+  #100 0 do
     cyw.bp.clock-csr cyw.bp.reg@ cyw.bp.alp-avail and
     if 0 cyw.bp.clock-csr cyw.bp.reg! true unloop exit then  1 ms
   loop  ." no ALP clock" cr false ;
@@ -159,7 +159,7 @@ $800 constant cyw.resetctrl
 $01 constant cyw.io-clock-en
 $02 constant cyw.io-fgc
 $24 constant cyw.sdio-int-host-mask  \ in cyw.sdiod
-512 1024 * constant cyw.ram-size     \ chip RAM at address 0
+#512 #1024 * constant cyw.ram-size     \ chip RAM at address 0
 $80 constant cyw.bp.ht-avail         \ in cyw.bp.clock-csr
 $10 constant cyw.bp.ht-req           \ in cyw.bp.clock-csr
 $1000F constant cyw.bp.pull-up       \ F1 register: SDIO pad pull-ups
@@ -184,7 +184,7 @@ $20 constant cyw.spi.f2-rx-ready     \ in cyw.spi.bus-status
 \ blobs come from the file system (stage F), names as in toolchain/cyw43-firmware
 : cyw.blob ( c-addr u -- addr len )  \ file data in place; throws -38 if missing
   2dup fs.file? if  2swap 2drop exit  then
-  ." cyw.blob: no file " type cr  -38 throw ;
+  ." cyw.blob: no file " type cr  #-38 throw ;
 
 : cyw.fw ( -- f )  \ Wi-Fi firmware to chip RAM 0, timed, spot-checked
   cyw.core-wlan cyw.core-disable  cyw.core-socsram cyw.core-disable
@@ -192,22 +192,22 @@ $20 constant cyw.spi.f2-rx-ready     \ in cyw.spi.bus-status
   3 cyw.socsram $10 + 4 cyw.bp!  0 cyw.socsram $44 + 4 cyw.bp!  \ 4343x: SRAM_3 remap off
   s" 43439A0.bin" cyw.blob  ( addr len )
   tick@ >r  2dup 0 swap cyw.bp.write  tick@ r> -
-  ." fw " over . ." bytes, " 1000 / . ." ms" cr
+  ." fw " over . ." bytes, " #1000 / . ." ms" cr
   0 swap cyw.bp.check ;
 
 : cyw.nvram-addr ( len -- addr )  3 + -4 and  cyw.ram-size 4 - swap - ;
 : cyw.nvram ( -- f )  \ NVRAM text below the top of chip RAM, length word on top
   s" nvram_rp2040.bin" cyw.blob  ( addr len )
   2dup dup cyw.nvram-addr swap cyw.bp.write
-  dup 3 + 2 rshift  dup invert 16 lshift or         ( addr len magic )
+  dup 3 + 2 rshift  dup invert #16 lshift or         ( addr len magic )
   dup cyw.ram-size 4 - 4 cyw.bp!  cyw.ram-size 4 - 4 cyw.bp@ =  >r
   dup cyw.nvram-addr swap cyw.bp.check  r> and ;
 
 : cyw.ht ( -- f )  \ wait for the HT clock, up to 500 ms
-  500 0 do  cyw.bp.clock-csr cyw.bp.reg@ cyw.bp.ht-avail and
+  #500 0 do  cyw.bp.clock-csr cyw.bp.reg@ cyw.bp.ht-avail and
     if unloop true exit then  1 ms  loop  false ;
 : cyw.f2-ready ( -- f )  \ wait for the firmware: F2 ready in bus status, up to 1 s
-  1000 0 do  cyw.spi.f-bus cyw.spi.bus-status 4 cyw.spi@ cyw.spi.f2-rx-ready and
+  #1000 0 do  cyw.spi.f-bus cyw.spi.bus-status 4 cyw.spi@ cyw.spi.f2-rx-ready and
     if unloop true exit then  1 ms  loop  false ;
 
 variable cyw.wifi.seq     \ sequence number of the next frame to the chip (cyw.wifi)
@@ -261,10 +261,10 @@ $19000000 constant cyw.bt.base       \ BT core address space on the backplane
 $18000c7c constant cyw.bt.ctrl       \ BT -> host status
 $18000d6c constant cyw.bt.host-ctrl  \ host -> BT control
 $18000d68 constant cyw.bt.wlan-ram   \ chip RAM address of the ring buffers
-1 24 lshift constant cyw.bt.fw-rdy   \ in cyw.bt.ctrl
+1 #24 lshift constant cyw.bt.fw-rdy   \ in cyw.bt.ctrl
 1  8 lshift constant cyw.bt.awake    \ in cyw.bt.ctrl
-1 24 lshift constant cyw.bt.sw-rdy   \ in cyw.bt.host-ctrl
-1 17 lshift constant cyw.bt.wake-req \ in cyw.bt.host-ctrl
+1 #24 lshift constant cyw.bt.sw-rdy   \ in cyw.bt.host-ctrl
+1 #17 lshift constant cyw.bt.wake-req \ in cyw.bt.host-ctrl
 2           constant cyw.bt.data-valid  \ in cyw.bt.host-ctrl, toggled per message
 $20 constant cyw.sdio-int-status     \ in cyw.sdiod; bit $20 I_HMB_FC_CHANGE
 
@@ -281,7 +281,7 @@ variable cyw.bt.n    variable cyw.bt.a    variable cyw.bt.src
 
 \ n bytes to an unaligned chip address: whole words, the bytes around the
 \ record kept from what the chip holds (as embassy)
-variable cyw.bt.buf 66 cells cell- allot
+variable cyw.bt.buf #66 cells cell- allot
 variable cyw.bt.start   variable cyw.bt.pre   variable cyw.bt.tot
 : cyw.bt.rec ( dest src n -- )
   rot dup 3 and cyw.bt.pre !  -4 and cyw.bt.start !
@@ -296,7 +296,7 @@ variable cyw.bt.start   variable cyw.bt.pre   variable cyw.bt.tot
   s" 43439A0_btfw.bin" cyw.blob drop  dup c@ + 2 + cyw.bt.p !  0 cyw.bt.hi !  0
   begin cyw.bt.next cyw.bt.n @ while
     dup 4 = if  cyw.bt.src @ dup c@ 8 lshift swap 1+ c@ or cyw.bt.hi !  then
-    0= if  1+  cyw.bt.hi @ 16 lshift cyw.bt.a @ + cyw.bt.base +
+    0= if  1+  cyw.bt.hi @ #16 lshift cyw.bt.a @ + cyw.bt.base +
            cyw.bt.src @ cyw.bt.n @ cyw.bt.rec  then
   repeat drop ;
 
@@ -304,7 +304,7 @@ variable cyw.bt.hc                   \ host copy of cyw.bt.host-ctrl
 : cyw.bt.hc! ( x -- )  dup cyw.bt.hc !  cyw.bt.host-ctrl 4 cyw.bp! ;
 : cyw.bt.toggle ( -- )  cyw.bt.hc @ cyw.bt.data-valid xor cyw.bt.hc! ;
 : cyw.bt.wait ( mask -- f )  \ wait for a bit in cyw.bt.ctrl, up to 300 ms
-  300 0 do  cyw.bt.ctrl 4 cyw.bp@ over and if drop unloop true exit then  1 ms
+  #300 0 do  cyw.bt.ctrl 4 cyw.bp@ over and if drop unloop true exit then  1 ms
   loop  drop false ;
 
 \ rings in chip RAM at cyw.bt.ring: host->BT buffer +0, BT->host +$1000
@@ -321,7 +321,7 @@ variable cyw.bt.ring   variable cyw.bt.wp   variable cyw.bt.rp
 : (cyw.bt.up) ( -- )
   3 cyw.bt.base $640894 + 4 cyw.bp!  2 ms            \ BT2WLAN_PWRUP_WAKE
   ." BT fw " cyw.bt.version type cr
-  tick@ >r cyw.bt.fw tick@ r> -  swap . ." records, " 1000 / . ." ms" cr
+  tick@ >r cyw.bt.fw tick@ r> -  swap . ." records, " #1000 / . ." ms" cr
   cyw.bt.fw-rdy cyw.bt.wait 0= abort" cyw.bt.up: BT firmware not ready"
   cyw.bt.rings 0= abort" cyw.bt.up: no ring address"
   cyw.bt.awake cyw.bt.wait 0= abort" cyw.bt.up: BT not awake"
@@ -339,11 +339,11 @@ variable cyw.bt.ring   variable cyw.bt.wp   variable cyw.bt.rp
 : cyw.bt.send ( addr len type -- f )  \ one packet into the host->BT ring
   cyw.bt.wake 0= if drop 2drop ." BT wake failed" cr false exit then
   over 3 + -4 and 4 + cyw.bt.room > if drop 2drop ." ring full" cr false exit then
-  24 lshift over or cyw.bt.w!
+  #24 lshift over or cyw.bt.w!
   3 + -4 and 0 ?do  dup i + @ cyw.bt.w!  4 +loop drop
   cyw.bt.wp @ $2000 cyw.bt.ring+ 4 cyw.bp!  cyw.bt.toggle  true ;
 
-variable cyw.bt.rx 256 cell- allot   variable cyw.bt.rx#   variable cyw.bt.rxtype
+variable cyw.bt.rx #256 cell- allot   variable cyw.bt.rx#   variable cyw.bt.rxtype
 : cyw.bt.avail ( -- n )  $2008 cyw.bt.ring+ 4 cyw.bp@  cyw.bt.rp @ -  $fff and ;
 : cyw.bt.r@ ( -- x )
   cyw.bt.rp @ $1000 + cyw.bt.ring+ 4 cyw.bp@  cyw.bt.rp @ 4 + $fff and cyw.bt.rp ! ;
@@ -352,15 +352,15 @@ variable cyw.bt.rx 256 cell- allot   variable cyw.bt.rx#   variable cyw.bt.rxtyp
   ?dup if cyw.sdiod cyw.sdio-int-status + 4 cyw.bp! then ;
 : cyw.bt.recv ( -- f )  \ one packet from the BT->host ring into cyw.bt.rx
   cyw.bt.fc-ack  cyw.bt.avail 0= if false exit then
-  cyw.bt.r@ dup $ffffff and cyw.bt.rx# !  24 rshift cyw.bt.rxtype !
-  cyw.bt.rx# @ 256 > if ." packet too long: " cyw.bt.rx# @ . cr false exit then
+  cyw.bt.r@ dup $ffffff and cyw.bt.rx# !  #24 rshift cyw.bt.rxtype !
+  cyw.bt.rx# @ #256 > if ." packet too long: " cyw.bt.rx# @ . cr false exit then
   cyw.bt.rx# @ 3 + -4 and 0 ?do  cyw.bt.r@ cyw.bt.rx i + !  4 +loop
   cyw.bt.rp @ $200C cyw.bt.ring+ 4 cyw.bp!  cyw.bt.toggle  true ;
 
 \ --- cyw.hci: HCI packets -------------------------------------------------
 \ command:  opcode plen cyw.hci.cmd  <parameters with cyw.hci.b, cyw.hci.w,>
 \           cyw.hci.send
-variable cyw.hci.pkt 64 cell- allot   variable cyw.hci.n
+variable cyw.hci.pkt #64 cell- allot   variable cyw.hci.n
 : cyw.hci.b, ( c -- )  cyw.hci.pkt cyw.hci.n @ + c!  1 cyw.hci.n +! ;
 : cyw.hci.w, ( u -- )  dup cyw.hci.b,  8 rshift cyw.hci.b, ;
 : cyw.hci.cmd ( opcode plen -- )  0 cyw.hci.n !  swap cyw.hci.w, cyw.hci.b, ;
@@ -382,7 +382,7 @@ variable cyw.hci.pkt 64 cell- allot   variable cyw.hci.n
 : cyw.hci.zeros, ( n -- )  0 ?do  0 cyw.hci.b,  loop ;
 : cyw.hci.status ( -- c )  cyw.bt.rx 5 + c@ ;  \ status byte of a Command Complete
 : cyw.hci.ok? ( -- f )  \ wait for the reply, print it: Command Complete, status 00?
-  500 cyw.hci.recv 0= if false exit then
+  #500 cyw.hci.recv 0= if false exit then
   cyw.bt.rxtype @ 4 =  cyw.bt.rx c@ $0E = and  cyw.hci.status 0= and
   dup 0= if ." command failed" cr then ;
 : cyw.hci.done ( f -- f )  \ after a send: if it went out, wait for a good reply
@@ -399,7 +399,7 @@ variable cyw.hci.pkt 64 cell- allot   variable cyw.hci.n
   cyw.hci.send ;
 
 : cyw.le.adv-params ( -- f )
-  $2006 15 cyw.hci.cmd
+  $2006 #15 cyw.hci.cmd
   $00A0 cyw.hci.w,  $00A0 cyw.hci.w,   \ interval min / max: 160 x 0.625 ms = 100 ms
   $03 cyw.hci.b,                       \ ADV_NONCONN_IND
   $01 cyw.hci.b,                       \ own address: random
@@ -409,11 +409,11 @@ variable cyw.hci.pkt 64 cell- allot   variable cyw.hci.n
   cyw.hci.send ;
 
 : cyw.le.adv-data ( -- f )  \ 31 bytes: flags, complete local name "AmForth", zeros
-  $2008 32 cyw.hci.cmd
-  12 cyw.hci.b,                                   \ significant length
+  $2008 #32 cyw.hci.cmd
+  #12 cyw.hci.b,                                   \ significant length
   2 cyw.hci.b, $01 cyw.hci.b, $06 cyw.hci.b,      \ flags: LE general discoverable
   8 cyw.hci.b, $09 cyw.hci.b, s" AmForth" cyw.hci.s,  \ complete local name
-  19 cyw.hci.zeros,  cyw.hci.send ;
+  #19 cyw.hci.zeros,  cyw.hci.send ;
 
 : cyw.le.adv-enable ( f -- f )  $200A 1 cyw.hci.cmd  0<> 1 and cyw.hci.b,  cyw.hci.send ;
 
@@ -421,7 +421,7 @@ variable cyw.hci.pkt 64 cell- allot   variable cyw.hci.n
 \ is already off, so 00 and 0C both count (bt.md B6)
 : cyw.le.adv-off ( -- f )
   false cyw.le.adv-enable 0= if false exit then
-  500 cyw.hci.recv 0= if false exit then
+  #500 cyw.hci.recv 0= if false exit then
   cyw.hci.status dup 0= swap $0C = or  dup 0= if ." command failed" cr then ;
 
 \ address and parameters may not change while advertising: off first
@@ -442,9 +442,9 @@ variable cyw.hci.pkt 64 cell- allot   variable cyw.hci.n
 
 : cyw.wifi.h@ ( addr -- u )  dup c@ swap 1+ c@ 8 lshift or ;   \ 16 bit, little-endian
 : cyw.wifi.bh@ ( addr -- u )  dup c@ 8 lshift swap 1+ c@ or ;  \ 16 bit, big-endian
-: cyw.wifi.b@ ( addr -- u )  dup cyw.wifi.bh@ 16 lshift swap 2 + cyw.wifi.bh@ or ;
+: cyw.wifi.b@ ( addr -- u )  dup cyw.wifi.bh@ #16 lshift swap 2 + cyw.wifi.bh@ or ;
 
-2048 constant cyw.wifi.max
+#2048 constant cyw.wifi.max
 variable cyw.wifi.rx cyw.wifi.max cell- allot   \ received frame
 variable cyw.wifi.rx#                   \ its length
 
@@ -462,7 +462,7 @@ variable cyw.wifi.rx#                   \ its length
 : cyw.wifi.valid? ( -- f )  \ len and ~len agree, len = frame, header length sane
   cyw.wifi.rx cyw.wifi.h@  dup cyw.wifi.rx 2 + cyw.wifi.h@ xor $ffff =
   swap cyw.wifi.rx# @ = and
-  cyw.wifi.hdr dup 12 < 0= swap cyw.wifi.rx# @ > 0= and and ;
+  cyw.wifi.hdr dup #12 < 0= swap cyw.wifi.rx# @ > 0= and and ;
 : cyw.wifi.credit! ( -- )  \ take the credit from a received header (channels 0..2)
   cyw.wifi.chan 3 < if
     cyw.wifi.rx 9 + c@  dup cyw.wifi.seq @ - $ff and $40 > if
@@ -477,16 +477,16 @@ variable cyw.wifi.rx#                   \ its length
   cyw.wifi.payload dup 3 + c@ 4 * + 4 + ;
 : cyw.wifi.dump ( addr n -- )  \ hex, 16 bytes a line
   base @ >r hex
-  0 ?do  dup i + c@ cyw.hci.c.  i 15 and 15 = if cr then  loop drop
+  0 ?do  dup i + c@ cyw.hci.c.  i #15 and #15 = if cr then  loop drop
   r> base ! cr ;
 : cyw.wifi.. ( -- )  \ print the received frame's header (and event type)
   base @ >r decimal
   ." len " cyw.wifi.rx cyw.wifi.h@ .  ." seq " cyw.wifi.rx 4 + c@ .
   ." chan " cyw.wifi.chan .  ." hdr " cyw.wifi.hdr .  ." credit " cyw.wifi.rx 9 + c@ .
   cyw.wifi.chan 1 = if
-    cyw.wifi.event  dup 12 + cyw.wifi.bh@ $886C = if
-      ." event " dup 28 + cyw.wifi.b@ .  ." status " dup 32 + cyw.wifi.b@ .
-      ." reason " 36 + cyw.wifi.b@ .
+    cyw.wifi.event  dup #12 + cyw.wifi.bh@ $886C = if
+      ." event " dup #28 + cyw.wifi.b@ .  ." status " dup #32 + cyw.wifi.b@ .
+      ." reason " #36 + cyw.wifi.b@ .
     else drop ." (not an event)" then
   then  r> base ! cr ;
 
@@ -495,13 +495,13 @@ variable cyw.wifi.rx#                   \ its length
 \ id, status), data; written to F2 padded to 4 bytes. The reply carries
 \ the same id; its CDC status 0 = done, the data follows the CDC header.
 0 constant cyw.wifi.get   2 constant cyw.wifi.set   \ CDC kind
-262 constant cyw.wifi.getvar   263 constant cyw.wifi.setvar
+#262 constant cyw.wifi.getvar   #263 constant cyw.wifi.setvar
 
 variable cyw.wifi.tx  cyw.wifi.max cell+ cell- allot  \ command word, frame
 : cyw.wifi.frame ( -- addr )  cyw.wifi.tx cell+ ;
 : cyw.wifi.c! ( c off -- )  cyw.wifi.frame + c! ;
 : cyw.wifi.h! ( u off -- )  2dup cyw.wifi.c!  swap 8 rshift swap 1+ cyw.wifi.c! ;
-: cyw.wifi.w! ( u off -- )  2dup cyw.wifi.h!  swap 16 rshift swap 2 + cyw.wifi.h! ;
+: cyw.wifi.w! ( u off -- )  2dup cyw.wifi.h!  swap #16 rshift swap 2 + cyw.wifi.h! ;
 variable cyw.wifi.id      \ id of the last ioctl
 variable cyw.wifi.trace   \ true: print frames skipped while waiting for a reply
 variable cyw.wifi.hook    \ xt run on each received frame that is not the reply
@@ -510,29 +510,29 @@ variable cyw.wifi.hook    \ xt run on each received frame that is not the reply
 : cyw.wifi.credit? ( -- f )  \ may we send a frame?
   cyw.wifi.credit @ cyw.wifi.seq @ -  dup $ff and 0<>  swap $80 and 0= and ;
 : cyw.wifi.get-credit ( -- f )  \ read frames for up to 100 ms until we may send
-  100 0 do  cyw.wifi.credit? if unloop true exit then
+  #100 0 do  cyw.wifi.credit? if unloop true exit then
     cyw.wifi.recv drop  1 ms  loop  cyw.wifi.credit? ;
 : cyw.wifi.cdc ( -- addr )  cyw.wifi.payload ;  \ of a received control frame
-: cyw.wifi.reply ( -- addr )  cyw.wifi.cdc 16 + ;  \ its data
+: cyw.wifi.reply ( -- addr )  cyw.wifi.cdc #16 + ;  \ its data
 : cyw.wifi.status ( -- u )  \ CDC status of the reply, 0 = done
-  cyw.wifi.cdc 12 + dup cyw.wifi.h@ swap 2 + cyw.wifi.h@ 16 lshift or ;
+  cyw.wifi.cdc #12 + dup cyw.wifi.h@ swap 2 + cyw.wifi.h@ #16 lshift or ;
 
 : cyw.wifi.send ( data len cmd kind -- f )  \ build the ioctl frame and write it
   cyw.wifi.get-credit 0= if
     2drop 2drop  operator? if ." cyw.wifi: no credit" cr then  false exit  then
-  2swap  dup 28 + >r                       ( cmd kind data len  r: total )
+  2swap  dup #28 + >r                       ( cmd kind data len  r: total )
   cyw.wifi.frame r@ 3 + -4 and 0 fill
   r@ 0 cyw.wifi.h!  r@ invert $ffff and 2 cyw.wifi.h!
-  cyw.wifi.seq @ 4 cyw.wifi.c!  12 7 cyw.wifi.c!   \ channel 0, header 12
-  dup 16 cyw.wifi.w!  cyw.wifi.frame 28 + swap move  ( cmd kind )
-  20 cyw.wifi.h!  12 cyw.wifi.w!
-  cyw.wifi.id @ 1+ $ffff and dup cyw.wifi.id !  22 cyw.wifi.h!
+  cyw.wifi.seq @ 4 cyw.wifi.c!  #12 7 cyw.wifi.c!   \ channel 0, header 12
+  dup #16 cyw.wifi.w!  cyw.wifi.frame #28 + swap move  ( cmd kind )
+  #20 cyw.wifi.h!  #12 cyw.wifi.w!
+  cyw.wifi.id @ 1+ $ffff and dup cyw.wifi.id !  #22 cyw.wifi.h!
   cyw.wifi.seq @ 1+ $ff and cyw.wifi.seq !
   r> 3 + -4 and  >r true cyw.spi.f-wlan 0 r@ cyw.spi.cmd cyw.wifi.tx !
   cyw.wifi.tx r> 2 rshift 1+ cyw.spi.tx cyw.spi.status !  true ;
 
 : cyw.wifi.mine? ( -- f )  \ received frame is the reply to the last ioctl?
-  cyw.wifi.chan 0=  cyw.wifi.cdc 10 + cyw.wifi.h@ cyw.wifi.id @ = and ;
+  cyw.wifi.chan 0=  cyw.wifi.cdc #10 + cyw.wifi.h@ cyw.wifi.id @ = and ;
 : cyw.wifi.answer ( ms -- f )  \ wait for the reply; true if its status is 0
   0 ?do
     cyw.wifi.pending ?dup if
@@ -548,21 +548,21 @@ variable cyw.wifi.hook    \ xt run on each received frame that is not the reply
     else 1 ms then
   loop  operator? if ." cyw.wifi: no reply" cr then  false ;
 : (cyw.wifi.ioctl) ( data len cmd kind -- f )
-  cyw.wifi.send 0= if false exit then  500 cyw.wifi.answer ;
+  cyw.wifi.send 0= if false exit then  #500 cyw.wifi.answer ;
 : cyw.wifi.ioctl ( data len cmd kind -- f )  \ send, wait up to 500 ms for the reply
   ['] (cyw.wifi.ioctl) cyw.locked ;
 
 \ iovars: data = name, NUL, value; for a get the reply data is the value
-variable cyw.wifi.vbuf 256 cell- allot
+variable cyw.wifi.vbuf #256 cell- allot
 : cyw.wifi.name ( c-addr u -- n )  \ name and NUL to cyw.wifi.vbuf, n = u + 1
-  cyw.wifi.vbuf 256 0 fill  dup >r cyw.wifi.vbuf swap move  r> 1+ ;
+  cyw.wifi.vbuf #256 0 fill  dup >r cyw.wifi.vbuf swap move  r> 1+ ;
 : cyw.wifi.iovar@ ( c-addr u len -- addr f )  \ get an iovar: len bytes at addr
   >r cyw.wifi.name r> max  cyw.wifi.vbuf swap
   cyw.wifi.getvar cyw.wifi.get cyw.wifi.ioctl
   cyw.wifi.reply swap ;
 : cyw.wifi.iovar! ( data len c-addr u -- f )  \ set an iovar to len bytes from data
   cyw.wifi.name                                   ( data len n )
-  2dup + 256 > if drop 2drop ." cyw.wifi: iovar too long" cr false exit then
+  2dup + #256 > if drop 2drop ." cyw.wifi: iovar too long" cr false exit then
   2dup + >r  cyw.wifi.vbuf + swap move            \ value after the name
   cyw.wifi.vbuf r> cyw.wifi.setvar cyw.wifi.set cyw.wifi.ioctl ;
 
@@ -572,7 +572,7 @@ variable cyw.gpio.buf 2 cells cell- allot   \ "gpioout": mask, value (LE words)
   1 swap lshift  dup cyw.gpio.buf !  and cyw.gpio.buf cell+ !
   cyw.gpio.buf 8 s" gpioout" cyw.wifi.iovar! ;
 : cyw.wifi.drain ( -- )  \ read the frames waiting (startup credit, events)
-  begin 50 cyw.wifi.wait while cyw.wifi.recv drop repeat ;
+  begin #50 cyw.wifi.wait while cyw.wifi.recv drop repeat ;
 
 \ --- on-board LED (chip GPIO 0) -----------------------------------------
 \ The chip cannot report gpioout, so the state is kept here.
@@ -587,7 +587,7 @@ variable led.errors   \ gpioout ioctls that failed
   cyw.up? 0= if cyw.up cyw.wifi.drain then  -led ;
 : led.step ( f -- )  cyw.up? if cyw.led else drop then ;  \ skipped while chip down
 : led-task ( -- )  \ task: flash the LED at 2 Hz, silent (see demo)
-  begin  true led.step 250 ms  false led.step 250 ms  again ;
+  begin  true led.step #250 ms  false led.step #250 ms  again ;
 : led.on ( -- )  \ start blinking: chip up, led-task as task 1, multitasking on
   1 task.active? if exit then
   led.init  ['] led-task 1 task!  1 +task  multi ;
@@ -606,15 +606,15 @@ variable led.errors   \ gpioout ioctls that failed
 \ The country starts as XX (worldwide, cautious): a fresh board fails safe.
 
 2   constant cyw.wlc.up         3   constant cyw.wlc.down
-22  constant cyw.wlc.set-auth   30  constant cyw.wlc.set-channel
-64  constant cyw.wlc.set-antdiv 110 constant cyw.wlc.set-gmode
-118 constant cyw.wlc.set-ap     142 constant cyw.wlc.set-band
-162 constant cyw.wlc.get-up
-159 constant cyw.wlc.get-assoclist
-268 constant cyw.wlc.set-wsec-pmk
+#22  constant cyw.wlc.set-auth   #30  constant cyw.wlc.set-channel
+#64  constant cyw.wlc.set-antdiv #110 constant cyw.wlc.set-gmode
+#118 constant cyw.wlc.set-ap     #142 constant cyw.wlc.set-band
+#162 constant cyw.wlc.get-up
+#159 constant cyw.wlc.get-assoclist
+#268 constant cyw.wlc.set-wsec-pmk
 
-: cyw.wl.ok ( f -- )  0= if -267 throw then ;
-variable cyw.wl.buf  10 cells cell- allot   \ small ioctl / iovar values
+: cyw.wl.ok ( f -- )  0= if #-267 throw then ;
+variable cyw.wl.buf  #10 cells cell- allot   \ small ioctl / iovar values
 : cyw.wl.u32! ( u c-addr u -- )  \ set a u32 iovar
   rot cyw.wl.buf !  cyw.wl.buf 4 2swap cyw.wifi.iovar! cyw.wl.ok ;
 : cyw.wl.2u32! ( u1 u2 c-addr u -- )  \ set a two-u32 iovar (bsscfg index, value)
@@ -627,11 +627,11 @@ variable cyw.wl.buf  10 cells cell- allot   \ small ioctl / iovar values
   0 cyw.wl.buf !  cyw.wl.buf 4 rot cyw.wifi.get cyw.wifi.ioctl cyw.wl.ok  cyw.wifi.reply @ ;
 
 \ CLM (regulatory data) from the file system, in chunks through "clmload"
-228 constant cyw.wl.clm-max
-variable cyw.wl.dl  cyw.wl.clm-max 12 + cell- allot   \ 12-byte header, chunk
+#228 constant cyw.wl.clm-max
+variable cyw.wl.dl  cyw.wl.clm-max #12 + cell- allot   \ 12-byte header, chunk
 : cyw.wl.clm-chunk ( src n flag -- )
   $1000 or $20000 or cyw.wl.dl !  dup cyw.wl.dl cell+ !  0 cyw.wl.dl 8 + !
-  >r cyw.wl.dl 12 + r@ move  cyw.wl.dl r> 12 + s" clmload" cyw.wifi.iovar! cyw.wl.ok ;
+  >r cyw.wl.dl #12 + r@ move  cyw.wl.dl r> #12 + s" clmload" cyw.wifi.iovar! cyw.wl.ok ;
 : cyw.wl.clm ( -- )  \ load the CLM blob; clmload_status must be 0
   s" 43439A0_clm.bin" cyw.blob  2                    ( addr len flag )
   begin over while
@@ -639,7 +639,7 @@ variable cyw.wl.dl  cyw.wl.clm-max 12 + cell- allot   \ 12-byte header, chunk
     dup 3 pick = r> swap if 4 or then                ( addr len addr' n flag )
     over >r cyw.wl.clm-chunk  r> /string  0
   repeat drop 2drop
-  s" clmload_status" cyw.wl.u32@ if -267 throw then ;
+  s" clmload_status" cyw.wl.u32@ if #-267 throw then ;
 
 \ country: abbrev[4], rev -1, ccode[4]; cyw.wl.code holds the requested code
 variable cyw.wl.code                       \ 2 chars; 0 (after reset) = XX
@@ -647,35 +647,35 @@ variable cyw.wl.cc  2 cells allot          \ 12 bytes
 : cyw.wl.code$ ( -- c-addr u )
   cyw.wl.code @ if cyw.wl.code 2 else s" XX" then ;
 : (cyw.wl.cc!) ( c-addr u -- f )  \ send a 2-char country, read it back, compare
-  2 min  cyw.wl.cc 12 0 fill  2dup cyw.wl.cc swap move  2dup cyw.wl.cc 8 + swap move
-  -1 cyw.wl.cc cell+ !  cyw.wl.cc 12 s" country" cyw.wifi.iovar! 0= if 2drop false exit then
-  100 ms  s" country" 12 cyw.wifi.iovar@ 0= if drop 2drop false exit then
+  2 min  cyw.wl.cc #12 0 fill  2dup cyw.wl.cc swap move  2dup cyw.wl.cc 8 + swap move
+  -1 cyw.wl.cc cell+ !  cyw.wl.cc #12 s" country" cyw.wifi.iovar! 0= if 2drop false exit then
+  #100 ms  s" country" #12 cyw.wifi.iovar@ 0= if drop 2drop false exit then
   8 + 2 compare 0= ;
 : cyw.wl.country-apply ( -- )  \ the requested code, or XX and throw -269
   cyw.wl.code$ (cyw.wl.cc!) if exit then
-  0 cyw.wl.code !  s" XX" (cyw.wl.cc!) drop  -269 throw ;
+  0 cyw.wl.code !  s" XX" (cyw.wl.cc!) drop  #-269 throw ;
 
 \ radio up / down
 \ cyw.wl.up? is a flag, not WLC_GET_UP: with mpc 1 (the default) the firmware
 \ turns the radio off while idle (no AP, not joined) and GET_UP then reads 0.
 : cyw.wl.up? ( -- f )  cyw.up? cyw.wl.radio @ and ;
 : cyw.wl.events-off ( -- )  \ no firmware events for now: iface 0, 24 bytes of 0
-  cyw.wl.buf 28 0 fill  cyw.wl.buf 28 s" bsscfg:event_msgs" cyw.wifi.iovar! cyw.wl.ok ;
+  cyw.wl.buf #28 0 fill  cyw.wl.buf #28 s" bsscfg:event_msgs" cyw.wifi.iovar! cyw.wl.ok ;
 : cyw.wl.up ( -- )  \ Wi-Fi radio up: CLM, country (XX unless set), WLC_UP
-  cyw.up? 0= if -268 throw then  cyw.wl.up? if exit then
+  cyw.up? 0= if #-268 throw then  cyw.wl.up? if exit then
   cyw.wl.clm  0 s" bus:txglom" cyw.wl.u32!  cyw.wl.country-apply
   0 cyw.wlc.set-antdiv cyw.wl.cmd!  cyw.wl.events-off
-  cyw.wlc.up cyw.wl.cmd  50 ms
+  cyw.wlc.up cyw.wl.cmd  #50 ms
   1 cyw.wlc.set-gmode cyw.wl.cmd!  0 cyw.wlc.set-band cyw.wl.cmd!  true cyw.wl.radio ! ;
 : cyw.wl.down ( -- )
   cyw.wl.up? 0= if exit then  cyw.wlc.down cyw.wl.cmd  false cyw.wl.radio ! ;
 
 \ country words
 : cyw.wl.country! ( c-addr u -- )  \ "GB": set (now, if the radio is up); XX on refusal
-  dup 2 <> if 2drop -24 throw then  cyw.wl.code swap move
+  dup 2 <> if 2drop #-24 throw then  cyw.wl.code swap move
   cyw.wl.up? if cyw.wl.country-apply then ;
 : cyw.wl.country. ( -- )  \ country and rev reported by the firmware
-  s" country" 12 cyw.wifi.iovar@ cyw.wl.ok  dup 8 + 2 type ."  rev " cell+ @ . ;
+  s" country" #12 cyw.wifi.iovar@ cyw.wl.ok  dup 8 + 2 type ."  rev " cell+ @ . ;
 \ channels: per_chan_info flags, bit 0/1 valid (hw/sw), $20 passive (listen
 \ only), $40 seen with $20 (meaning unknown). WLC_GET_VALID_CHANNELS also lists
 \ passive channels, so it is not used. With the Pico 2 W CLM, XX and GB both
@@ -685,9 +685,9 @@ variable cyw.wl.cc  2 cells allot          \ 12 bytes
   4 + cyw.wifi.vbuf swap  cyw.wifi.getvar cyw.wifi.get cyw.wifi.ioctl cyw.wl.ok
   cyw.wifi.reply @ ;
 : cyw.wl.chan? ( ch -- f )  \ may the radio send on channel ch? valid, not passive
-  dup 1 15 within 0= if drop false exit then  cyw.wl.chan-info $63 and 3 = ;
+  dup 1 #15 within 0= if drop false exit then  cyw.wl.chan-info $63 and 3 = ;
 : cyw.wl.channels. ( -- )  \ channels the AP may use in the current country
-  15 1 do i cyw.wl.chan? if i . then loop ;
+  #15 1 do i cyw.wl.chan? if i . then loop ;
 : cyw.wl.hw. ( addr -- )  \ the 6-byte MAC address at addr, hex with colons
   base @ >r hex  6 0 do dup i + c@ 0 <# # # #> type  i 5 < if [char] : emit then loop
   drop r> base ! ;
@@ -706,19 +706,19 @@ variable cyw.wl.frames   \ data frames received (dropped)
 variable cyw.wl.events   \ events received
 : (cyw.wl.log) ( ev -- )  \ log the received event
   cyw.wl.logn @ cyw.wl.log# 1- and 5 * cells cyw.wl.log +  >r
-  tick@ 1000 / r@ !  r@ cell+ !  cyw.wifi.event  dup 36 + cyw.wifi.b@ r@ 2 cells + !
-  48 + r> 3 cells + 6 move  1 cyw.wl.logn +! ;
+  tick@ #1000 / r@ !  r@ cell+ !  cyw.wifi.event  dup #36 + cyw.wifi.b@ r@ 2 cells + !
+  #48 + r> 3 cells + 6 move  1 cyw.wl.logn +! ;
 : cyw.wl.frame ( -- )  \ count the received frame; log it if it is an event
   cyw.wifi.chan 2 = if 1 cyw.wl.frames +! exit then
   cyw.wifi.chan 1 <> if exit then
-  cyw.wifi.event  dup 12 + cyw.wifi.bh@ $886C <> if drop exit then
-  1 cyw.wl.events +!  28 + cyw.wifi.b@ (cyw.wl.log) ;
+  cyw.wifi.event  dup #12 + cyw.wifi.bh@ $886C <> if drop exit then
+  1 cyw.wl.events +!  #28 + cyw.wifi.b@ (cyw.wl.log) ;
 : cyw.wl.events-ap ( -- )  \ events: deauth 6, assoc 8, reassoc 10, disassoc 12, authorized 136
-  cyw.wl.buf 28 0 fill  $40 cyw.wl.buf 4 + c!  $15 cyw.wl.buf 5 + c!  1 cyw.wl.buf 21 + c!
-  cyw.wl.buf 28 s" bsscfg:event_msgs" cyw.wifi.iovar! cyw.wl.ok ;
+  cyw.wl.buf #28 0 fill  $40 cyw.wl.buf 4 + c!  $15 cyw.wl.buf 5 + c!  1 cyw.wl.buf #21 + c!
+  cyw.wl.buf #28 s" bsscfg:event_msgs" cyw.wifi.iovar! cyw.wl.ok ;
 : cyw.wl.ev$ ( ev -- c-addr u )
-  case  6 of s" deauth" endof  8 of s" assoc" endof  10 of s" reassoc" endof
-    12 of s" disassoc" endof  136 of s" authorized" endof  s" ?" rot  endcase ;
+  case  6 of s" deauth" endof  8 of s" assoc" endof  #10 of s" reassoc" endof
+    #12 of s" disassoc" endof  #136 of s" authorized" endof  s" ?" rot  endcase ;
 : cyw.wl.log. ( -- )  \ the last 8 events: ms, event, reason, MAC
   cyw.wl.logn @  dup cyw.wl.log# - 0 max ?do
     i cyw.wl.log# 1- and 5 * cells cyw.wl.log +
@@ -732,7 +732,7 @@ variable cyw.wl.events   \ events received
 : (cyw.wl.poll) ( -- )  \ read every frame waiting
   cyw.up? 0= if exit then  begin cyw.wifi.recv while cyw.wl.frame repeat ;
 : cyw.wl.task ( -- )  \ task: drain the chip's frames every 20 ms, silent
-  begin  ['] (cyw.wl.poll) ['] cyw.locked catch if drop then  20 ms  again ;
+  begin  ['] (cyw.wl.poll) ['] cyw.locked catch if drop then  #20 ms  again ;
 : cyw.wl.task.on ( -- )
   cyw.wl.task# task.active? if exit then
   ['] cyw.wl.task cyw.wl.task# task!  cyw.wl.task# +task  multi ;
@@ -741,10 +741,10 @@ variable cyw.wl.events   \ events received
 
 \ stations associated now: GET_ASSOCLIST {u32 max, then max MACs}; copied
 \ out while the lock is held (another task's ioctl reuses cyw.wifi.rx)
-variable cyw.wl.sta  13 cells allot   \ u32 count, 8 MACs
+variable cyw.wl.sta  #13 cells allot   \ u32 count, 8 MACs
 : (cyw.wl.clients) ( -- f )
-  8 cyw.wl.sta !  cyw.wl.sta 52 cyw.wlc.get-assoclist cyw.wifi.get (cyw.wifi.ioctl)
-  dup if cyw.wifi.reply cyw.wl.sta 52 move then ;
+  8 cyw.wl.sta !  cyw.wl.sta #52 cyw.wlc.get-assoclist cyw.wifi.get (cyw.wifi.ioctl)
+  dup if cyw.wifi.reply cyw.wl.sta #52 move then ;
 : cyw.wl.clients ( -- n )  \ stations associated (up to 8); MACs at cyw.wl.sta cell+
   ['] (cyw.wl.clients) cyw.locked cyw.wl.ok  cyw.wl.sta @ 8 min ;
 : cyw.wl.clients. ( -- )  \ MACs of the stations associated now
@@ -754,29 +754,29 @@ variable cyw.wl.sta  13 cells allot   \ u32 count, 8 MACs
 \ idauth): AP only, on interface 0
 variable cyw.wl.ssid  9 cells allot   \ u32 bsscfg index 0, u32 len, 32 bytes
 : cyw.wl.ssid! ( c-addr u -- )
-  cyw.wl.ssid 40 0 fill  32 min dup cyw.wl.ssid cell+ !  cyw.wl.ssid 8 + swap move ;
+  cyw.wl.ssid #40 0 fill  #32 min dup cyw.wl.ssid cell+ !  cyw.wl.ssid 8 + swap move ;
 : cyw.wl.ap? ( -- f )  \ AP running?
   cyw.wl.up? 0= if false exit then
   s" bss" 8 cyw.wifi.iovar@ if @ 0<> else drop false then ;   \ name, index 0
 variable cyw.wl.sec   \ for (cyw.wl.ap): false open, true WPA2 (cyw.wl.pmk)
-variable cyw.wl.pmk  16 cells allot   \ u16 len, u16 flags (1 = passphrase), 64 bytes
+variable cyw.wl.pmk  #16 cells allot   \ u16 len, u16 flags (1 = passphrase), 64 bytes
 : cyw.wl.pmk! ( c-addr u -- )  \ WPA2 passphrase: 8 to 63 characters, else -24
-  dup 8 64 within 0= if 2drop -24 throw then
-  cyw.wl.pmk 68 0 fill  dup cyw.wl.pmk c!  1 cyw.wl.pmk 2 + c!  cyw.wl.pmk 4 + swap move ;
+  dup 8 #64 within 0= if 2drop #-24 throw then
+  cyw.wl.pmk #68 0 fill  dup cyw.wl.pmk c!  1 cyw.wl.pmk 2 + c!  cyw.wl.pmk 4 + swap move ;
 : (cyw.wl.ap) ( c-addr u ch -- )
-  cyw.wl.up? 0= if drop 2drop -268 throw then
-  dup cyw.wl.chan? 0= if drop 2drop -270 throw then
+  cyw.wl.up? 0= if drop 2drop #-268 throw then
+  dup cyw.wl.chan? 0= if drop 2drop #-270 throw then
   >r cyw.wl.ssid!
   cyw.wlc.down cyw.wl.cmd  0 0 s" bsscfg:sup_wpa" cyw.wl.2u32!
   0 s" apsta" cyw.wl.u32!  cyw.wlc.up cyw.wl.cmd
   0 cyw.wlc.set-auth cyw.wl.cmd!  1 cyw.wlc.set-ap cyw.wl.cmd!
-  cyw.wl.ssid 40 s" bsscfg:ssid" cyw.wifi.iovar! cyw.wl.ok
+  cyw.wl.ssid #40 s" bsscfg:ssid" cyw.wifi.iovar! cyw.wl.ok
   r> cyw.wlc.set-channel cyw.wl.cmd!
   0 cyw.wl.sec @ 4 and s" bsscfg:wsec" cyw.wl.2u32!  0 s" mfp" cyw.wl.u32!  \ AES
   0 cyw.wl.sec @ $84 and s" bsscfg:wpa_auth" cyw.wl.2u32!   \ WPA2 PSK, WPA PSK
-  cyw.wl.sec @ if  100 ms
-    cyw.wl.pmk 68 cyw.wlc.set-wsec-pmk cyw.wifi.set cyw.wifi.ioctl cyw.wl.ok  then
-  22 s" 2g_mrate" cyw.wl.u32!            \ multicast 11 Mb/s (units of 500 kb/s)
+  cyw.wl.sec @ if  #100 ms
+    cyw.wl.pmk #68 cyw.wlc.set-wsec-pmk cyw.wifi.set cyw.wifi.ioctl cyw.wl.ok  then
+  #22 s" 2g_mrate" cyw.wl.u32!            \ multicast 11 Mb/s (units of 500 kb/s)
   ['] cyw.wl.frame cyw.wifi.hook !  cyw.wl.events-ap  cyw.wl.task.on
   0 1 s" bss" cyw.wl.2u32! ;              \ BSS up: beacons start
 : cyw.wl.ap ( c-addr u ch -- )  \ open AP named c-addr u on channel ch
@@ -807,13 +807,13 @@ variable cyw.wl.pmk  16 cells allot   \ u16 len, u16 flags (1 = passphrase), 64 
 
 : c2 ( -- )  \ stage C2: Wi-Fi firmware from the file system, chip running
   tick@ >r  cyw.up  tick@ r> -
-  ." firmware running (F2 ready) after " 1000 / . ." ms, bus status "
+  ." firmware running (F2 ready) after " #1000 / . ." ms, bus status "
   cyw.spi.f-bus cyw.spi.bus-status 4 cyw.spi@ hex u. decimal cr ;
 
 : c3 ( -- )  \ stage C3: BT firmware, rings, HCI Reset
   cyw.up  cyw.bt.up
   ." BT ready, rings at " cyw.bt.ring @ hex u. ." ctrl " cyw.bt.ctrl 4 cyw.bp@ u.
-  decimal cr  ." HCI Reset: "  cyw.hci.reset 0= if exit then  500 cyw.hci.recv drop ;
+  decimal cr  ." HCI Reset: "  cyw.hci.reset 0= if exit then  #500 cyw.hci.recv drop ;
 
 : c4 ( -- )  \ stage C4: advertise "AmForth"
   cyw.up  cyw.bt.up
@@ -823,15 +823,15 @@ variable cyw.wl.pmk  16 cells allot   \ u16 len, u16 flags (1 = passphrase), 64 
 : l0 ( -- )  \ stage L0: read the frames the firmware sends after cyw.up
   cyw.up  ." bus status " cyw.spi.f-bus cyw.spi.bus-status 4 cyw.spi@ hex u. decimal cr
   8 0 do
-    200 cyw.wifi.wait ?dup 0= if ." no more frames" cr leave then
+    #200 cyw.wifi.wait ?dup 0= if ." no more frames" cr leave then
     ." frame, " dup . ." bytes: "  cyw.wifi.read
     cyw.wifi.valid? if cyw.wifi.credit! cyw.wifi.. else ." bad SDPCM header" cr then
-    cyw.wifi.rx cyw.wifi.rx# @ 64 min cyw.wifi.dump
+    cyw.wifi.rx cyw.wifi.rx# @ #64 min cyw.wifi.dump
   loop  ." next seq " cyw.wifi.seq @ .  ." credit " cyw.wifi.credit @ . cr ;
 
 : cyw.wifi.cdc. ( -- )  \ print the CDC header of the reply
   base @ >r decimal  ." cmd " cyw.wifi.cdc @ .  ." len " cyw.wifi.cdc 4 + @ .
-  ." flags " cyw.wifi.cdc 8 + cyw.wifi.h@ .  ." id " cyw.wifi.cdc 10 + cyw.wifi.h@ .
+  ." flags " cyw.wifi.cdc 8 + cyw.wifi.h@ .  ." id " cyw.wifi.cdc #10 + cyw.wifi.h@ .
   ." status " cyw.wifi.status .  r> base ! cr ;
 : l1 ( -- )  \ stage L1: first ioctl, read the Wi-Fi MAC address (cur_etheraddr)
   cyw.up  cyw.wifi.drain  true cyw.wifi.trace !
@@ -850,5 +850,5 @@ variable cyw.wl.pmk  16 cells allot   \ u16 len, u16 flags (1 = passphrase), 64 
   c4  true cyw.wifi.trace !
   ." cyw.up? " cyw.up? .
   cyw.wifi.id @  led.init  ." led.init ids " cyw.wifi.id @ swap - .
-  tick@ 10 0 do ^led loop tick@ swap -  ." toggle " 10 / . ." us"
+  tick@ #10 0 do ^led loop tick@ swap -  ." toggle " #10 / . ." us"
   +led ."  LED on, led? " led? . cr ;

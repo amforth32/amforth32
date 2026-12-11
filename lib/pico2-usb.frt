@@ -57,8 +57,8 @@ $180 constant usb.ep1-in-off
 $1c0 constant usb.ep2-out-off
 $200 constant usb.ep2-in-off
 $a0000000 constant usb.ep-on       \ ENABLE, INTERRUPT_PER_BUFFER
-2 26 lshift constant usb.ep-bulk   \ endpoint type bits 27:26
-3 26 lshift constant usb.ep-intr
+2 #26 lshift constant usb.ep-bulk   \ endpoint type bits 27:26
+3 #26 lshift constant usb.ep-intr
 $8000 constant usb.bc-full
 $2000 constant usb.bc-data1
 $0800 constant usb.bc-stall
@@ -78,12 +78,12 @@ variable usb.ep0.out-req           \ OUT data stage running for this request
 variable usb.line-coding  cell allot \ CDC: baud (32), stop bits, parity, data bits
 variable usb.lines                 \ CDC: DTR bit 0, RTS bit 1
 variable usb.pkt 8 cell- allot             \ copy of the last setup packet
-variable usb.str-buf 64 cell- allot        \ string descriptor, built on request
+variable usb.str-buf #64 cell- allot        \ string descriptor, built on request
 
 \ rings: in / out are free-running counters, index = counter and 255
-256 constant usb.ring#
-variable usb.rx 256 cell- allot            \ received from the host (EP2 OUT)
-variable usb.tx 256 cell- allot            \ to the host (EP2 IN)
+#256 constant usb.ring#
+variable usb.rx #256 cell- allot            \ received from the host (EP2 OUT)
+variable usb.tx #256 cell- allot            \ to the host (EP2 IN)
 variable usb.rx.in   variable usb.rx.out
 variable usb.tx.in   variable usb.tx.out
 variable usb.out.pid               \ EP2 OUT: next packet DATA1?
@@ -94,7 +94,7 @@ variable usb.in.zlp                \ last packet was 64 bytes: a ZLP ends it
 
 variable usb.n.reset   variable usb.n.setup   variable usb.n.stall
 variable usb.n.in      variable usb.n.out
-variable usb.log 64 cells cell- allot      \ first 32 setup packets, 2 cells each
+variable usb.log #64 cells cell- allot      \ first 32 setup packets, 2 cells each
 variable usb.log#
 
 \ --- helpers -------------------------------------------------------------
@@ -119,19 +119,19 @@ variable usb.log#
   usb.bc-full or usb.ep0.pid> or usb.bc-avail or usb.ep0-in-bc usb.bc!
   1 usb.n.in +! ;
 : usb.ep0.packet ( -- )  \ next packet of the IN data stage
-  usb.ep0.left @ 64 min >r
+  usb.ep0.left @ #64 min >r
   usb.ep0.ptr @ usb.ep0-buf r@ usb>dp
   r@ usb.ep0.ptr +!  r@ negate usb.ep0.left +!  r> usb.ep0.in ;
 : usb.send ( addr len -- )  \ IN data stage, cut to wLength
   usb.wlength min
-  dup usb.wlength <  over 63 and 0= and  over 0<> and  usb.ep0.zlp !
+  dup usb.wlength <  over #63 and 0= and  over 0<> and  usb.ep0.zlp !
   usb.ep0.left !  usb.ep0.ptr !  true usb.ep0.data? !  1 usb.ep0.pid !
   usb.ep0.packet ;
 : usb.status-in ( -- )  \ zero-length status stage IN
   false usb.ep0.data? !  0 usb.ep0.left !  false usb.ep0.zlp !
   1 usb.ep0.pid !  0 usb.ep0.in ;
 : usb.status-out ( -- )  \ accept the host's zero-length status OUT
-  64 usb.bc-data1 or usb.bc-avail or usb.ep0-out-bc usb.bc! ;
+  #64 usb.bc-data1 or usb.bc-avail or usb.ep0-out-bc usb.bc! ;
 : usb.stall ( -- )  \ refuse the request
   3 usb.stall-arm !  usb.bc-stall usb.ep0-in-bc !  usb.bc-stall usb.ep0-out-bc !
   1 usb.n.stall +! ;
@@ -140,28 +140,28 @@ variable usb.log#
 
 \ device: USB 2.0, class EF/02/01 (IAD), EP0 64, pid.codes 1209:0001
 create usb.dev-desc
-  18 c, 1 c, $00 c, $02 c, $EF c, $02 c, $01 c, 64 c,
+  #18 c, 1 c, $00 c, $02 c, $EF c, $02 c, $01 c, #64 c,
   $09 c, $12 c, $01 c, $00 c, $00 c, $01 c, 1 c, 2 c, 3 c, 1 c,
 
 \ configuration: CDC ACM, IAD, interface 0 (comm, notification EP 81),
 \ interface 1 (data, bulk EP 02 out / 82 in, 64 bytes); 75 bytes
 create usb.cfg-desc
-  9 c, 2 c, 75 c, 0 c, 2 c, 1 c, 0 c, $80 c, 50 c,
+  9 c, 2 c, #75 c, 0 c, 2 c, 1 c, 0 c, $80 c, #50 c,
   8 c, $0B c, 0 c, 2 c, 2 c, 2 c, 0 c, 0 c,
   9 c, 4 c, 0 c, 0 c, 1 c, 2 c, 2 c, 0 c, 0 c,
   5 c, $24 c, 0 c, $10 c, $01 c,
   5 c, $24 c, 1 c, 0 c, 1 c,
   4 c, $24 c, 2 c, 2 c,
   5 c, $24 c, 6 c, 0 c, 1 c,
-  7 c, 5 c, $81 c, 3 c, 8 c, 0 c, 16 c,
+  7 c, 5 c, $81 c, 3 c, 8 c, 0 c, #16 c,
   9 c, 4 c, 1 c, 0 c, 2 c, $0A c, 0 c, 0 c, 0 c,
-  7 c, 5 c, $02 c, 2 c, 64 c, 0 c, 0 c,
-  7 c, 5 c, $82 c, 2 c, 64 c, 0 c, 0 c,
+  7 c, 5 c, $02 c, 2 c, #64 c, 0 c, 0 c,
+  7 c, 5 c, $82 c, 2 c, #64 c, 0 c, 0 c,
 
 create usb.lang  4 c, 3 c, $09 c, $04 c,       \ string 0: English (US)
 
 : usb.str ( c-addr u -- addr len )  \ ASCII as a string descriptor
-  31 min  dup 2* 2 + dup usb.str-buf c!  3 usb.str-buf 1+ c!  >r
+  #31 min  dup 2* 2 + dup usb.str-buf c!  3 usb.str-buf 1+ c!  >r
   0 ?do dup i + c@ usb.str-buf 2 + i 2* + dup >r c! 0 r> 1+ c! loop
   drop usb.str-buf r> ;
 
@@ -176,8 +176,8 @@ create usb.lang  4 c, 3 c, $09 c, $04 c,       \ string 0: English (US)
 : usb.get-descriptor ( -- )
   usb.wvalue dup 8 rshift
   case
-    1 of drop usb.dev-desc 18 usb.send endof
-    2 of drop usb.cfg-desc 75 usb.send endof
+    1 of drop usb.dev-desc #18 usb.send endof
+    2 of drop usb.cfg-desc #75 usb.send endof
     3 of $ff and usb.get-string endof
     nip usb.stall
   endcase ;
@@ -208,14 +208,14 @@ create usb.lang  4 c, 3 c, $09 c, $04 c,       \ string 0: English (US)
     0 of 0 usb.str-buf !  usb.str-buf 2 usb.send endof     \ GET_STATUS
     1 of usb.status-in endof                               \ CLEAR_FEATURE
     3 of usb.status-in endof                               \ SET_FEATURE
-    11 of usb.status-in endof                              \ SET_INTERFACE
-    10 of 0 usb.str-buf !  usb.str-buf 1 usb.send endof    \ GET_INTERFACE
+    #11 of usb.status-in endof                              \ SET_INTERFACE
+    #10 of 0 usb.str-buf !  usb.str-buf 1 usb.send endof    \ GET_INTERFACE
     usb.stall
   endcase ;
 
 : usb.out-data ( -- )  \ OUT data stage: receive up to 64 bytes on EP0
   usb.req usb.ep0.out-req !
-  64 usb.bc-data1 or usb.bc-avail or usb.ep0-out-bc usb.bc! ;
+  #64 usb.bc-data1 or usb.bc-avail or usb.ep0-out-bc usb.bc! ;
 : usb.class ( -- )  \ CDC ACM requests (interface 0)
   usb.req
   case
@@ -231,10 +231,10 @@ create usb.lang  4 c, 3 c, $09 c, $04 c,       \ string 0: English (US)
   0 usb.ep0.out-req !  usb.status-in ;
 
 : usb.log-it ( -- )  \ keep the first 32 setup packets
-  usb.log# @ dup 32 < if
+  usb.log# @ dup #32 < if
     2* cells usb.log +
-    usb.rtype usb.req 8 lshift or usb.wvalue 16 lshift or over !
-    usb.windex usb.wlength 16 lshift or swap cell+ !
+    usb.rtype usb.req 8 lshift or usb.wvalue #16 lshift or over !
+    usb.windex usb.wlength #16 lshift or swap cell+ !
   else drop then
   1 usb.log# +! ;
 
@@ -266,8 +266,8 @@ create usb.lang  4 c, 3 c, $09 c, $04 c,       \ string 0: English (US)
 
 : usb.out-arm ( -- )  \ hand EP2 OUT to the controller if 64 bytes are free
   usb.config @ 0=  usb.out.armed @ or  if exit then
-  usb.ring# usb.rx# - 64 < if exit then
-  64 usb.out.pid usb.pid or usb.bc-avail or usb.ep2-out-bc usb.bc!
+  usb.ring# usb.rx# - #64 < if exit then
+  #64 usb.out.pid usb.pid or usb.bc-avail or usb.ep2-out-bc usb.bc!
   true usb.out.armed ! ;
 : usb.out-done ( -- )  \ EP2 OUT packet received: into the rx ring
   usb.ep2-out-bc @ $3ff and
@@ -278,14 +278,14 @@ create usb.lang  4 c, 3 c, $09 c, $04 c,       \ string 0: English (US)
   false usb.out.armed ! ;
 : usb.in-send ( -- )  \ next EP2 IN packet from the tx ring, or a ZLP
   usb.config @ 0=  usb.in.busy @ or  if exit then
-  usb.tx# 64 min  dup 0= if
+  usb.tx# #64 min  dup 0= if
     drop  usb.in.zlp @ 0= if exit then  false usb.in.zlp !  0
   else
     dup 0 ?do
       usb.tx.out @ $ff and usb.tx + c@  usb.dpram usb.ep2-in-off + i + c!
       1 usb.tx.out +!
     loop
-    dup 64 = usb.in.zlp !
+    dup #64 = usb.in.zlp !
   then
   usb.bc-full or usb.in.pid usb.pid or usb.bc-avail or usb.ep2-in-bc usb.bc!
   true usb.in.busy ! ;
@@ -348,14 +348,14 @@ variable usb.s-emit?  variable usb.s-emit
 : usb.off ( -- )  \ pull-up off: the host sees a detach
   usb.up? if usb.sie-pullup usb.sie-ctrl usb.clr + !  5 ms then ;
 : usb.clock ( -- )  \ clk_usb 48 MHz from PLL_USB
-  0 usb.clk-ctrl !  1 16 lshift usb.clk-div !  $800 usb.clk-ctrl ! ;
+  0 usb.clk-ctrl !  1 #16 lshift usb.clk-div !  $800 usb.clk-ctrl ! ;
 : usb.reset ( -- )  \ USBCTRL through reset
   usb.reset-bit usb.resets usb.set + !
   usb.reset-bit usb.resets usb.clr + !
   begin usb.up? until ;
 : usb.init ( -- )  \ device mode, VBUS forced, EP0, pull-up on
   usb.off  usb.clock  usb.reset
-  1024 0 do 0 usb.dpram i cells + ! loop
+  #1024 0 do 0 usb.dpram i cells + ! loop
   $09 usb.muxing !             \ TO_PHY SOFTCON
   $0c usb.pwr !                \ VBUS_DETECT, VBUS_DETECT_OVERRIDE_EN
   1 usb.main-ctrl !            \ controller on, device, PHY isolation off
@@ -377,7 +377,7 @@ variable usb.s-emit?  variable usb.s-emit
   cr ." baud " usb.line-coding @ .  ." format " usb.line-coding cell+ @ hex.
   ." lines " usb.lines @ . ;
 : usb.log. ( -- )  \ type|req|value  index|length
-  usb.log# @ 32 min 0 ?do
+  usb.log# @ #32 min 0 ?do
     cr usb.log i 2* cells + dup @ hex. cell+ @ hex.
   loop ;
 
