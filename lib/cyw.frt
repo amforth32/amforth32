@@ -504,6 +504,8 @@ variable cyw.wifi.tx  cyw.wifi.max cell+ cell- allot  \ command word, frame
 : cyw.wifi.w! ( u off -- )  2dup cyw.wifi.h!  swap 16 rshift swap 2 + cyw.wifi.h! ;
 variable cyw.wifi.id      \ id of the last ioctl
 variable cyw.wifi.trace   \ true: print frames skipped while waiting for a reply
+variable cyw.wifi.hook    \ xt run on each received frame that is not the reply
+                          \ (0 = none): any task, cyw.lock held: no output, no chip words
 
 : cyw.wifi.credit? ( -- f )  \ may we send a frame?
   cyw.wifi.credit @ cyw.wifi.seq @ -  dup $ff and 0<>  swap $80 and 0= and ;
@@ -540,6 +542,7 @@ variable cyw.wifi.trace   \ true: print frames skipped while waiting for a reply
           unloop cyw.wifi.status
           dup operator? and if ." ioctl status " dup . cr then  0= exit
         then
+        cyw.wifi.hook @ ?dup if execute then
         cyw.wifi.trace @ operator? and if ." skipped: " cyw.wifi.. then
       else operator? if ." cyw.wifi: bad SDPCM header" cr then then
     else 1 ms then
@@ -607,6 +610,8 @@ variable led.errors   \ gpioout ioctls that failed
 64  constant cyw.wlc.set-antdiv 110 constant cyw.wlc.set-gmode
 118 constant cyw.wlc.set-ap     142 constant cyw.wlc.set-band
 162 constant cyw.wlc.get-up
+159 constant cyw.wlc.get-assoclist
+268 constant cyw.wlc.set-wsec-pmk
 
 : cyw.wl.ok ( f -- )  0= if -267 throw then ;
 variable cyw.wl.buf  10 cells cell- allot   \ small ioctl / iovar values
@@ -683,19 +688,82 @@ variable cyw.wl.cc  2 cells allot          \ 12 bytes
   dup 1 15 within 0= if drop false exit then  cyw.wl.chan-info $63 and 3 = ;
 : cyw.wl.channels. ( -- )  \ channels the AP may use in the current country
   15 1 do i cyw.wl.chan? if i . then loop ;
-: cyw.wl.mac. ( -- )  \ MAC address, hex
-  s" cur_etheraddr" 6 cyw.wifi.iovar@ cyw.wl.ok
+: cyw.wl.hw. ( addr -- )  \ the 6-byte MAC address at addr, hex with colons
   base @ >r hex  6 0 do dup i + c@ 0 <# # # #> type  i 5 < if [char] : emit then loop
   drop r> base ! ;
+: cyw.wl.mac. ( -- )  \ MAC address, hex
+  s" cur_etheraddr" 6 cyw.wifi.iovar@ cyw.wl.ok cyw.wl.hw. ;
 
-\ access point (open; WPA2 is stage N5): AP only, on interface 0
+\ While the AP is up, cyw.wl.task (task 3) reads every frame the chip sends
+\ every 20 ms: once stations can join, frames arrive and must be read or the
+\ chip's buffers fill. cyw.wl.frame (also run by cyw.wifi.answer through
+\ cyw.wifi.hook) counts them and logs the join/leave events in a ring of 8.
+\ Data frames are dropped: there is no IP stack yet.
+8 constant cyw.wl.log#
+variable cyw.wl.log  cyw.wl.log# 5 * cells cell- allot   \ ms, event, reason, MAC
+variable cyw.wl.logn     \ events logged since power-up
+variable cyw.wl.frames   \ data frames received (dropped)
+variable cyw.wl.events   \ events received
+: (cyw.wl.log) ( ev -- )  \ log the received event
+  cyw.wl.logn @ cyw.wl.log# 1- and 5 * cells cyw.wl.log +  >r
+  tick@ 1000 / r@ !  r@ cell+ !  cyw.wifi.event  dup 36 + cyw.wifi.b@ r@ 2 cells + !
+  48 + r> 3 cells + 6 move  1 cyw.wl.logn +! ;
+: cyw.wl.frame ( -- )  \ count the received frame; log it if it is an event
+  cyw.wifi.chan 2 = if 1 cyw.wl.frames +! exit then
+  cyw.wifi.chan 1 <> if exit then
+  cyw.wifi.event  dup 12 + cyw.wifi.bh@ $886C <> if drop exit then
+  1 cyw.wl.events +!  28 + cyw.wifi.b@ (cyw.wl.log) ;
+: cyw.wl.events-ap ( -- )  \ events: deauth 6, assoc 8, reassoc 10, disassoc 12, authorized 136
+  cyw.wl.buf 28 0 fill  $40 cyw.wl.buf 4 + c!  $15 cyw.wl.buf 5 + c!  1 cyw.wl.buf 21 + c!
+  cyw.wl.buf 28 s" bsscfg:event_msgs" cyw.wifi.iovar! cyw.wl.ok ;
+: cyw.wl.ev$ ( ev -- c-addr u )
+  case  6 of s" deauth" endof  8 of s" assoc" endof  10 of s" reassoc" endof
+    12 of s" disassoc" endof  136 of s" authorized" endof  s" ?" rot  endcase ;
+: cyw.wl.log. ( -- )  \ the last 8 events: ms, event, reason, MAC
+  cyw.wl.logn @  dup cyw.wl.log# - 0 max ?do
+    i cyw.wl.log# 1- and 5 * cells cyw.wl.log +
+    dup @ .  dup cell+ @ dup . cyw.wl.ev$ type space
+    dup 2 cells + @ .  3 cells + cyw.wl.hw. cr
+  loop ;
+: cyw.wl.stats. ( -- )  \ frames and events received while the AP was up
+  ." frames " cyw.wl.frames @ .  ." events " cyw.wl.events @ . ;
+
+3 constant cyw.wl.task#
+: (cyw.wl.poll) ( -- )  \ read every frame waiting
+  cyw.up? 0= if exit then  begin cyw.wifi.recv while cyw.wl.frame repeat ;
+: cyw.wl.task ( -- )  \ task: drain the chip's frames every 20 ms, silent
+  begin  ['] (cyw.wl.poll) ['] cyw.locked catch if drop then  20 ms  again ;
+: cyw.wl.task.on ( -- )
+  cyw.wl.task# task.active? if exit then
+  ['] cyw.wl.task cyw.wl.task# task!  cyw.wl.task# +task  multi ;
+: cyw.wl.task.off ( -- )
+  cyw.wl.task# task.active? if cyw.wl.task# cyw.-task then ;
+
+\ stations associated now: GET_ASSOCLIST {u32 max, then max MACs}; copied
+\ out while the lock is held (another task's ioctl reuses cyw.wifi.rx)
+variable cyw.wl.sta  13 cells allot   \ u32 count, 8 MACs
+: (cyw.wl.clients) ( -- f )
+  8 cyw.wl.sta !  cyw.wl.sta 52 cyw.wlc.get-assoclist cyw.wifi.get (cyw.wifi.ioctl)
+  dup if cyw.wifi.reply cyw.wl.sta 52 move then ;
+: cyw.wl.clients ( -- n )  \ stations associated (up to 8); MACs at cyw.wl.sta cell+
+  ['] (cyw.wl.clients) cyw.locked cyw.wl.ok  cyw.wl.sta @ 8 min ;
+: cyw.wl.clients. ( -- )  \ MACs of the stations associated now
+  cyw.wl.clients 0 ?do  cyw.wl.sta cell+ i 6 * + cyw.wl.hw. cr  loop ;
+
+\ access point, open or WPA2 (AES, PSK; the firmware runs the handshake:
+\ idauth): AP only, on interface 0
 variable cyw.wl.ssid  9 cells allot   \ u32 bsscfg index 0, u32 len, 32 bytes
 : cyw.wl.ssid! ( c-addr u -- )
   cyw.wl.ssid 40 0 fill  32 min dup cyw.wl.ssid cell+ !  cyw.wl.ssid 8 + swap move ;
 : cyw.wl.ap? ( -- f )  \ AP running?
   cyw.wl.up? 0= if false exit then
   s" bss" 8 cyw.wifi.iovar@ if @ 0<> else drop false then ;   \ name, index 0
-: cyw.wl.ap ( c-addr u ch -- )  \ open AP named c-addr u on channel ch
+variable cyw.wl.sec   \ for (cyw.wl.ap): false open, true WPA2 (cyw.wl.pmk)
+variable cyw.wl.pmk  16 cells allot   \ u16 len, u16 flags (1 = passphrase), 64 bytes
+: cyw.wl.pmk! ( c-addr u -- )  \ WPA2 passphrase: 8 to 63 characters, else -24
+  dup 8 64 within 0= if 2drop -24 throw then
+  cyw.wl.pmk 68 0 fill  dup cyw.wl.pmk c!  1 cyw.wl.pmk 2 + c!  cyw.wl.pmk 4 + swap move ;
+: (cyw.wl.ap) ( c-addr u ch -- )
   cyw.wl.up? 0= if drop 2drop -268 throw then
   dup cyw.wl.chan? 0= if drop 2drop -270 throw then
   >r cyw.wl.ssid!
@@ -704,12 +772,20 @@ variable cyw.wl.ssid  9 cells allot   \ u32 bsscfg index 0, u32 len, 32 bytes
   0 cyw.wlc.set-auth cyw.wl.cmd!  1 cyw.wlc.set-ap cyw.wl.cmd!
   cyw.wl.ssid 40 s" bsscfg:ssid" cyw.wifi.iovar! cyw.wl.ok
   r> cyw.wlc.set-channel cyw.wl.cmd!
-  0 0 s" bsscfg:wsec" cyw.wl.2u32!  0 s" mfp" cyw.wl.u32!
-  0 0 s" bsscfg:wpa_auth" cyw.wl.2u32!
+  0 cyw.wl.sec @ 4 and s" bsscfg:wsec" cyw.wl.2u32!  0 s" mfp" cyw.wl.u32!  \ AES
+  0 cyw.wl.sec @ $84 and s" bsscfg:wpa_auth" cyw.wl.2u32!   \ WPA2 PSK, WPA PSK
+  cyw.wl.sec @ if  100 ms
+    cyw.wl.pmk 68 cyw.wlc.set-wsec-pmk cyw.wifi.set cyw.wifi.ioctl cyw.wl.ok  then
   22 s" 2g_mrate" cyw.wl.u32!            \ multicast 11 Mb/s (units of 500 kb/s)
+  ['] cyw.wl.frame cyw.wifi.hook !  cyw.wl.events-ap  cyw.wl.task.on
   0 1 s" bss" cyw.wl.2u32! ;              \ BSS up: beacons start
+: cyw.wl.ap ( c-addr u ch -- )  \ open AP named c-addr u on channel ch
+  false cyw.wl.sec !  (cyw.wl.ap) ;
+: cyw.wl.ap.wpa2 ( c-addr1 u1 c-addr2 u2 ch -- )  \ WPA2 AP: name 1, passphrase 2
+  >r cyw.wl.pmk!  true cyw.wl.sec !  r> (cyw.wl.ap) ;
 : cyw.wl.ap.off ( -- )  \ stop the AP, radio back up as a station
-  cyw.wl.up? 0= if exit then
+  cyw.wl.task.off  0 cyw.wifi.hook !
+  cyw.wl.up? 0= if exit then  cyw.wl.events-off
   0 0 s" bss" cyw.wl.2u32!  0 cyw.wlc.set-ap cyw.wl.cmd!
   cyw.wlc.down cyw.wl.cmd  1 s" apsta" cyw.wl.u32!  cyw.wlc.up cyw.wl.cmd ;
 
