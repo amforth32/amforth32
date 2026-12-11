@@ -78,6 +78,7 @@ THROWERR ENTASK,   -262 , "invalid task number"
 THROWERR ENOISR,   -263 , "no isr handler"
 THROWERR ETFAIL,   -264 , "failed task"
 THROWERR ETACTV,   -265 , "active task"
+THROWERR EPINSYS,  -266 , "pin in system use"
 
 .if WANT_TRANSPILER == YES
 THROWERR ETPSYM,   -1000 , "tpile: raw symbol"
