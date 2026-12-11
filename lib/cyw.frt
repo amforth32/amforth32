@@ -432,6 +432,46 @@ variable cyw.hci.pkt #64 cell- allot   variable cyw.hci.n
   ." adv data:    "  cyw.le.adv-data cyw.hci.done 0= if false exit then
   ." adv enable:  "  true cyw.le.adv-enable cyw.hci.done ;
 
+\ Advertising data from any task: a name and manufacturer data, changed
+\ while advertising runs (cyw.le.adv-on first: demo does it). Silent; the
+\ packet has its own buffer, built, sent and answered with cyw.lock held,
+\ so cyw.hci.pkt (the operator's) is never touched. Data: flags, complete
+\ local name, manufacturer specific (company id, then the bytes): name and
+\ data together at most 22 bytes, else -24.
+variable cyw.le.name  7 cells allot   \ count byte, up to 29 bytes
+variable cyw.le.mfr   7 cells allot   \ count byte, company id (2), data
+variable cyw.le.pkt  #11 cells allot  \ opcode, length, 32 parameter bytes
+variable cyw.le.n
+: cyw.le.b, ( c -- )  cyw.le.pkt cyw.le.n @ + c!  1 cyw.le.n +! ;
+: cyw.le.s, ( c-addr u -- )  0 ?do  dup i + c@ cyw.le.b,  loop drop ;
+: cyw.le.room? ( name-u mfr-u -- )  + #22 > if #-24 throw then ;
+: cyw.le.name! ( c-addr u -- )  \ the advertised name
+  dup cyw.le.mfr c@ dup if 2 - then cyw.le.room?
+  dup cyw.le.name c!  cyw.le.name 1+ swap move ;
+: cyw.le.mfr! ( c-addr u id -- )  \ manufacturer data: company id, u bytes
+  >r  cyw.le.name c@ over cyw.le.room?
+  dup 2 + cyw.le.mfr c!  r@ cyw.le.mfr 1+ c!  r> 8 rshift cyw.le.mfr 2 + c!
+  cyw.le.mfr 3 + swap move ;
+: cyw.le.data ( -- )  \ LE Set Advertising Data into cyw.le.pkt
+  cyw.le.pkt #48 0 fill  0 cyw.le.n !
+  $08 cyw.le.b,  $20 cyw.le.b,  #32 cyw.le.b,  0 cyw.le.b,   \ significant length later
+  2 cyw.le.b,  $01 cyw.le.b,  $06 cyw.le.b,                  \ flags
+  cyw.le.name c@ ?dup if
+    dup 1+ cyw.le.b,  $09 cyw.le.b,  cyw.le.name 1+ swap cyw.le.s,  then
+  cyw.le.mfr c@ ?dup if
+    dup 1+ cyw.le.b,  $FF cyw.le.b,  cyw.le.mfr 1+ swap cyw.le.s,  then
+  cyw.le.n @ 4 - cyw.le.pkt 3 + c! ;
+: (cyw.le.update) ( -- f )
+  cyw.le.data  cyw.le.pkt #35 1 cyw.bt.send 0= if false exit then
+  #500 0 do
+    cyw.bt.recv if
+      cyw.bt.rxtype @ 4 =  cyw.bt.rx c@ $0E = and if
+        cyw.hci.status 0= unloop exit then
+    then  1 ms
+  loop  false ;
+: cyw.le.update ( -- f )  \ send the name and data now; true when accepted
+  ['] (cyw.le.update) cyw.locked ;
+
 \ --- cyw.wifi: Wi-Fi control channel (SDPCM frames over F2) ---------------
 \ Every F2 frame starts with a 12-byte SDPCM header: len, ~len (16 bit),
 \ sequence, channel (low 4 bits: 0 control, 1 event, 2 data), next length,
