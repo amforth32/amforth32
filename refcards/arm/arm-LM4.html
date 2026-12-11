@@ -9,13 +9,78 @@
   color-scheme: light dark;
   --page-background: #fff;
   --page-foreground: #222;
+  --muted-foreground: #555;
+  --border-color: #ddd;
+  --th-background: #f2f2f2;
+  --heading-border: #333;
+  --link-color: #0969da;
   --tooltip-border: #888;
+  --row-hover: #f8f8f8;
+  --btn-active-bg: #e6e6e6;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page-background: #222222;
+  --page-foreground: #cccccc;
+  --muted-foreground: #9a9a9a;
+  --border-color: #444;
+  --th-background: #333333;
+  --heading-border: #cccccc;
+  --link-color: #8ab4f8;
+  --tooltip-border: #666;
+  --row-hover: #2a2a2a;
+  --btn-active-bg: #3d3d3d;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page-background: #222222;
+    --page-foreground: #cccccc;
+    --muted-foreground: #9a9a9a;
+    --border-color: #444;
+    --th-background: #333333;
+    --heading-border: #cccccc;
+    --link-color: #8ab4f8;
+    --tooltip-border: #666;
+    --row-hover: #2a2a2a;
+    --btn-active-bg: #3d3d3d;
+  }
 }
 body { font-family: sans-serif; background-color: var(--page-background); color: var(--page-foreground); }
+a { color: var(--link-color); }
+.page-header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5em 1em; }
+.page-header h1 { margin-bottom: 0.25em; }
+.theme-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  overflow: hidden;
+  font-size: 0.85em;
+}
+.theme-toggle button {
+  padding: 0.28em 0.65em;
+  border: 0;
+  border-left: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  cursor: pointer;
+}
+.theme-toggle button:first-child { border-left: 0; }
+.theme-toggle button:hover { background: var(--row-hover); color: var(--page-foreground); }
+.theme-toggle button[aria-pressed="true"] {
+  background: var(--btn-active-bg);
+  color: var(--page-foreground);
+  font-weight: 600;
+}
 table { border-collapse: collapse; width: 100%; margin-bottom: 20px; }
-th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-th { background-color: #f2f2f2; }
-h2 { border-bottom: 2px solid #333; padding-bottom: 5px; }
+th, td { border: 1px solid var(--border-color); padding: 8px; text-align: left; }
+th { background-color: var(--th-background); }
+h2 { border-bottom: 2px solid var(--heading-border); padding-bottom: 5px; display: flex; justify-content: space-between; align-items: baseline; }
+h2 .back-top { font-size: 0.65em; font-weight: normal; text-decoration: none; }
+h2 .back-top:hover { text-decoration: underline; }
 .location { cursor: copy; }
 .location[data-copy-status]::after {
   content: " " attr(data-copy-status);
@@ -57,22 +122,45 @@ h2 { border-bottom: 2px solid #333; padding-bottom: 5px; }
 .long-description:focus-within .long-description-tooltip,
 .long-description.is-open .long-description-tooltip { visibility: visible; }
 
-/* Dark mode */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page-background: #222222;
-    --page-foreground: #cccccc;
-    --tooltip-border: #666;
-  }
-  body { background-color: var(--page-background); color: var(--page-foreground); }
-  a { color: #8ab4f8; }
-  th, td { border-color: #444; }
-  th { background-color: #333333; }
-  h2 { border-bottom-color: #cccccc; }
-}
-
 </style>
 <script>
+const THEME_KEY = 'amforth-refcard-theme';
+function applyTheme(mode) {
+    if (mode === 'light' || mode === 'dark') {
+        document.documentElement.dataset.theme = mode;
+    } else {
+        delete document.documentElement.dataset.theme;
+        mode = 'system';
+    }
+    document.querySelectorAll('.theme-toggle button[data-theme-choice]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(btn.dataset.themeChoice === mode));
+    });
+}
+function loadTheme() {
+    try {
+        return localStorage.getItem(THEME_KEY) || 'system';
+    } catch {
+        return 'system';
+    }
+}
+function saveTheme(mode) {
+    try {
+        if (mode === 'system') localStorage.removeItem(THEME_KEY);
+        else localStorage.setItem(THEME_KEY, mode);
+    } catch {}
+}
+applyTheme(loadTheme());
+document.addEventListener('DOMContentLoaded', () => {
+    applyTheme(loadTheme());
+});
+document.addEventListener('click', event => {
+    const btn = event.target.closest('.theme-toggle button[data-theme-choice]');
+    if (btn) {
+        const mode = btn.dataset.themeChoice;
+        saveTheme(mode);
+        applyTheme(mode);
+    }
+});
 function copyLocation(cell) {
     const path = cell.dataset.copyPath;
     const fallbackCopy = () => {
@@ -155,11 +243,14 @@ document.addEventListener('keydown', event => {
 });
 </script>
 </head>
-<body>
+<body id="top">
+<div class="page-header">
 <h1>AmForth32 Reference Card</h1>
-<h2>CORTEX-M4 / LM4F120XL main@6c2d6fa 2026-12-11T01:14:47+00:00</h2>
+<div class="theme-toggle" role="group" aria-label="Color theme"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div>
+</div>
+<h2>CORTEX-M4 / LM4F120XL main@508dd2c 2026-12-11T01:41:31+00:00</h2>
 <p><a href="#STACK">STACK</a> - <a href="#COMPARE">COMPARE</a> - <a href="#MATH">MATH</a> - <a href="#MIXED">MIXED</a> - <a href="#DOUBLE">DOUBLE</a> - <a href="#MEMORY">MEMORY</a> - <a href="#STRING">STRING</a> - <a href="#DICTIONARY">DICTIONARY</a> - <a href="#WORDLIST">WORDLIST</a> - <a href="#COMPILER">COMPILER</a> - <a href="#FLOW">FLOW</a> - <a href="#IO">IO</a> - <a href="#OUTPUT">OUTPUT</a> - <a href="#TASKS">TASKS</a> - <a href="#INTERRUPTS">INTERRUPTS</a> - <a href="#SYSTEM">SYSTEM</a> - <a href="#TOOLS">TOOLS</a> - <a href="#FLASH">FLASH</a> - <a href="#OTHER">OTHER</a> - <a href="#SYSTICK">SYSTICK</a> - <a href="#MCU">MCU</a> - <a href="#UNCATEGORIZED">UNCATEGORIZED</a> - <a href="#LEGEND">LEGEND</a></p>
-<h2 id="STACK">STACK</h2>
+<h2 id="STACK"><span>STACK</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="DUP">dup</td><td>CODEWORD</td><td>( x -- x x )</td><td>duplicate TOS</td><td class="location" data-copy-path="arm/words/dup.s:2" tabindex="0" role="button" aria-label="Copy location arm/words/dup.s:2" title="Click to copy">arm/words/dup.s:2</td></tr>
@@ -213,7 +304,7 @@ it easier to move the pair between the stacks.</span></span></td><td class="loca
 <tr><td title="LP_FETCH">lp@</td><td>COLON</td><td>( -- addr )</td><td>current value of the leave stack pointer</td><td class="location" data-copy-path="core/words/lstack.s:10" tabindex="0" role="button" aria-label="Copy location core/words/lstack.s:10" title="Click to copy">core/words/lstack.s:10</td></tr>
 <tr><td title="LP0">lp0</td><td>COLON</td><td>( -- a )</td><td>start of the leave stack</td><td class="location" data-copy-path="core/words/lstack.s:3" tabindex="0" role="button" aria-label="Copy location core/words/lstack.s:3" title="Click to copy">core/words/lstack.s:3</td></tr>
 </table>
-<h2 id="COMPARE">COMPARE</h2>
+<h2 id="COMPARE"><span>COMPARE</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="UMIN">umin</td><td>CODEWORD</td><td>( u1 u2 -- u3 )</td><td>u3 = min(u1, u2)</td><td class="location" data-copy-path="arm/words/comp.s:161" tabindex="0" role="button" aria-label="Copy location arm/words/comp.s:161" title="Click to copy">arm/words/comp.s:161</td></tr>
@@ -236,7 +327,7 @@ it easier to move the pair between the stacks.</span></span></td><td class="loca
 <tr><td>u&lt;=</td></tr>
 <tr><td>u&gt;=</td></tr>
 </table>
-<h2 id="MATH">MATH</h2>
+<h2 id="MATH"><span>MATH</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="STAR">*</td><td>CODEWORD</td><td>( n1 n2 -- n3 )</td><td>n3 = n1 * n2</td><td class="location" data-copy-path="arm/words/star.s:2" tabindex="0" role="button" aria-label="Copy location arm/words/star.s:2" title="Click to copy">arm/words/star.s:2</td></tr>
@@ -270,7 +361,7 @@ An ambiguous condition exists if n3 is zero, or if the quotient n5 lies outside 
 <tr><td title="ABS">abs</td><td>CODEWORD</td><td>( n1 -- n2 )</td><td>n2 = abs(n1)</td><td class="location" data-copy-path="arm/words/abs.s:1" tabindex="0" role="button" aria-label="Copy location arm/words/abs.s:1" title="Click to copy">arm/words/abs.s:1</td></tr>
 <tr><td title="NEGATE">negate</td><td>CODEWORD</td><td>( n1 -- n2 )</td><td>n2 = -n1</td><td class="location" data-copy-path="arm/words/negate.s:2" tabindex="0" role="button" aria-label="Copy location arm/words/negate.s:2" title="Click to copy">arm/words/negate.s:2</td></tr>
 </table>
-<h2 id="MIXED">MIXED</h2>
+<h2 id="MIXED"><span>MIXED</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="MSTAR">m*</td><td>CODEWORD</td><td>( n1 n2 -- d )</td><td>d = n1*n2</td><td class="location" data-copy-path="arm/words/double.s:2" tabindex="0" role="button" aria-label="Copy location arm/words/double.s:2" title="Click to copy">arm/words/double.s:2</td></tr>
@@ -286,7 +377,7 @@ perform the operation on unsigned values um/mod
 if the signs were different then the quotient is negative
 if the dividend was negative then the remainder is negative</span></span></td><td class="location" data-copy-path="core/words/m-slash-mod.s:1" tabindex="0" role="button" aria-label="Copy location core/words/m-slash-mod.s:1" title="Click to copy">core/words/m-slash-mod.s:1</td></tr>
 </table>
-<h2 id="DOUBLE">DOUBLE</h2>
+<h2 id="DOUBLE"><span>DOUBLE</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="S2D">s&gt;d</td><td>CODEWORD</td><td>( n -- d )</td><td>converts n to double cell d (MSB cell is higher in the stack)</td><td class="location" data-copy-path="arm/words/double.s:246" tabindex="0" role="button" aria-label="Copy location arm/words/double.s:246" title="Click to copy">arm/words/double.s:246</td></tr>
@@ -306,7 +397,7 @@ if the dividend was negative then the remainder is negative</span></span></td><t
 <tr><td title="DNEGATE">dnegate</td><td>CODEWORD</td><td>( d1 -- d2 )</td><td>d2 = -d1</td><td class="location" data-copy-path="arm/words/dnegate.s:2" tabindex="0" role="button" aria-label="Copy location arm/words/dnegate.s:2" title="Click to copy">arm/words/dnegate.s:2</td></tr>
 <tr><td title="DABS">dabs</td><td>COLON</td><td>( d -- ud )</td><td>ud = abs(d)</td><td class="location" data-copy-path="core/words/dabs.s:2" tabindex="0" role="button" aria-label="Copy location core/words/dabs.s:2" title="Click to copy">core/words/dabs.s:2</td></tr>
 </table>
-<h2 id="MEMORY">MEMORY</h2>
+<h2 id="MEMORY"><span>MEMORY</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="STORE">!</td><td>CODEWORD</td><td>( x addr -- )</td><td>[addr] = x; store word x at addr</td><td class="location" data-copy-path="arm/words/store.s:2" tabindex="0" role="button" aria-label="Copy location arm/words/store.s:2" title="Click to copy">arm/words/store.s:2</td></tr>
@@ -351,7 +442,7 @@ if the dividend was negative then the remainder is negative</span></span></td><t
 <tr><td title="UP_STORE">up!</td><td>CODEWORD</td><td>( addr -- )</td><td>set the user area pointer to addr</td><td class="location" data-copy-path="arm/words/up.s:8" tabindex="0" role="button" aria-label="Copy location arm/words/up.s:8" title="Click to copy">arm/words/up.s:8</td></tr>
 <tr><td title="UP_FETCH">up@</td><td>CODEWORD</td><td>( -- addr )</td><td>addr is the user area pointer</td><td class="location" data-copy-path="arm/words/up.s:2" tabindex="0" role="button" aria-label="Copy location arm/words/up.s:2" title="Click to copy">arm/words/up.s:2</td></tr>
 </table>
-<h2 id="STRING">STRING</h2>
+<h2 id="STRING"><span>STRING</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="DOT_QUOTE">.&quot;</td><td>IMMED</td><td>(C: &quot;ccc&quot; -- )( -- )</td><td>compiles string into dictionary to be printed at runtime</td><td class="location" data-copy-path="core/words/dot-quote.s:3" tabindex="0" role="button" aria-label="Copy location core/words/dot-quote.s:3" title="Click to copy">core/words/dot-quote.s:3</td></tr>
@@ -384,7 +475,7 @@ if the dividend was negative then the remainder is negative</span></span></td><t
 <tr><td title="RECTYPE_NULL">rectype-null</td><td>DATA</td><td></td><td></td><td class="location" data-copy-path="core/words/rec-null.s:3" tabindex="0" role="button" aria-label="Copy location core/words/rec-null.s:3" title="Click to copy">core/words/rec-null.s:3</td></tr>
 <tr><td title="RECOGNIZE">recognize</td><td>COLON</td><td>(addr len recstack -- i*x rectype-? | rectype-null )</td><td>walk the recognizer stack</td><td class="location" data-copy-path="core/words/recognize.s:3" tabindex="0" role="button" aria-label="Copy location core/words/recognize.s:3" title="Click to copy">core/words/recognize.s:3</td></tr>
 </table>
-<h2 id="DICTIONARY">DICTIONARY</h2>
+<h2 id="DICTIONARY"><span>DICTIONARY</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="TICK">&#x27;</td><td>COLON</td><td>( &quot;name&quot; -- xt )</td><td>leave xt of &quot;name&quot; on stack</td><td class="location" data-copy-path="core/words/tick.s:3" tabindex="0" role="button" aria-label="Copy location core/words/tick.s:3" title="Click to copy">core/words/tick.s:3</td></tr>
@@ -451,7 +542,7 @@ found or &quot;nn|hl&quot; if not</span></span></td><td class="location" data-co
 <tr><td title="FLAGDOTALIAS">flag.alias</td><td>CONSTANT</td><td>0x800</td><td></td><td class="location" data-copy-path="core/words/flag.s:30" tabindex="0" role="button" aria-label="Copy location core/words/flag.s:30" title="Click to copy">core/words/flag.s:30</td></tr>
 <tr><td title="FLAGDOTUSER">flag.user</td><td>CONSTANT</td><td>0x1000</td><td></td><td class="location" data-copy-path="core/words/flag.s:32" tabindex="0" role="button" aria-label="Copy location core/words/flag.s:32" title="Click to copy">core/words/flag.s:32</td></tr>
 </table>
-<h2 id="WORDLIST">WORDLIST</h2>
+<h2 id="WORDLIST"><span>WORDLIST</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="EMPTYDOTFLASH">empty.flash</td><td>COLON</td><td>( -- )</td><td>empty the flash dictionary</td><td class="location" data-copy-path="core/words/empty.s:50" tabindex="0" role="button" aria-label="Copy location core/words/empty.s:50" title="Click to copy">core/words/empty.s:50</td></tr>
@@ -488,7 +579,7 @@ found or &quot;nn|hl&quot; if not</span></span></td><td class="location" data-co
 <tr><td title="TO_TOP">&gt;top</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/current.s:20" tabindex="0" role="button" aria-label="Copy location core/words/current.s:20" title="Click to copy">core/words/current.s:20</td></tr>
 <tr><td title="TOP">top</td><td>VALUE</td><td>0</td><td></td><td class="location" data-copy-path="core/words/current.s:17" tabindex="0" role="button" aria-label="Copy location core/words/current.s:17" title="Click to copy">core/words/current.s:17</td></tr>
 </table>
-<h2 id="COMPILER">COMPILER</h2>
+<h2 id="COMPILER"><span>COMPILER</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="COLON">:</td><td>COLON</td><td>( &quot;name&quot; -- )</td><td>create a colon word entry in the dictionary</td><td class="location" data-copy-path="core/words/colon.s:3" tabindex="0" role="button" aria-label="Copy location core/words/colon.s:3" title="Click to copy">core/words/colon.s:3</td></tr>
@@ -565,7 +656,7 @@ because the words following DOES&gt; follow the synthetic jump.</span></span></t
 <tr><td title="DEFER_FETCH">defer@</td><td>COLON</td><td>( xt1 -- xt2 )</td><td>returns the XT associated with defer xt1</td><td class="location" data-copy-path="core/words/defer-fetch.s:2" tabindex="0" role="button" aria-label="Copy location core/words/defer-fetch.s:2" title="Click to copy">core/words/defer-fetch.s:2</td></tr>
 <tr><td title="DEFER">defer</td><td>COLON</td><td>( &quot;name&quot; -- )</td><td>create deferred word &quot;name&quot;</td><td class="location" data-copy-path="core/words/defer.s:3" tabindex="0" role="button" aria-label="Copy location core/words/defer.s:3" title="Click to copy">core/words/defer.s:3</td></tr>
 </table>
-<h2 id="FLOW">FLOW</h2>
+<h2 id="FLOW"><span>FLOW</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="QABORT">?abort</td><td>COLON</td><td>( f s -- )</td><td>abort and type string s if f true</td><td class="location" data-copy-path="core/words/q-abort.s:3" tabindex="0" role="button" aria-label="Copy location core/words/q-abort.s:3" title="Click to copy">core/words/q-abort.s:3</td></tr>
@@ -614,7 +705,7 @@ Otherwise, the remainder of the execution semantics are given by THROW.</span></
 <tr><td title="ENDOF">endof</td><td>IMMED</td><td>( -- )</td><td>close for of in of..endof</td><td class="location" data-copy-path="core/words/case.s:20" tabindex="0" role="button" aria-label="Copy location core/words/case.s:20" title="Click to copy">core/words/case.s:20</td></tr>
 <tr><td title="ENDCASE">endcase</td><td>IMMED</td><td>( x -- )</td><td>close for case in case..of..endof..endcase</td><td class="location" data-copy-path="core/words/case.s:27" tabindex="0" role="button" aria-label="Copy location core/words/case.s:27" title="Click to copy">core/words/case.s:27</td></tr>
 </table>
-<h2 id="IO">IO</h2>
+<h2 id="IO"><span>IO</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="SERIAL_EMITQ">serial-emit?</td><td>CODEWORD</td><td></td><td></td><td class="location" data-copy-path="arm/mcu/lm4f120/words/usart.s:140" tabindex="0" role="button" aria-label="Copy location arm/mcu/lm4f120/words/usart.s:140" title="Click to copy">arm/mcu/lm4f120/words/usart.s:140</td></tr>
@@ -639,7 +730,7 @@ Otherwise, the remainder of the execution semantics are given by THROW.</span></
 <tr><td title="CRLFQ">?crlf</td><td>COLON</td><td>( c -- f )</td><td>true if c is CR or LF</td><td class="location" data-copy-path="core/words/accept.s:44" tabindex="0" role="button" aria-label="Copy location core/words/accept.s:44" title="Click to copy">core/words/accept.s:44</td></tr>
 <tr><td title="BS">bs</td><td>COLON</td><td>( -- )</td><td>emit backspace</td><td class="location" data-copy-path="core/words/accept.s:34" tabindex="0" role="button" aria-label="Copy location core/words/accept.s:34" title="Click to copy">core/words/accept.s:34</td></tr>
 </table>
-<h2 id="OUTPUT">OUTPUT</h2>
+<h2 id="OUTPUT"><span>OUTPUT</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="DOT">.</td><td>COLON</td><td>( n -- )</td><td>print n as signed number</td><td class="location" data-copy-path="core/words/dot.s:3" tabindex="0" role="button" aria-label="Copy location core/words/dot.s:3" title="Click to copy">core/words/dot.s:3</td></tr>
@@ -677,7 +768,7 @@ Otherwise, the remainder of the execution semantics are given by THROW.</span></
 <tr><td title="HLD">hld</td><td>VARIABLE</td><td></td><td>PNO: holds current write position in PNO buffer</td><td class="location" data-copy-path="core/words/hold.s:3" tabindex="0" role="button" aria-label="Copy location core/words/hold.s:3" title="Click to copy">core/words/hold.s:3</td></tr>
 <tr><td title="PAD">pad</td><td>COLON</td><td>( -- a )</td><td>temporary scratch buffer (256B); a is the end</td><td class="location" data-copy-path="core/words/pad.s:8" tabindex="0" role="button" aria-label="Copy location core/words/pad.s:8" title="Click to copy">core/words/pad.s:8</td></tr>
 </table>
-<h2 id="TASKS">TASKS</h2>
+<h2 id="TASKS"><span>TASKS</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="SINGLE">single</td><td>COLON</td><td>( -- )</td><td>disable task switching</td><td class="location" data-copy-path="core/words/mtask-common.s:269" tabindex="0" role="button" aria-label="Copy location core/words/mtask-common.s:269" title="Click to copy">core/words/mtask-common.s:269</td></tr>
@@ -710,7 +801,7 @@ Otherwise, the remainder of the execution semantics are given by THROW.</span></
 <tr><td title="USERSTORE">user!</td><td>COLON</td><td>( x xt n -- )</td><td>write task n&#x27;s copy of user variable xt (user-index range only)</td><td class="location" data-copy-path="core/words/user.s:87" tabindex="0" role="button" aria-label="Copy location core/words/user.s:87" title="Click to copy">core/words/user.s:87</td></tr>
 <tr><td title="TASKNUM">task#</td><td>COLON</td><td>( -- n )</td><td>number of the running task (inverse of task@)</td><td class="location" data-copy-path="core/words/user.s:103" tabindex="0" role="button" aria-label="Copy location core/words/user.s:103" title="Click to copy">core/words/user.s:103</td></tr>
 </table>
-<h2 id="INTERRUPTS">INTERRUPTS</h2>
+<h2 id="INTERRUPTS"><span>INTERRUPTS</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="PLUSINT">+int</td><td>CODEWORD</td><td>( -- )</td><td>enable interrupts</td><td class="location" data-copy-path="arm/words/interrupts.s:3" tabindex="0" role="button" aria-label="Copy location arm/words/interrupts.s:3" title="Click to copy">arm/words/interrupts.s:3</td></tr>
@@ -722,7 +813,7 @@ Otherwise, the remainder of the execution semantics are given by THROW.</span></
 <tr><td title="ISRNOP">isrnop</td><td>COLON</td><td>( -- )</td><td>TRAP: default Forth ISR handler, does nothing</td><td class="location" data-copy-path="core/words/isrnop.s:4" tabindex="0" role="button" aria-label="Copy location core/words/isrnop.s:4" title="Click to copy">core/words/isrnop.s:4</td></tr>
 <tr><td title="TRAP_INIT">trap.init</td><td>COLON</td><td>( -- )</td><td>TRAP: fill every RAM vector slot with XT of isrnop</td><td class="location" data-copy-path="core/words/traps.s:38" tabindex="0" role="button" aria-label="Copy location core/words/traps.s:38" title="Click to copy">core/words/traps.s:38</td></tr>
 </table>
-<h2 id="SYSTEM">SYSTEM</h2>
+<h2 id="SYSTEM"><span>SYSTEM</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="COLD">cold</td><td>CODEWORD</td><td>( i*x -- )(R: j*y -- )</td><td>assembler part of startup sequence, booting the VM <span class="long-description"><button type="button" class="long-description-toggle" aria-expanded="false" aria-label="Show long description">…</button><span class="long-description-tooltip" role="tooltip">This is assembly part of the startup sequence that creates the basic runtime environment for the virtual machine.
@@ -765,7 +856,7 @@ It provides the topmost exception catcher as well. Depending on the exception th
 <tr><td title="FIRST_BOOT_MARKER">first-boot.marker</td><td>CONSTANT</td><td>first_boot_marker</td><td>initial content of the first-boot page</td><td class="location" data-copy-path="core/words/first-boot.s:4" tabindex="0" role="button" aria-label="Copy location core/words/first-boot.s:4" title="Click to copy">core/words/first-boot.s:4</td></tr>
 <tr><td title="FIRST_BOOT_START">first-boot.start</td><td>CONSTANT</td><td>first_boot</td><td>address of the first-boot page</td><td class="location" data-copy-path="core/words/first-boot.s:1" tabindex="0" role="button" aria-label="Copy location core/words/first-boot.s:1" title="Click to copy">core/words/first-boot.s:1</td></tr>
 </table>
-<h2 id="TOOLS">TOOLS</h2>
+<h2 id="TOOLS"><span>TOOLS</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="DOTS">.s</td><td>COLON</td><td>( -- )</td><td>show data stack non-destructively</td><td class="location" data-copy-path="core/words/dot-s.s:3" tabindex="0" role="button" aria-label="Copy location core/words/dot-s.s:3" title="Click to copy">core/words/dot-s.s:3</td></tr>
@@ -802,7 +893,7 @@ It provides the topmost exception catcher as well. Depending on the exception th
 Regular NOCOLON cannot be transpiled because the transpilation process needs a name
 so that the word can be found by name when called (ITC can call nonames by their symbol).</span></span></td><td class="location" data-copy-path="core/words/colon.s:16" tabindex="0" role="button" aria-label="Copy location core/words/colon.s:16" title="Click to copy">core/words/colon.s:16</td></tr>
 </table>
-<h2 id="FLASH">FLASH</h2>
+<h2 id="FLASH"><span>FLASH</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="FLASH_CELL">flash.cell</td><td>CONSTANT</td><td>flash_cell</td><td>size of the flash write cell (bytes)</td><td class="location" data-copy-path="core/words/flash-common.s:8" tabindex="0" role="button" aria-label="Copy location core/words/flash-common.s:8" title="Click to copy">core/words/flash-common.s:8</td></tr>
@@ -858,7 +949,7 @@ It can also be run explicitly, doesn&#x27;t have to be invoked automatically by 
 <tr><td title="PVARENA1">pvarena1</td><td>CONSTANT</td><td>pvarena1_lower</td><td>address of pvalue arena 1</td><td class="location" data-copy-path="core/words/pvalue.s:162" tabindex="0" role="button" aria-label="Copy location core/words/pvalue.s:162" title="Click to copy">core/words/pvalue.s:162</td></tr>
 <tr><td title="PVARENA2">pvarena2</td><td>CONSTANT</td><td>pvarena2_lower</td><td>address of pvalue arena 2</td><td class="location" data-copy-path="core/words/pvalue.s:165" tabindex="0" role="button" aria-label="Copy location core/words/pvalue.s:165" title="Click to copy">core/words/pvalue.s:165</td></tr>
 </table>
-<h2 id="OTHER">OTHER</h2>
+<h2 id="OTHER"><span>OTHER</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="FALSE">false</td><td>CONSTANT</td><td>0</td><td></td><td class="location" data-copy-path="core/words/num-constants.s:9" tabindex="0" role="button" aria-label="Copy location core/words/num-constants.s:9" title="Click to copy">core/words/num-constants.s:9</td></tr>
@@ -874,7 +965,7 @@ It can also be run explicitly, doesn&#x27;t have to be invoked automatically by 
 <tr><td title="MCLR">mclr</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/mop.s:48" tabindex="0" role="button" aria-label="Copy location core/words/mop.s:48" title="Click to copy">core/words/mop.s:48</td></tr>
 <tr><td title="MSET">mset</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/mop.s:44" tabindex="0" role="button" aria-label="Copy location core/words/mop.s:44" title="Click to copy">core/words/mop.s:44</td></tr>
 </table>
-<h2 id="SYSTICK">SYSTICK</h2>
+<h2 id="SYSTICK"><span>SYSTICK</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td>systick#</td></tr>
@@ -890,7 +981,7 @@ ideally maximum possible (see systick.max)</span></span></td><td class="location
 and enable systick interrupt</span></span></td><td class="location" data-copy-path="arm/words/systick.s:33" tabindex="0" role="button" aria-label="Copy location arm/words/systick.s:33" title="Click to copy">arm/words/systick.s:33</td></tr>
 <tr><td title="SYSCSR_FETCH">syscsr@</td><td>CODEWORD</td><td></td><td></td><td class="location" data-copy-path="arm/words/systick.s:78" tabindex="0" role="button" aria-label="Copy location arm/words/systick.s:78" title="Click to copy">arm/words/systick.s:78</td></tr>
 </table>
-<h2 id="MCU">MCU</h2>
+<h2 id="MCU"><span>MCU</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="STORE_FLASH">!flash</td><td>CODEWORD</td><td>( x Addr -- )</td><td></td><td class="location" data-copy-path="arm/mcu/lm4f120/words/flash.s:13" tabindex="0" role="button" aria-label="Copy location arm/mcu/lm4f120/words/flash.s:13" title="Click to copy">arm/mcu/lm4f120/words/flash.s:13</td></tr>
@@ -910,7 +1001,7 @@ and enable systick interrupt</span></span></td><td class="location" data-copy-pa
 <tr><td title="WHITE">white</td><td>CODEWORD</td><td></td><td></td><td class="location" data-copy-path="arm/mcu/lm4f120/words/led.s:60" tabindex="0" role="button" aria-label="Copy location arm/mcu/lm4f120/words/led.s:60" title="Click to copy">arm/mcu/lm4f120/words/led.s:60</td></tr>
 <tr><td title="YELLOW">yellow</td><td>CODEWORD</td><td></td><td></td><td class="location" data-copy-path="arm/mcu/lm4f120/words/led.s:66" tabindex="0" role="button" aria-label="Copy location arm/mcu/lm4f120/words/led.s:66" title="Click to copy">arm/mcu/lm4f120/words/led.s:66</td></tr>
 </table>
-<h2 id="UNCATEGORIZED">UNCATEGORIZED</h2>
+<h2 id="UNCATEGORIZED"><span>UNCATEGORIZED</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
 <tr><td title="CARETCOMMA">^,</td><td>COLON</td><td>( x -- )</td><td>append x to RAM dictionary</td><td class="location" data-copy-path="core/words/comma.s:5" tabindex="0" role="button" aria-label="Copy location core/words/comma.s:5" title="Click to copy">core/words/comma.s:5</td></tr>
@@ -936,7 +1027,7 @@ and enable systick interrupt</span></span></td><td class="location" data-copy-pa
 <tr><td title="TILDEFLASH_ERASE">~flash.erase</td><td>COLON</td><td>( addr -- )</td><td>erase (fake) flash page at addr</td><td class="location" data-copy-path="core/words/flash.s:21" tabindex="0" role="button" aria-label="Copy location core/words/flash.s:21" title="Click to copy">core/words/flash.s:21</td></tr>
 <tr><td title="TILDEPVFLASH_ERASE">~pvflash.erase</td><td>COLON</td><td>( addr -- )</td><td>erase PV flash page at addr</td><td class="location" data-copy-path="core/words/flash.s:39" tabindex="0" role="button" aria-label="Copy location core/words/flash.s:39" title="Click to copy">core/words/flash.s:39</td></tr>
 </table>
-<h2 id="LEGEND">LEGEND</h2>
+<h2 id="LEGEND"><span>LEGEND</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <h3>Parameter notation</h3>
 <table>
 <tr><th>symbol</th><th>meaning</th></tr>
