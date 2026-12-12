@@ -40,11 +40,8 @@ NOCODE "mtpause", MTPAUSE
     sw      s2, USER_IP(s6)
     sw      s3, USER_TOS(s6)
 
-    /* Find next awake task */
-MTPAUSE_loop:
+    /* Switch to next task */
     lw      s6, USER_LINK(s6)   
-    lw      t0, USER_STATUS(s6)
-    bnez    t0, MTPAUSE_loop
 
     /* Load incoming state */
     lw      s4, USER_SP(s6)

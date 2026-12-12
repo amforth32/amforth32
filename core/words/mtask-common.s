@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/06 00:04:34
+# transpiling core/src/mtask.f on 2026/12/11 23:36:02
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,23 +11,42 @@ END TASK_BLOCK
 
 
 # ================================================================================
-# 0 constant task.active
+# 0 constant task.ready
 # ================================================================================
-CONSTANT "task.active", TASKDOTACTIVE, 0x0
+CONSTANT "task.ready", TASKDOTREADY, 0x0
 /*
    valid USER_STATUS values
 */
-END TASKDOTACTIVE
+END TASKDOTREADY
 # ================================================================================
-# 1 constant task.suspended
+# 1 constant task.failed
 # ================================================================================
-CONSTANT "task.suspended", TASKDOTSUSPENDED, 0x1
-END TASKDOTSUSPENDED
-# ================================================================================
-# 2 constant task.failed
-# ================================================================================
-CONSTANT "task.failed", TASKDOTFAILED, 0x2
+CONSTANT "task.failed", TASKDOTFAILED, 0x1
 END TASKDOTFAILED
+
+# ================================================================================
+# :~ task0 \# ( - taddr ) address of task0
+# ================================================================================
+NOCOLON "task0", TASK0
+    # symbol RAM_TASK0 ;
+    .word XT_DOLITERAL, RAM_TASK0, XT_EXIT
+END TASK0
+
+# ================================================================================
+# :~ task.link \# ( taddr -- link_addr ) address of task link field
+# ================================================================================
+NOCOLON "task.link", TASKDOTLINK /* ( taddr -- link_addr ) address of task link field */
+    # symbol USER_LINK + ;
+    .word XT_DOLITERAL, USER_LINK, XT_PLUS, XT_EXIT
+END TASKDOTLINK
+
+# ================================================================================
+# :~ task.next \# ( taddr - taddr' ) address of next active task
+# ================================================================================
+NOCOLON "task.next", TASKDOTNEXT
+    # task.link @ ;
+    .word XT_TASKDOTLINK, XT_FETCH, XT_EXIT
+END TASKDOTNEXT
 
 # ================================================================================
 # : vacant \# ( -- ) a task that does nothing
@@ -57,24 +76,24 @@ END RELEASE
 # : task@ \# ( n -- a ) returns task block of task n
 # ================================================================================
 COLON "task@", TASKAT /* ( n -- a ) returns task block of task n */
-    # task-block * symbol RAM_TASK0 + ;
-    .word XT_TASK_BLOCK, XT_STAR, XT_DOLITERAL, RAM_TASK0, XT_PLUS, XT_EXIT
+    # task-block * task0 + ;
+    .word XT_TASK_BLOCK, XT_STAR, XT_TASK0, XT_PLUS, XT_EXIT
 END TASKAT
 
 # ================================================================================
 # : task.active? \# ( n -- f ) is task n active
 # ================================================================================
 COLON "task.active?", TASKDOTACTIVEQ /* ( n -- f ) is task n active */
-    # task@ symbol USER_STATUS + @ task.active = ;
-    .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH, XT_TASKDOTACTIVE, XT_EQUAL, XT_EXIT
+    # task@ task.next 0 <> ;
+    .word XT_TASKAT, XT_TASKDOTNEXT, XT_ZERO, XT_NOTEQUAL, XT_EXIT
 END TASKDOTACTIVEQ
 
 # ================================================================================
 # : task.suspended? \# ( n -- f ) is task n suspended
 # ================================================================================
 COLON "task.suspended?", TASKDOTSUSPENDEDQ /* ( n -- f ) is task n suspended */
-    # task@ symbol USER_STATUS + @ task.suspended = ;
-    .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH, XT_TASKDOTSUSPENDED, XT_EQUAL, XT_EXIT
+    # task@ task.next 0 = ;
+    .word XT_TASKAT, XT_TASKDOTNEXT, XT_ZERO, XT_EQUAL, XT_EXIT
 END TASKDOTSUSPENDEDQ
 
 # ================================================================================
@@ -108,8 +127,8 @@ NOCOLON "init-task", INITMINUSTASK /* ( n -- ) configure task block for task n *
     .word XT_R_FETCH, XT_DOLITERAL, USER_RP0, XT_PLUS, XT_R_FETCH, XT_DOLITERAL, USER_RP, XT_PLUS, XT_STORE
     # r@ symbol USER_LP0 +  r@ symbol USER_LP + !
     .word XT_R_FETCH, XT_DOLITERAL, USER_LP0, XT_PLUS, XT_R_FETCH, XT_DOLITERAL, USER_LP, XT_PLUS, XT_STORE
-    # task.suspended            r@ symbol USER_STATUS + !
-    .word XT_TASKDOTSUSPENDED, XT_R_FETCH, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE
+    # task.ready            r@ symbol USER_STATUS + !
+    .word XT_TASKDOTREADY, XT_R_FETCH, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE
     # rdrop ;
     .word XT_RDROP, XT_EXIT
 END INITMINUSTASK
@@ -135,9 +154,10 @@ COLON "task.warm", TASKDOTWARM /* ( n -- ) reset task n */
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
 1: 
-# make sure the task is not resetting itself while running
-# dup task.active? if symbol ETACTV throw then
-
+    # \ make sure the task is not resetting itself while running
+    # dup task.active? if symbol ETACTV throw then
+    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETACTV, XT_THROW
+2: 
     # \ configure the task
     # dup init-task
     .word XT_DUP, XT_INITMINUSTASK
@@ -192,16 +212,15 @@ END TASKDOTWARMMINUSALL
 NOCOLON "init-user", INITMINUSUSER /* ( -- )  */
 
     # \ set the UP register to TASK0
-    # symbol RAM_TASK0 up!
-    .word XT_DOLITERAL, RAM_TASK0, XT_UP_STORE
+    # task0 up!
+    .word XT_TASK0, XT_UP_STORE
+    # \ task ring has just the operator task
+    # task0 dup task.link !
+    .word XT_TASK0, XT_DUP, XT_TASKDOTLINK, XT_STORE
 
     # taskn 0 ?do
     .word XT_TASKN, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
 2: 
-        # \ link task i+1 to task i
-        # i 1+ task@ i task@ symbol USER_LINK + !
-        .word XT_I, XT_1PLUS, XT_TASKAT, XT_I, XT_TASKAT, XT_DOLITERAL, USER_LINK, XT_PLUS, XT_STORE
-
         # \ set task XT
         # i 0= if ['] quit else ['] vacant then
         .word XT_I, XT_ZEROEQUAL, XT_DOCONDBRANCH, 3f, XT_DOXLITERAL, XT_QUIT, XT_DOBRANCH, 4f
@@ -218,49 +237,77 @@ NOCOLON "init-user", INITMINUSUSER /* ( -- )  */
             # \ user variables (user / UVAR) start at 0
             # i init-uvars
             .word XT_I, XT_INITMINUSUVARS
-            # \ set operator as active
-            # task.active i task@ symbol USER_STATUS + !
-            .word XT_TASKDOTACTIVE, XT_I, XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE
         # else
         .word XT_DOBRANCH, 6f
 5: 
+            # 0 i task@ task.link !
+            .word XT_ZERO, XT_I, XT_TASKAT, XT_TASKDOTLINK, XT_STORE
             # i task.warm
             .word XT_I, XT_TASKDOTWARM
         # then
-6:  # loop
+6:  # loop ;
     .word XT_DOLOOP, 2b
-1: 
-    # \ close the task ring
-    # up@ taskn 1- task@ symbol USER_LINK + ! ;
-    .word XT_UP_FETCH, XT_TASKN, XT_1MINUS, XT_TASKAT, XT_DOLITERAL, USER_LINK, XT_PLUS, XT_STORE, XT_EXIT
+1:  .word XT_EXIT
 END INITMINUSUSER
 
 # ================================================================================
 # : +task \# ( n -- ) make task n active
 # ================================================================================
 COLON "+task", PLUSTASK /* ( n -- ) make task n active */
+/*
+   activate the task by inserting it into the ring after TASK0
+*/
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
 1: 
-    # dup task.failed? if symbol ETFAIL throw then
-    .word XT_DUP, XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETFAIL, XT_THROW
+    # dup task.active? if exit then
+    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_DOCONDBRANCH, 2f, XT_FINISH
 2: 
-    # task@ symbol USER_STATUS + task.active swap ! ;
-    .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_TASKDOTACTIVE, XT_SWAP, XT_STORE, XT_EXIT
+    # dup task.failed? if symbol ETFAIL throw then
+    .word XT_DUP, XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 3f, XT_DOLITERAL, ETFAIL, XT_THROW
+3: 
+    # task@ >r
+    .word XT_TASKAT, XT_TO_R
+    # task0 task.link dup @ \ ( address link ) read TASK0 link (save the link field address)
+    .word XT_TASK0, XT_TASKDOTLINK, XT_DUP, XT_FETCH
+    # r@ task.link ! \ ( address ) store it in curren task's link
+    .word XT_R_FETCH, XT_TASKDOTLINK, XT_STORE
+    # r> swap ! ; \ insert task in TASK0 link
+    .word XT_R_FROM, XT_SWAP, XT_STORE, XT_EXIT
 END PLUSTASK
 
 # ================================================================================
-# : -task \# ( n -- ) make task n inactive (sleep)
+# : -task \# ( n -- ) make task n inactive (suspend)
 # ================================================================================
-COLON "-task", MINUSTASK /* ( n -- ) make task n inactive (sleep)  */
+COLON "-task", MINUSTASK /* ( n -- ) make task n inactive (suspend)  */
+/*
+   deactivate the task by removing it from the ring
+*/
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
 1: 
-    # dup task.failed? if symbol ETFAIL throw then
-    .word XT_DUP, XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETFAIL, XT_THROW
+    # dup task.active? not if exit then \ already suspended
+    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_NOT, XT_DOCONDBRANCH, 2f, XT_FINISH
 2: 
-    # task@ symbol USER_STATUS + task.suspended swap ! ;
-    .word XT_TASKAT, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_TASKDOTSUSPENDED, XT_SWAP, XT_STORE, XT_EXIT
+    # dup task.failed? if symbol ETFAIL throw then \ don't allow failed tasks
+    .word XT_DUP, XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 3f, XT_DOLITERAL, ETFAIL, XT_THROW
+3: 
+    # task@ dup task0 = if symbol ENTASK throw then \ don't allow TASK0 to sleep
+    .word XT_TASKAT, XT_DUP, XT_TASK0, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DOLITERAL, ENTASK, XT_THROW
+4: 
+    # >r r@ \ r@ = task n address; follow the ring to find the task before r@
+    .word XT_TO_R, XT_R_FETCH
+    # begin
+5:      # task.next \ ( taddr' )
+        .word XT_TASKDOTNEXT
+        # dup task.next r@ = \ ( taddr' f ) does taddr' link point to r@?
+        .word XT_DUP, XT_TASKDOTNEXT, XT_R_FETCH, XT_EQUAL
+    # until \ ( taddr' ) found preceeding task
+    .word XT_DOCONDBRANCH, 5b
+    # r@ task.next swap task.link ! \ point preceeding task to the following task
+    .word XT_R_FETCH, XT_TASKDOTNEXT, XT_SWAP, XT_TASKDOTLINK, XT_STORE
+    # 0 r> task.link ! ; \ set task n's link to 0
+    .word XT_ZERO, XT_R_FROM, XT_TASKDOTLINK, XT_STORE, XT_EXIT
 END MINUSTASK
 
 # ================================================================================
@@ -380,12 +427,12 @@ COLON "task.ua", TASKDOTUA /* ( n -- ) show user area of task n */
 1: 
         # i cells 3 u.r space \ print cell offset
         .word XT_I, XT_CELLS, XT_DOLITERAL, 0x3, XT_UDOTR, XT_SPACE
-        # dup task-block * symbol RAM_TASK0 + ( n -- addr ) \ addr is taskN UA
-        .word XT_DUP, XT_TASK_BLOCK, XT_STAR, XT_DOLITERAL, RAM_TASK0, XT_PLUS
+        # dup task@ \ ( n taddr ) addr is taskN UA
+        .word XT_DUP, XT_TASKAT
         # i cells + dup hex. @ hex. \ emit i-th UA field address and value
         .word XT_I, XT_CELLS, XT_PLUS, XT_DUP, XT_HEXDOT, XT_FETCH, XT_HEXDOT
-        # i 4 * case
-        .word XT_I, XT_FOUR, XT_STAR
+        # i cells case
+        .word XT_I, XT_CELLS
         # symbol USER_LINK        of s" LINK............ " type endof
         .word XT_DOLITERAL, USER_LINK, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 2f, XT_DROP
         STRING "LINK............ "
@@ -524,23 +571,28 @@ COLON "show.tasks", SHOWDOTTASKS /* ( -- ) show all tasks */
         .word XT_I, XT_TASKAT
         # dup hex.
         .word XT_DUP, XT_HEXDOT
-        # dup symbol USER_STATUS + @
-        .word XT_DUP, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH
-        # case
-        # task.active of [char] A emit endof
-        .word XT_TASKDOTACTIVE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP, XT_DOLITERAL, 0x41, XT_EMIT, XT_DOBRANCH, 6f
+        # dup task.next 0 <> if
+        .word XT_DUP, XT_TASKDOTNEXT, XT_ZERO, XT_NOTEQUAL, XT_DOCONDBRANCH, 5f
+            # [char] A emit
+            .word XT_DOLITERAL, 0x41, XT_EMIT
+        # else
+        .word XT_DOBRANCH, 6f
 5: 
-        # task.suspended  of [char] S emit endof
-        .word XT_TASKDOTSUSPENDED, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP, XT_DOLITERAL, 0x53, XT_EMIT, XT_DOBRANCH, 6f
+            # dup symbol USER_STATUS + @
+            .word XT_DUP, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH
+            # case
+            # task.ready   of [char] S emit endof
+            .word XT_TASKDOTREADY, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP, XT_DOLITERAL, 0x53, XT_EMIT, XT_DOBRANCH, 6f
 7: 
-        # task.failed  of [char] F emit endof
-        .word XT_TASKDOTFAILED, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 8f, XT_DROP, XT_DOLITERAL, 0x46, XT_EMIT, XT_DOBRANCH, 6f
+            # task.failed  of [char] F emit endof
+            .word XT_TASKDOTFAILED, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 8f, XT_DROP, XT_DOLITERAL, 0x46, XT_EMIT, XT_DOBRANCH, 6f
 8: 
-        # [char] ? emit
-        .word XT_DOLITERAL, 0x3F, XT_EMIT
-        # endcase
-        .word XT_DROP
+            # [char] ? emit
+            .word XT_DOLITERAL, 0x3F, XT_EMIT
+            # endcase
+            .word XT_DROP
 6: 
+        # then
         # space
         .word XT_SPACE
         # dup symbol USER_LINK   + @ hex.

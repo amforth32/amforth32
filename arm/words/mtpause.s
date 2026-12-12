@@ -49,12 +49,8 @@ NOCODE "mtpause", MTPAUSE
     str FIP, [UP, #USER_IP]
     str TOS, [UP, #USER_TOS]
     
-    @ Find next awake task
-MTPAUSE_loop:
+    @ Switch to next task
     ldr UP, [UP, #USER_LINK]
-    ldr r0, [UP, #USER_STATUS]
-    cmp r0, #0
-    bne MTPAUSE_loop
     
     @ Load incoming state
     ldr DSP, [UP, #USER_SP]
