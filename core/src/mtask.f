@@ -84,7 +84,7 @@
     task.warm ;
 
 : task.warm-all \# ( -- ) reset all suspended tasks
-    taskn 1- 1 ?do i task.suspended? if task.warm then loop ;
+    taskn 1- 1 ?do i task.suspended? if i task.warm then loop ;
 
 :~ init-user \# ( -- )
 
@@ -112,26 +112,30 @@
 \ activate the task by inserting it into the ring after TASK0
 : +task \# ( n -- ) make task n active
     dup 1 taskn within not if symbol ENTASK throw then
-    dup task.active? if exit then
+    dup task.active? if drop exit then
     dup task.failed? if symbol ETFAIL throw then
     task@ >r
     task0 task.link dup @ \ ( address link ) read TASK0 link (save the link field address)
     r@ task.link ! \ ( address ) store it in curren task's link
     r> swap ! ; \ insert task in TASK0 link 
 
+\ unlink task at taddr from the ring, returning next active task
+:~ suspend \# ( taddr -- taddr' ) unlink task from ring, returning next task
+    >r r@ \ r@ = task address; follow the ring to find the task before r@
+    begin
+        task.next \ ( taddr' )
+        dup task.next r@ = \ ( taddr' f ) does taddr' link point to r@?
+    until \ ( taddr' ) found preceding task
+    r@ task.next dup rot task.link ! \ point preceding task to the following task
+    0 r> task.link ! ; \ set task's link to 0, leaving following task on stack
+
 \ deactivate the task by removing it from the ring
 : -task \# ( n -- ) make task n inactive (suspend)
     dup 1 taskn within not if symbol ENTASK throw then
-    dup task.active? not if exit then \ already suspended
     dup task.failed? if symbol ETFAIL throw then \ don't allow failed tasks
-    task@ dup task0 = if symbol ENTASK throw then \ don't allow TASK0 to sleep
-    >r r@ \ r@ = task n address; follow the ring to find the task before r@
-    begin 
-        task.next \ ( taddr' )
-        dup task.next r@ = \ ( taddr' f ) does taddr' link point to r@?
-    until \ ( taddr' ) found preceeding task 
-    r@ task.next swap task.link ! \ point preceeding task to the following task
-    0 r> task.link ! ; \ set task n's link to 0
+    dup task.active? not if drop exit then \ already suspended
+    task@ dup up@ = if symbol ETACTV throw then \ running task cannot unlink itself
+    suspend drop ;
 
 : single \# ( -- ) disable task switching
     ['] nop is pause ;

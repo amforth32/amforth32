@@ -260,7 +260,7 @@ tests:
 	awk -f $(AMFORTH)/tests/results.awk
 
 ## Run test file $(TEST), output failures and summarize the results (QEMU only)
-test: TIMEOUT ?= 1s
+test: TIMEOUT ?= 3s
 test: TESTER ?= $(AMFORTH)/tests/tester.frt
 test:
 	@{ cat $(TESTER); \

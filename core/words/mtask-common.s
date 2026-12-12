@@ -199,9 +199,9 @@ END TASKBANG
 # : task.warm-all \# ( -- ) reset all suspended tasks
 # ================================================================================
 COLON "task.warm-all", TASKDOTWARMMINUSALL /* ( -- ) reset all suspended tasks */
-    # taskn 1- 1 ?do i task.suspended? if task.warm then loop ;
+    # taskn 1- 1 ?do i task.suspended? if i task.warm then loop ;
     .word XT_TASKN, XT_1MINUS, XT_ONE, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
-2:  .word XT_I, XT_TASKDOTSUSPENDEDQ, XT_DOCONDBRANCH, 3f, XT_TASKDOTWARM
+2:  .word XT_I, XT_TASKDOTSUSPENDEDQ, XT_DOCONDBRANCH, 3f, XT_I, XT_TASKDOTWARM
 3:  .word XT_DOLOOP, 2b
 1:  .word XT_EXIT
 END TASKDOTWARMMINUSALL
@@ -260,8 +260,8 @@ COLON "+task", PLUSTASK /* ( n -- ) make task n active */
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
 1: 
-    # dup task.active? if exit then
-    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_DOCONDBRANCH, 2f, XT_FINISH
+    # dup task.active? if drop exit then
+    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_DOCONDBRANCH, 2f, XT_DROP, XT_FINISH
 2: 
     # dup task.failed? if symbol ETFAIL throw then
     .word XT_DUP, XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 3f, XT_DOLITERAL, ETFAIL, XT_THROW
@@ -277,6 +277,28 @@ COLON "+task", PLUSTASK /* ( n -- ) make task n active */
 END PLUSTASK
 
 # ================================================================================
+# :~ suspend \# ( taddr -- taddr' ) unlink task from ring, returning next task
+# ================================================================================
+NOCOLON "suspend", SUSPEND /* ( taddr -- taddr' ) unlink task from ring, returning next task */
+/*
+   unlink task at taddr from the ring, returning next active task
+*/
+    # >r r@ \ r@ = task address; follow the ring to find the task before r@
+    .word XT_TO_R, XT_R_FETCH
+    # begin
+1:      # task.next \ ( taddr' )
+        .word XT_TASKDOTNEXT
+        # dup task.next r@ = \ ( taddr' f ) does taddr' link point to r@?
+        .word XT_DUP, XT_TASKDOTNEXT, XT_R_FETCH, XT_EQUAL
+    # until \ ( taddr' ) found preceding task
+    .word XT_DOCONDBRANCH, 1b
+    # r@ task.next dup rot task.link ! \ point preceding task to the following task
+    .word XT_R_FETCH, XT_TASKDOTNEXT, XT_DUP, XT_ROT, XT_TASKDOTLINK, XT_STORE
+    # 0 r> task.link ! ; \ set task's link to 0, leaving following task on stack
+    .word XT_ZERO, XT_R_FROM, XT_TASKDOTLINK, XT_STORE, XT_EXIT
+END SUSPEND
+
+# ================================================================================
 # : -task \# ( n -- ) make task n inactive (suspend)
 # ================================================================================
 COLON "-task", MINUSTASK /* ( n -- ) make task n inactive (suspend)  */
@@ -286,28 +308,17 @@ COLON "-task", MINUSTASK /* ( n -- ) make task n inactive (suspend)  */
     # dup 1 taskn within not if symbol ENTASK throw then
     .word XT_DUP, XT_ONE, XT_TASKN, XT_WITHIN, XT_NOT, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, ENTASK, XT_THROW
 1: 
-    # dup task.active? not if exit then \ already suspended
-    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_NOT, XT_DOCONDBRANCH, 2f, XT_FINISH
-2: 
     # dup task.failed? if symbol ETFAIL throw then \ don't allow failed tasks
-    .word XT_DUP, XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 3f, XT_DOLITERAL, ETFAIL, XT_THROW
+    .word XT_DUP, XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETFAIL, XT_THROW
+2: 
+    # dup task.active? not if drop exit then \ already suspended
+    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_NOT, XT_DOCONDBRANCH, 3f, XT_DROP, XT_FINISH
 3: 
-    # task@ dup task0 = if symbol ENTASK throw then \ don't allow TASK0 to sleep
-    .word XT_TASKAT, XT_DUP, XT_TASK0, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DOLITERAL, ENTASK, XT_THROW
+    # task@ dup up@ = if symbol ETACTV throw then \ running task cannot unlink itself
+    .word XT_TASKAT, XT_DUP, XT_UP_FETCH, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DOLITERAL, ETACTV, XT_THROW
 4: 
-    # >r r@ \ r@ = task n address; follow the ring to find the task before r@
-    .word XT_TO_R, XT_R_FETCH
-    # begin
-5:      # task.next \ ( taddr' )
-        .word XT_TASKDOTNEXT
-        # dup task.next r@ = \ ( taddr' f ) does taddr' link point to r@?
-        .word XT_DUP, XT_TASKDOTNEXT, XT_R_FETCH, XT_EQUAL
-    # until \ ( taddr' ) found preceeding task
-    .word XT_DOCONDBRANCH, 5b
-    # r@ task.next swap task.link ! \ point preceeding task to the following task
-    .word XT_R_FETCH, XT_TASKDOTNEXT, XT_SWAP, XT_TASKDOTLINK, XT_STORE
-    # 0 r> task.link ! ; \ set task n's link to 0
-    .word XT_ZERO, XT_R_FROM, XT_TASKDOTLINK, XT_STORE, XT_EXIT
+    # suspend drop ;
+    .word XT_SUSPEND, XT_DROP, XT_EXIT
 END MINUSTASK
 
 # ================================================================================
