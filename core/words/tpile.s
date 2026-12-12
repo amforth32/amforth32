@@ -36,29 +36,35 @@ COLON "tpile-", TPILEMINUS /* ( -- ) disable transpiling during compilation */
     .word XT_FALSE, XT_TPILE, XT_STORE, XT_EXIT
 END TPILEMINUS
 
-IMMED "symbol", SYMBOL /* ( "name" -- ) emits assembler symbol token into transpiler output, compiles as a throw */
+NOVAL "tpile.tos.symbol?", TPILE_TOS_SYMBOLQ, 0 /* indicates that a symbol was pushed stack */
+END TPILE_TOS_SYMBOLQ
+
+IMMED "symbol", SYMBOL /* ( "name" -- s )(C: "name" -- ) emits assembler symbol token into transpiler output, compiles as a throw */
 /* Only useful for source code that is to be transpiled since amforth does not have access to assembler symbols.
   To protect user from using the (invalid) compilation result that the transpiler produces, it is compiled as a throw.
+  In interpreter mode pushed the name to data stack as a string, so that it can be potentially picked up by definition
+  words like constant, value or comma (,) when transpiling. When not transpiling it is basically parse-name.
 */
     .word XT_PARSENAME
-    .word XT_COMPILE, XT_DOLITERAL
-    .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
-        .word XT_DOLITERAL, 94, XT_EMIT /* ^ */
-        .word XT_2DUP, XT_BOUNDS
-        .word XT_QDOCHECK,XT_DOCONDBRANCH, 1f
-            .word XT_DODO
-2:          .word XT_I, XT_CFETCH, XT_EMIT
-            .word XT_DOLOOP, 2b
-        .word XT_SPACE
-1:  .word XT_2DROP
-    # Compile as ETPSYM throw to prevent this version of the word being compiled from running,
-    # instead the transpiled version of the word must be used.
-    # Need to make sure transpiling is off while compiling the throw to not spoil transpiler output.
-    # We already compiled XT_DOLITERAL above so we just need to append the ETPSYM literal to it.
-    .word XT_TPILE, XT_FETCH, XT_TPILEMINUS
-    .word XT_DOLITERAL, ETPSYM, XT_COMMA, XT_COMPILE, XT_THROW
-    .word XT_DOCONDBRANCH, 3f, XT_TPILEPLUS
-3:    .word XT_EXIT
+    .word XT_STATE, XT_FETCH, XT_DOCONDBRANCH, 4f
+        # in compiler mode
+        .word XT_COMPILE, XT_DOLITERAL
+        .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
+            .word XT_DOLITERAL, 94, XT_EMIT /* ^ */
+            .word XT_TPILE_SYM
+1:      .word XT_2DROP
+        # Compile as ETPSYM throw to prevent this version of the word being compiled from running,
+        # instead the transpiled version of the word must be used.
+        # Need to make sure transpiling is off while compiling the throw to not spoil transpiler output.
+        # We already compiled XT_DOLITERAL above so we just need to append the ETPSYM literal to it.
+        .word XT_TPILE, XT_FETCH, XT_TPILEMINUS
+        .word XT_DOLITERAL, ETPSYM, XT_COMMA, XT_COMPILE, XT_THROW
+        .word XT_DOCONDBRANCH, 3f, XT_TPILEPLUS
+        .word XT_DOBRANCH, 3f
+4:  /* else */
+        # in interpreter mode mark the TOS as symbol and leave it there
+        .word XT_TRUE, XT_DOTO, XT_TPILE_TOS_SYMBOLQ
+3:  .word XT_EXIT
 END SYMBOL
 
 NOCOLON "tpile.kind", TPILE_KIND /* ( -- f ) word-type flags with flag.init masked off */
@@ -140,17 +146,43 @@ NOCOLON "tpile.xt", TPILE_XT /* ( xt -- ) called when XT is compiled, emits XT t
 1:  .word XT_DROP, XT_EXIT
 END TPILE_XT
 
-NOCOLON "tpile.lit", TPILE_LIT /* ( x -- x ) called when literal value is compiled, emits literal token */
+NOCOLON "tpile.lit", TPILE_LIT /* ( x | s -- x | 0 ) called when literal value is compiled, emits literal token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
-        .word XT_DOLITERAL, 35, XT_EMIT /* # */
-        .word XT_DUP, XT_UHEXDOT
+        .word XT_TPILE_TOS_SYMBOLQ, XT_DOCONDBRANCH, 2f
+            # TOS should have the symbol string
+            .word XT_DOLITERAL, 94, XT_EMIT /* ^ */
+            .word XT_TPILE_SYM
+            .word XT_FALSE, XT_DOTO, XT_TPILE_TOS_SYMBOLQ
+            # pop the string and store 0 in the dictionary
+            .word XT_2DROP, XT_ZERO
+            .word XT_DOBRANCH, 1f         
+2:      /* else */
+            .word XT_DOLITERAL, 35, XT_EMIT /* # */
+            .word XT_DUP, XT_UHEXDOT
 1:   .word XT_EXIT
 END TPILE_LIT
 
-NOCOLON "tpile.blit", TPILE_BLIT /* ( c -- c ) called when literal char is compiled, emits char literal token */
+NOCOLON "tpile.sym", TPILE_SYM /* ( s -- s ) emit symbol token */
+    .word XT_2DUP, XT_BOUNDS, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2:      .word XT_I, XT_CFETCH, XT_EMIT
+    .word XT_DOLOOP, 2b
+    .word XT_SPACE
+1:  .word XT_EXIT
+END TPILE_SYM
+
+NOCOLON "tpile.blit", TPILE_BLIT /* ( c | s -- c | 0 ) called when literal char is compiled, emits char literal token */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
-        .word XT_DOLITERAL, 36, XT_EMIT /* $ */
-        .word XT_DUP, XT_UHEXDOT
+        .word XT_TPILE_TOS_SYMBOLQ, XT_DOCONDBRANCH, 2f
+            # TOS should have the symbol string
+            .word XT_DOLITERAL, 96, XT_EMIT /* ` */
+            .word XT_TPILE_SYM
+            .word XT_FALSE, XT_DOTO, XT_TPILE_TOS_SYMBOLQ
+            # pop the string and store 0 in the dictionary
+            .word XT_2DROP, XT_ZERO
+            .word XT_DOBRANCH, 1f         
+2:      /* else */
+            .word XT_DOLITERAL, 36, XT_EMIT /* $ */
+            .word XT_DUP, XT_UHEXDOT
 1:   .word XT_EXIT
 END TPILE_BLIT
 

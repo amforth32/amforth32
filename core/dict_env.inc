@@ -6,3 +6,4 @@
 .include "words/env-board.s"
 .include "words/build-info.s"
 .include "words/env-usersize.s"
+.include "words/env-holdsize.s"

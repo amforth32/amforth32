@@ -1761,7 +1761,9 @@ additional definitions (e.g. register names)
                     tokens = tokens[3:]
                 elif type == 'C' or type == 'U':
                     # add the value to the definition
-                    print(f', 0x{tokens[3][1:]}', end="")
+                    val = tokens[3]
+                    val = val[1:] if val[0] == '^' else f'0x{val[1:]}'
+                    print(f', {val}', end="")
                     tokens = tokens[4:]
                 elif type == 'R':
                     # add the user index (decimal; UVAR range-checks it)
@@ -1832,13 +1834,13 @@ additional definitions (e.g. register names)
                     and int(tokens[i+1][1:], 16) == xt_execute
                 )
                 emits_data = ( # means the token emits .word or .byte
-                    token[0] in ('X', '#', '$', '^', 'F', 'B')
+                    token[0] in ('X', '#', '$', '^', '`', 'F', 'B')
                     and not is_string_literal
                     and token != "X00000000"
                     and not (token[0] == 'X' and is_symbol_execute)
                 )
                 if emits_data:
-                    directive = ".byte" if token[0] == '$' else ".word"
+                    directive = ".byte" if token[0] in ('$', '`') else ".word"
                     if directive != current_directive:
                         if current_directive is not None and output_line_open:
                             print()
@@ -1877,6 +1879,11 @@ additional definitions (e.g. register names)
                         print(f"{token[1:]}", end="")
                         if is_symbol_execute:
                             skip_next = True
+                        output_line_open = True
+                        separator = ", "
+                        last_output_was_label = False
+                    case '`':
+                        print(f"{token[1:]}", end="")
                         output_line_open = True
                         separator = ", "
                         last_output_was_label = False
