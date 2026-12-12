@@ -49,6 +49,9 @@ NOCODE "mtpause", MTPAUSE
     lw      t1, 0(t0)
     bnez    t1, MTPAUSE_done
 
+    lw      t2, USER_LINK(s6)
+    beq     t2, s6, MTPAUSE_done /* sole task in ring, no switch */
+
     csrr    t1, 0x800            /* save interrupt state */
     li      t0, 0x6000           /* disable...           */
     csrw    0x800, t0            /* ...                  */
@@ -59,7 +62,7 @@ NOCODE "mtpause", MTPAUSE
     sw      s3, USER_TOS(s6)
 
     /* switch to next task */
-    lw      s6, USER_LINK(s6)   
+    mv      s6, t2
 
     /* Load incoming state */
     lw      s4, USER_SP(s6)

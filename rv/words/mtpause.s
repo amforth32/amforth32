@@ -50,6 +50,9 @@ NOCODE "mtpause", MTPAUSE
     lw      t1, 0(t0)
     bnez    t1, MTPAUSE_done
 
+    lw      t0, USER_LINK(s6)
+    beq     t0, s6, MTPAUSE_done /* sole task in ring, no switch */
+
     csrrci  t1, mstatus, 0x8    /* t1 = old mstatus, then clear MIE (atomic) */
 
     sw      s4, USER_SP(s6)
@@ -58,7 +61,7 @@ NOCODE "mtpause", MTPAUSE
     sw      s3, USER_TOS(s6)
 
     /* Switch to next task */
-    lw      s6, USER_LINK(s6)   
+    mv      s6, t0
 
     /* Load incoming state */
     lw      s4, USER_SP(s6)

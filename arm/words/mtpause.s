@@ -54,6 +54,10 @@ NOCODE "mtpause", MTPAUSE
     cbnz    r0, MTPAUSE_done           @ in exception context, no yield
 .endif
 
+    ldr     r0, [UP, #USER_LINK]
+    cmp     r0, UP
+    beq     MTPAUSE_done               @ sole task in ring, no switch
+
 .if CORTEXM == YES
     mrs r1 , primask
     cpsid i
@@ -66,7 +70,7 @@ NOCODE "mtpause", MTPAUSE
     str TOS, [UP, #USER_TOS]
     
     @ Switch to next task
-    ldr UP, [UP, #USER_LINK]
+    mov UP, r0
     
     @ Load incoming state
     ldr DSP, [UP, #USER_SP]
