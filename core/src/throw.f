@@ -1,8 +1,5 @@
 \ # SPDX-License-Identifier: GPL-3.0-only
 
-:~ suspend
-    task.failed up@ symbol USER_STATUS + ! ;
-
 (   
     THROW restores the stack state to what it was when catch started executing.
     The DS will have the same depth but the contents will have been modified
@@ -23,7 +20,10 @@
             \ Return to the caller of CATCH because RS is restored
             \ to the state that existed when CATCH began execution
         else    \ unhandled throw
-            \ if not the operator suspend yourself
-            operator? not if suspend pause then
+            \ if not the operator mark failed, unlink from ring, and switch to next task
+            operator? not if
+                task.failed up@ symbol USER_STATUS + !
+                up@ task.next if up@ suspend task.load then
+            then
         then
     then ;
