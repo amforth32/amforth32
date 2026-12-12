@@ -20,6 +20,7 @@ import sys
 import os
 import re
 import html
+import textwrap
 import argparse
 
 def read_build_info():
@@ -117,6 +118,60 @@ def parse_categories(filepath):
             categories.append((current_category, current_words))
 
     return categories
+
+def parse_examples(filepath):
+    """
+    Parses a plain-text examples file mapping Forth words to example snippets.
+    Format:
+      ## comment lines (ignored)
+      word [word2 ...]
+          indented example line 1
+          indented example line 2
+    Returns a dictionary: { word_name: example_text }
+    """
+    examples = {}
+    if not filepath or not os.path.isfile(filepath):
+        return examples
+
+    current_words = []
+    current_lines = []
+
+    def flush():
+        if not current_words:
+            return
+        lines = list(current_lines)
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        if not lines:
+            return
+        body = textwrap.dedent('\n'.join(lines))
+        for word in current_words:
+            if word in examples:
+                examples[word] += '\n\n' + body
+            else:
+                examples[word] = body
+
+    with open(filepath, 'r') as f:
+        for raw_line in f:
+            line = raw_line.rstrip('\r\n')
+            if line.startswith('##'):
+                continue
+            if not line.strip():
+                if current_words:
+                    current_lines.append('')
+                continue
+            if line[0].isspace():
+                if current_words:
+                    current_lines.append(line)
+            else:
+                flush()
+                current_words = line.split()
+                current_lines = []
+        flush()
+
+    return examples
 
 def read_header_comment(location):
     """Return a multiline block comment immediately after a word header."""
@@ -306,17 +361,20 @@ def generate_refcard(categories_file, toc_file, nowords=False):
                 # Word in category but not in TOC
                 print(f"{word:<{w_name}} {'':<{w_sig}}")
 
-def generate_html_refcard(categories_file, toc_file, nowords=False):
+def generate_html_refcard(categories_file, toc_file, nowords=False, examples_file=None):
     categories = parse_categories(categories_file)
     words_db = parse_toc(toc_file, categories)
     categories = get_refcard_groups(categories, words_db, nowords)
     build_info = read_build_info()
     title = "AmForth32 Reference Card (NOWORDS)" if nowords else "AmForth32 Reference Card"
     
-    # Parse legend
+    # Parse legend and examples
     script_dir = os.path.dirname(os.path.abspath(__file__))
     legend_file = os.path.join(script_dir, "../core/dev/legend.md")
     legend = parse_legend_md(legend_file)
+    if examples_file is None:
+        examples_file = os.path.join(script_dir, "../core/dev/examples")
+    examples = parse_examples(examples_file)
     
     if not categories or not words_db:
         return
@@ -356,17 +414,36 @@ def generate_html_refcard(categories_file, toc_file, nowords=False):
                     sig = html.escape(data['parameter'])
                 desc = html.escape(data['description'])
                 loc = html.escape(data['location'])
-                long_description = ''
                 if data['header_comment']:
                     comment = html.escape(data['header_comment'])
-                    long_description = (
-                        ' <span class="long-description">'
-                        '<button type="button" class="long-description-toggle" '
-                        'aria-expanded="false" aria-label="Show long description">…</button>'
-                        f'<span class="long-description-tooltip" role="tooltip">{comment}</span>'
-                        '</span>'
+                    desc_cell = (
+                        f'<td class="tip-cell long-description" tabindex="0" aria-expanded="false">'
+                        f'<span class="tip-inner">'
+                        f'<span class="tip-label">{desc}</span>'
+                        f'<span class="tip-badge" aria-hidden="true">i</span>'
+                        f'</span>'
+                        f'<span class="tip-tooltip" role="tooltip">'
+                        f'<span class="tip-title"><span>Details</span></span>'
+                        f'{comment}</span></td>'
                     )
-                table.append(f'<tr><td title="{symbol}">{name}</td><td>{type}</td><td>{sig}</td><td>{desc}{long_description}</td><td class="location" data-copy-path="{loc}" tabindex="0" role="button" aria-label="Copy location {loc}" title="Click to copy">{loc}</td></tr>')
+                else:
+                    desc_cell = f'<td>{desc}</td>'
+                example_text = examples.get(word)
+                if example_text:
+                    ex_html = html.escape(example_text)
+                    word_cell = (
+                        f'<td class="tip-cell word-example" data-symbol="{symbol}" tabindex="0" aria-expanded="false">'
+                        f'<span class="tip-inner">'
+                        f'<span class="tip-label">{name}</span>'
+                        f'<span class="tip-badge" aria-hidden="true">ex</span>'
+                        f'</span>'
+                        f'<span class="tip-tooltip" role="tooltip">'
+                        f'<span class="tip-title"><span>Example</span><span class="word-symbol">{symbol}</span></span>'
+                        f'{ex_html}</span></td>'
+                    )
+                else:
+                    word_cell = f'<td title="{symbol}">{name}</td>'
+                table.append(f'<tr>{word_cell}<td>{type}</td><td>{sig}</td>{desc_cell}<td class="location" data-copy-path="{loc}" tabindex="0" role="button" aria-label="Copy location {loc}" title="Click to copy">{loc}</td></tr>')
             else:
                 name = html.escape(word)
                 table.append(f"<tr><td>{name}</td></tr>")
@@ -397,16 +474,18 @@ if __name__ == "__main__":
     # Default paths based on description
     script_dir = os.path.dirname(os.path.abspath(__file__))
     default_categories = os.path.join(script_dir, "../core/dev/categories")
+    default_examples = os.path.join(script_dir, "../core/dev/examples")
     
     parser = argparse.ArgumentParser(description="Generate AmForth reference card")
     parser.add_argument("toc_path", nargs='?', default="build/amforth.toc", help="Path to amforth.toc file")
     parser.add_argument("categories_path", nargs='?', default=default_categories, help="Path to categories file")
+    parser.add_argument("--examples", default=default_examples, help="Path to examples file")
     parser.add_argument("--html", action="store_true", help="Output in HTML format")
     parser.add_argument("--nowords", action="store_true", help="Include only NO-WORD definitions")
     
     args = parser.parse_args()
     
     if args.html:
-        generate_html_refcard(args.categories_path, args.toc_path, args.nowords)
+        generate_html_refcard(args.categories_path, args.toc_path, args.nowords, args.examples)
     else:
         generate_refcard(args.categories_path, args.toc_path, args.nowords)
