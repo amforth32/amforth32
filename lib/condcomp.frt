@@ -1,7 +1,8 @@
 \ SPDX-License-Identifier: GPL-3.0-only
 
 \ condcomp.frt: conditional compilation and interpretation loops
-\ (Forth 2012 tools extension). The core has [defined] and [undefined] only.
+\ (Forth 2012 tools extension). [defined] and [undefined] are in
+\ core/words/immediate.s.
 \
 \   flag [if] ... [else] ... [then]   either branch may span lines
 \   limit index [do] ... [loop]       interpreted loop: the whole loop on one
@@ -45,10 +46,10 @@
 
 \ [do] stack: index, limit and >in of each open loop, 3 cells per level
 variable [do]-stack #31 cells allot     \ 32 cells
-variable [do]-sp                        \ next free slot
+0 value [do]-sp                         \ next free slot; 0 at every start
 
-: [do]-push ( n -- ) [do]-sp @ cells [do]-stack + ! [do]-sp @ 1+ [do]-sp ! ;
-: [do]-pop ( -- n ) [do]-sp @ 1- dup [do]-sp ! cells [do]-stack + @ ;
+: [do]-push ( n -- ) [do]-sp cells [do]-stack + ! [do]-sp 1+ to [do]-sp ;
+: [do]-pop ( -- n ) [do]-sp 1- dup to [do]-sp cells [do]-stack + @ ;
 
 : [do] ( limit index -- )
   [do]-push                             \ index -> slot n
@@ -57,26 +58,26 @@ variable [do]-sp                        \ next free slot
 ; immediate
 
 : [loop]
-  [do]-sp @ 3 - cells [do]-stack + dup @ 1+ swap !    \ increment index
-  [do]-sp @ 3 - cells [do]-stack + @                  \ index < limit?
-  [do]-sp @ 2 - cells [do]-stack + @
+  [do]-sp 3 - cells [do]-stack + dup @ 1+ swap !      \ increment index
+  [do]-sp 3 - cells [do]-stack + @                    \ index < limit?
+  [do]-sp 2 - cells [do]-stack + @
   < if
-    [do]-sp @ 1- cells [do]-stack + @ >in !
+    [do]-sp 1- cells [do]-stack + @ >in !
   else
     [do]-pop drop [do]-pop drop [do]-pop drop
   then
 ; immediate
 
 : [+loop] ( step -- )
-  [do]-sp @ 3 - cells [do]-stack + dup @ rot + swap !
-  [do]-sp @ 3 - cells [do]-stack + @
-  [do]-sp @ 2 - cells [do]-stack + @
+  [do]-sp 3 - cells [do]-stack + dup @ rot + swap !
+  [do]-sp 3 - cells [do]-stack + @
+  [do]-sp 2 - cells [do]-stack + @
   < if
-    [do]-sp @ 1- cells [do]-stack + @ >in !
+    [do]-sp 1- cells [do]-stack + @ >in !
   else
     [do]-pop drop [do]-pop drop [do]-pop drop
   then
 ; immediate
 
-: [i] [do]-sp @ 3 - cells [do]-stack + @ ; immediate
-: [j] [do]-sp @ 6 - cells [do]-stack + @ ; immediate
+: [i] [do]-sp 3 - cells [do]-stack + @ ; immediate
+: [j] [do]-sp 6 - cells [do]-stack + @ ; immediate
