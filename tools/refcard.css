@@ -9,7 +9,6 @@
   --heading-border: #333;
   --link-color: #0969da;
   --tooltip-border: #888;
-  --hint-underline: #aaa;
   --row-hover: #f8f8f8;
   --btn-active-bg: #e6e6e6;
 }
@@ -26,7 +25,6 @@
   --heading-border: #cccccc;
   --link-color: #8ab4f8;
   --tooltip-border: #666;
-  --hint-underline: #666;
   --row-hover: #2a2a2a;
   --btn-active-bg: #3d3d3d;
 }
@@ -40,7 +38,6 @@
     --heading-border: #cccccc;
     --link-color: #8ab4f8;
     --tooltip-border: #666;
-    --hint-underline: #666;
     --row-hover: #2a2a2a;
     --btn-active-bg: #3d3d3d;
   }
@@ -84,43 +81,37 @@ h2 .back-top:hover { text-decoration: underline; }
   color: #287a37;
   font-size: 0.85em;
 }
-.long-description { position: relative; display: inline-block; }
-.long-description-toggle {
-  padding: 0 0.15em;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+.tip-cell { position: relative; cursor: help; }
+.tip-cell:hover { background-color: var(--row-hover); }
+.word-example { white-space: nowrap; }
+.tip-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6em;
 }
-.long-description-tooltip {
-  position: fixed;
-  z-index: 2;
-  left: 0;
-  top: 0;
-  display: block;
-  visibility: hidden;
-  width: max-content;
-  max-width: min(80em, calc(100vw - 16px));
-  max-height: 90vh;
-  overflow: auto;
-  box-sizing: border-box;
-  padding: 0.6em 0.75em;
-  border: 1px solid var(--tooltip-border);
-  border-radius: 4px;
-  background: var(--page-background);
-  color: var(--page-foreground);
-  box-shadow: 0 2px 8px #0003;
+.tip-badge {
+  flex-shrink: 0;
+  min-width: 1.1em;
+  text-align: center;
   font-family: monospace;
-  white-space: pre-wrap;
-  cursor: auto;
+  font-size: 0.75em;
+  line-height: 1.2;
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  color: var(--muted-foreground);
+  opacity: 0.7;
+  user-select: none;
 }
-.long-description:hover .long-description-tooltip,
-.long-description:focus-within .long-description-tooltip,
-.long-description.is-open .long-description-tooltip { visibility: visible; }
-.word-example { position: relative; cursor: help; }
-.word-example-label { border-bottom: 1px dotted var(--hint-underline); }
-.word-example-tooltip {
+.tip-cell:hover .tip-badge,
+.tip-cell:focus-within .tip-badge,
+.tip-cell.is-open .tip-badge {
+  opacity: 1;
+  color: var(--link-color);
+  border-color: var(--link-color);
+}
+.tip-tooltip {
   position: fixed;
   z-index: 2;
   left: 0;
@@ -145,7 +136,7 @@ h2 .back-top:hover { text-decoration: underline; }
   white-space: pre-wrap;
   cursor: auto;
 }
-.word-example-title {
+.tip-title {
   display: flex;
   justify-content: space-between;
   gap: 1.5em;
@@ -160,7 +151,7 @@ h2 .back-top:hover { text-decoration: underline; }
   border-bottom: 1px solid var(--border-color);
 }
 .word-symbol { font-family: monospace; font-weight: normal; text-transform: none; }
-.word-example:hover .word-example-tooltip,
-.word-example:focus-within .word-example-tooltip,
-.word-example.is-open .word-example-tooltip { visibility: visible; }
-.word-example.is-open .word-example-tooltip { pointer-events: auto; z-index: 3; }
+.tip-cell:hover .tip-tooltip,
+.tip-cell:focus-within .tip-tooltip,
+.tip-cell.is-open .tip-tooltip { visibility: visible; }
+.tip-cell.is-open .tip-tooltip { pointer-events: auto; z-index: 3; }

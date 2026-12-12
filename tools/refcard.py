@@ -414,29 +414,36 @@ def generate_html_refcard(categories_file, toc_file, nowords=False, examples_fil
                     sig = html.escape(data['parameter'])
                 desc = html.escape(data['description'])
                 loc = html.escape(data['location'])
-                long_description = ''
                 if data['header_comment']:
                     comment = html.escape(data['header_comment'])
-                    long_description = (
-                        ' <span class="long-description">'
-                        '<button type="button" class="long-description-toggle" '
-                        'aria-expanded="false" aria-label="Show long description">…</button>'
-                        f'<span class="long-description-tooltip" role="tooltip">{comment}</span>'
-                        '</span>'
+                    desc_cell = (
+                        f'<td class="tip-cell long-description" tabindex="0" aria-expanded="false">'
+                        f'<span class="tip-inner">'
+                        f'<span class="tip-label">{desc}</span>'
+                        f'<span class="tip-badge" aria-hidden="true">i</span>'
+                        f'</span>'
+                        f'<span class="tip-tooltip" role="tooltip">'
+                        f'<span class="tip-title"><span>Details</span></span>'
+                        f'{comment}</span></td>'
                     )
+                else:
+                    desc_cell = f'<td>{desc}</td>'
                 example_text = examples.get(word)
                 if example_text:
                     ex_html = html.escape(example_text)
                     word_cell = (
-                        f'<td class="word-example" data-symbol="{symbol}" tabindex="0" aria-expanded="false">'
-                        f'<span class="word-example-label">{name}</span>'
-                        f'<span class="word-example-tooltip" role="tooltip">'
-                        f'<span class="word-example-title"><span>Example</span><span class="word-symbol">{symbol}</span></span>'
+                        f'<td class="tip-cell word-example" data-symbol="{symbol}" tabindex="0" aria-expanded="false">'
+                        f'<span class="tip-inner">'
+                        f'<span class="tip-label">{name}</span>'
+                        f'<span class="tip-badge" aria-hidden="true">ex</span>'
+                        f'</span>'
+                        f'<span class="tip-tooltip" role="tooltip">'
+                        f'<span class="tip-title"><span>Example</span><span class="word-symbol">{symbol}</span></span>'
                         f'{ex_html}</span></td>'
                     )
                 else:
                     word_cell = f'<td title="{symbol}">{name}</td>'
-                table.append(f'<tr>{word_cell}<td>{type}</td><td>{sig}</td><td>{desc}{long_description}</td><td class="location" data-copy-path="{loc}" tabindex="0" role="button" aria-label="Copy location {loc}" title="Click to copy">{loc}</td></tr>')
+                table.append(f'<tr>{word_cell}<td>{type}</td><td>{sig}</td>{desc_cell}<td class="location" data-copy-path="{loc}" tabindex="0" role="button" aria-label="Copy location {loc}" title="Click to copy">{loc}</td></tr>')
             else:
                 name = html.escape(word)
                 table.append(f"<tr><td>{name}</td></tr>")

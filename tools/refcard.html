@@ -97,18 +97,14 @@ function positionTooltipAt(anchorEl, tooltip) {
     tooltip.style.left = `${left}px`;
     tooltip.style.top = `${top}px`;
 }
-function positionLongDescription(button) {
-    const tooltip = button.parentElement.querySelector('.long-description-tooltip');
-    positionTooltipAt(button, tooltip);
-}
-function positionWordExample(cell) {
-    const tooltip = cell.querySelector('.word-example-tooltip');
+function positionTipCell(cell) {
+    const tooltip = cell.querySelector('.tip-tooltip');
     if (!tooltip) return;
-    const label = cell.querySelector('.word-example-label') || cell;
-    positionTooltipAt(label, tooltip);
+    const anchor = cell.querySelector('.tip-label') || cell;
+    positionTooltipAt(anchor, tooltip);
 }
-function closeWordExamples(exceptCell) {
-    document.querySelectorAll('.word-example.is-open').forEach(openCell => {
+function closeTipCells(exceptCell) {
+    document.querySelectorAll('.tip-cell.is-open').forEach(openCell => {
         if (openCell !== exceptCell) {
             openCell.classList.remove('is-open');
             openCell.setAttribute('aria-expanded', 'false');
@@ -116,61 +112,40 @@ function closeWordExamples(exceptCell) {
     });
 }
 document.addEventListener('pointerover', event => {
-    const button = event.target.closest('.long-description-toggle');
-    if (button) positionLongDescription(button);
-    const cell = event.target.closest('.word-example');
-    if (cell && !event.target.closest('.word-example-tooltip')) positionWordExample(cell);
+    const cell = event.target.closest('.tip-cell');
+    if (cell && !event.target.closest('.tip-tooltip')) positionTipCell(cell);
 });
 document.addEventListener('focusin', event => {
-    const button = event.target.closest('.long-description-toggle');
-    if (button) positionLongDescription(button);
-    const cell = event.target.closest('.word-example');
-    if (cell) positionWordExample(cell);
+    const cell = event.target.closest('.tip-cell');
+    if (cell) positionTipCell(cell);
 });
 document.addEventListener('click', event => {
-    if (event.target.closest('.word-example-tooltip')) return;
-    const button = event.target.closest('.long-description-toggle');
-    const cell = event.target.closest('.word-example');
-    document.querySelectorAll('.long-description-toggle[aria-expanded="true"]').forEach(openButton => {
-        if (openButton !== button) {
-            openButton.setAttribute('aria-expanded', 'false');
-            openButton.parentElement.classList.remove('is-open');
-        }
-    });
-    closeWordExamples(cell);
-    if (button) {
-        const isOpen = button.getAttribute('aria-expanded') === 'true';
-        button.setAttribute('aria-expanded', String(!isOpen));
-        button.parentElement.classList.toggle('is-open', !isOpen);
-        if (!isOpen) positionLongDescription(button);
-    }
+    if (event.target.closest('.tip-tooltip')) return;
+    const cell = event.target.closest('.tip-cell');
+    closeTipCells(cell);
     if (cell) {
         const isOpen = cell.classList.contains('is-open');
         cell.classList.toggle('is-open', !isOpen);
         cell.setAttribute('aria-expanded', String(!isOpen));
-        if (!isOpen) positionWordExample(cell);
+        if (!isOpen) positionTipCell(cell);
     }
 });
 document.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
-        document.querySelectorAll('.long-description-toggle[aria-expanded="true"]').forEach(button => {
-            button.setAttribute('aria-expanded', 'false');
-            button.parentElement.classList.remove('is-open');
-        });
-        closeWordExamples(null);
-        if (document.activeElement && document.activeElement.closest('.word-example')) {
+        closeTipCells(null);
+        if (document.activeElement && document.activeElement.closest('.tip-cell')) {
             document.activeElement.blur();
         }
         return;
     }
-    const cell = event.target.closest('.word-example');
+    const cell = event.target.closest('.tip-cell');
     if (cell && (event.key === 'Enter' || event.key === ' ')) {
         event.preventDefault();
         const isOpen = cell.classList.contains('is-open');
-        closeWordExamples(cell);
+        closeTipCells(cell);
         cell.classList.toggle('is-open', !isOpen);
         cell.setAttribute('aria-expanded', String(!isOpen));
-        if (!isOpen) positionWordExample(cell);
+        if (!isOpen) positionTipCell(cell);
     }
 });
 </script>
