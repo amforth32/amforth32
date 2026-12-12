@@ -2,7 +2,7 @@
 
 /* tasks: 8 (core default 4): operator, LED 1, USB 2, Wi-Fi drain 3, 4..7
    free. Every task area and its initialisation follow TASKN (core/amforth32.s
-   .rept TASKN; init-user via init-ram; taskn). 1560 bytes each. */
+   .rept TASKN; init-user via init-ram; taskn). 1820 bytes each. */
 .set TASKN , 8
 
 /* rampool (value pool, vp0..vp.max): 32K (core default 8K) */
@@ -11,6 +11,10 @@
 /* return stack: 256 cells (core default 40) for nested includes
    (lib/fs.frt fs.included; newpico2.md decision 24) */
 .equ returnstack_size, 256 * cellsize
+
+/* hold buffer (pictured numeric output, per task): 256 bytes (core
+   default 68) to format whole lines and fields for the network */
+.equ hold_size, 256
 
 /* SysTick counts the processor clock (CLKSOURCE = 1, set by systick.init) */
 .equ SYSTICK_TICKS_PER_MS, CLK_SYS_HZ / 1000
