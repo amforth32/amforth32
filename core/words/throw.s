@@ -2,12 +2,6 @@
 
 # SPDX-License-Identifier: GPL-3.0-only
 
-# :~ suspend
-NOCOLON "suspend", SUSPEND
-    # task.failed up@ symbol USER_STATUS + ! ;
-    .word XT_TASKDOTFAILED, XT_UP_FETCH, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE, XT_EXIT
-END SUSPEND
-
 #======================================================================
 # : throw \# ( k*x n -- k*x | i*x n ) if n !=0 jump to just after corresponding CATCH
 COLON "throw", THROW /* ( k*x n -- k*x | i*x n ) if n !=0 jump to just after corresponding CATCH */
@@ -41,9 +35,16 @@ COLON "throw", THROW /* ( k*x n -- k*x | i*x n ) if n !=0 jump to just after cor
         # else    \ unhandled throw
         .word XT_DOBRANCH, 3f
 2: 
-            # \ if not the operator suspend yourself
-            # operator? not if suspend pause then
-            .word XT_OPERATORQ, XT_NOT, XT_DOCONDBRANCH, 4f, XT_SUSPEND, XT_PAUSE
+            # \ if not the operator mark failed, unlink from ring, and switch to next task
+            # operator? not if
+            .word XT_OPERATORQ, XT_NOT, XT_DOCONDBRANCH, 4f
+                # task.failed up@ symbol USER_STATUS + !
+                .word XT_TASKDOTFAILED, XT_UP_FETCH, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE
+                # up@ task.next if up@ suspend task.load then
+                .word XT_UP_FETCH, XT_TASKDOTNEXT, XT_DOCONDBRANCH, 5f
+                    .word XT_UP_FETCH, XT_SUSPEND, XT_TASK_LOAD
+5: 
+            # then
 4: 
         # then
 3:  # then ;

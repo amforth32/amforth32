@@ -14,6 +14,22 @@ NOCODE "task.save", TASK_SAVE /* ( -- ) save current task state into UA */
     NEXT
 END TASK_SAVE
 
+NOCODE "task.load", TASK_LOAD /* ( taddr -- ) switch to task at taddr */
+.if CORTEXM == YES
+    mrs r1 , primask
+    cpsid i
+.endif
+    mov UP, TOS
+    ldr DSP, [UP, #USER_SP]
+    ldr sp,  [UP, #USER_RP]
+    ldr FIP, [UP, #USER_IP]
+    ldr TOS, [UP, #USER_TOS]
+.if CORTEXM == YES
+    msr primask , r1
+.endif
+    NEXT
+END TASK_LOAD
+
 NOCODE "task.save.trace", TASK_SAVE_TRACE /* ( -- ) save current task return stack */
 /*
     The stack is copied into shared trace_stack, so backtrace should be generated promptly
@@ -38,6 +54,10 @@ NOCODE "mtpause", MTPAUSE
     cbnz    r0, MTPAUSE_done           @ in exception context, no yield
 .endif
 
+    ldr     r0, [UP, #USER_LINK]
+    cmp     r0, UP
+    beq     MTPAUSE_done               @ sole task in ring, no switch
+
 .if CORTEXM == YES
     mrs r1 , primask
     cpsid i
@@ -49,12 +69,8 @@ NOCODE "mtpause", MTPAUSE
     str FIP, [UP, #USER_IP]
     str TOS, [UP, #USER_TOS]
     
-    @ Find next awake task
-MTPAUSE_loop:
-    ldr UP, [UP, #USER_LINK]
-    ldr r0, [UP, #USER_STATUS]
-    cmp r0, #0
-    bne MTPAUSE_loop
+    @ Switch to next task
+    mov UP, r0
     
     @ Load incoming state
     ldr DSP, [UP, #USER_SP]
