@@ -15,22 +15,12 @@
 4 constant temp.task#
 #2000 constant temp.period              \ ms between updates
 variable temp.seq
-variable temp.buf  3 cells allot        \ the name, 16 bytes
 variable temp.data                      \ sequence, temperature lo, hi
 
-\ No <# #> here: the hold buffer (HLD) is shared by all tasks, and the
-\ operator's . or type pauses in emit half way through using it.
-variable temp.n
-: temp.c, ( c -- )  temp.buf temp.n @ + c!  1 temp.n +! ;
-: temp.d, ( n -- )  [char] 0 + temp.c, ;   \ one digit
-: temp.name ( t10 -- c-addr u )  \ "AmForth 26.7C" in temp.buf
-  s" AmForth " temp.buf swap move  8 temp.n !
-  dup 0< if [char] - temp.c, negate then
-  #10 /mod                                  ( tenths whole )
-  dup #100 / ?dup if temp.d, then
-  dup 9 > if dup #10 / #10 mod temp.d, then
-  #10 mod temp.d,  [char] . temp.c,  temp.d,  [char] C temp.c,
-  temp.buf temp.n @ ;
+\ Pictured output is safe in a task: each task has its own hold buffer.
+: temp.name ( t10 -- c-addr u )  \ "AmForth 26.7C" in this task's hold buffer
+  dup abs 0 <#  [char] C hold  #  [char] . hold  #s  rot sign
+  s" AmForth " holds  #> ;
 : temp.data! ( t10 -- )  \ next sequence number, the temperature
   temp.seq @ 1+ $ff and dup temp.seq !  temp.data c!
   dup temp.data 1+ c!  8 rshift temp.data 2 + c! ;
