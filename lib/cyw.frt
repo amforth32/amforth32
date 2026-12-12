@@ -626,18 +626,15 @@ variable led.errors   \ gpioout ioctls that failed
 : led.init ( -- )  \ start the chip if it is not running (stops BT), LED off
   cyw.up? 0= if cyw.up cyw.wifi.drain then  -led ;
 : led.step ( f -- )  cyw.up? if cyw.led else drop then ;  \ skipped while chip down
+1 constant led.task#
 : led-task ( -- )  \ task: flash the LED at 2 Hz, silent (see demo)
   begin  true led.step #250 ms  false led.step #250 ms  again ;
 : led.on ( -- )  \ start blinking: chip up, led-task as task 1, multitasking on
-  1 task.active? if exit then
-  led.init  ['] led-task 1 task!  1 +task  multi ;
+  led.task# task.active? if exit then
+  led.init  ['] led-task led.task# task!  led.task# +task  multi ;
 : led.off ( -- )  \ stop blinking, LED off (+led / -led switch the LED itself)
-  1 cyw.-task  -led ;
-: demo ( -- )  \ power-up demo: chip, BT advertising "AmForth", LED blinking (task 1)
-  1 task.active? if exit then
-  cyw.lock release   \ nothing holds it yet (RAM is cleared at reset)
-  cyw.up  cyw.wifi.drain  cyw.bt.up
-  cyw.hci.reset cyw.hci.done drop  cyw.le.adv-on drop  led.on ;
+  led.task# cyw.-task  -led ;
+
 
 \ --- cyw.wl: Wi-Fi radio, user words (stage N) ------------------------------
 \ The cyw.wifi. words below return flags; these throw (core/words/throwerr.s):
@@ -703,7 +700,9 @@ variable cyw.wl.cc  2 cells allot          \ 12 bytes
   cyw.wl.buf #28 0 fill  cyw.wl.buf #28 s" bsscfg:event_msgs" cyw.wifi.iovar! cyw.wl.ok ;
 : cyw.wl.up ( -- )  \ Wi-Fi radio up: CLM, country (XX unless set), WLC_UP
   cyw.up? 0= if #-268 throw then  cyw.wl.up? if exit then
-  cyw.wl.clm  0 s" bus:txglom" cyw.wl.u32!  cyw.wl.country-apply
+  \ frames left from cyw.bt.up / led.on would be read as the first reply
+  \ (status -1, -267 at power-up): drain them first
+  cyw.wifi.drain  cyw.wl.clm  0 s" bus:txglom" cyw.wl.u32!  cyw.wl.country-apply
   0 cyw.wlc.set-antdiv cyw.wl.cmd!  cyw.wl.events-off
   cyw.wlc.up cyw.wl.cmd  #50 ms
   1 cyw.wlc.set-gmode cyw.wl.cmd!  0 cyw.wlc.set-band cyw.wl.cmd!  true cyw.wl.radio ! ;

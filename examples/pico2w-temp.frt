@@ -4,7 +4,8 @@
 \ $FFFF (reserved for tests), a sequence byte, the temperature in tenths of
 \ a degree C (signed 16-bit, little-endian; 0B01 = $010B = 26.7 C).
 \
-\ Needs cyw.frt with BT advertising on (boot.frt's demo) and adc.frt.
+\ Needs cyw.frt with BT advertising on (demo, lib/pico2w-demo.frt) and
+\ adc.frt. The power-up demo runs it: stored as temp.frt in the archive.
 \
 \   temp.on      task 4 reads and updates every 2 s
 \   temp.off     stop; the advert is "AmForth" again
