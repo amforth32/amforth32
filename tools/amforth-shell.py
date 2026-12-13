@@ -119,6 +119,12 @@
 #       is used as given, a bare name through the search path (AMFORTH_LIB),
 #       which skips build/ and toolchain/. Needs the fs words in the target.
 #
+#   #fsformat
+#       Empty the target's file system (fs.format), without asking; then
+#       fs.check must report 0 entries. With #fsappend lines after it, an
+#       upload file rebuilds the file system over the console (e.g.
+#       lib/pico2w-fs.frt).
+#
 #   #cd <dir>
 #       Change the current local directory to the location specified.
 #       During uploads, this directive affects the current file and
@@ -447,13 +453,14 @@ class AMForth(object):
 
     amforth_error_cre = re.compile(r" \?\? -\d+ \d+ \r\n> $")
     upload_directives = [
-        "#cd", "#require", "#include", "#fsappend", "#directive",
+        "#cd", "#require", "#include", "#fsappend", "#fsformat", "#directive",
         "#ignore-error", "#ignore-error-next", "#error-on-output", "#expect-output-next",
         "#string-start-word", "#quote-char-word",
         "#timeout", "#timeout-next", "#interact", "#exit"
         ]
     interact_directives = [
-        "#cd", "#edit", "#require", "#include", "#fsappend", "#directive",
+        "#cd", "#edit", "#require", "#include", "#fsappend", "#fsformat",
+        "#directive",
         "#ignore-error", "#error-on-output", "#string-start-word", "#quote-char-word",
         "#timeout", "#timeout-next", "#update-words", "#exit",
         "#update-cpu", "#update-files" , "#stack", "#show-symbols", "#transpile"
@@ -1064,6 +1071,30 @@ additional definitions (e.g. register names)
         self.progress_callback("Information", None, "%s: %d bytes in %.1f s"
             % (name, len(data), (datetime.now() - start).total_seconds()))
 
+    def fs_format(self, arg):
+        """#fsformat: empty the target's file system (fs.format, lib/fs.frt).
+
+        No confirmation. fs.format takes seconds (5 s for 1M on the Pico 2
+        W), so the read timeout is at least 30 s for it; fs.check must
+        then report 0 entries with the free space erased.
+        """
+        if arg.strip():
+            raise AMForthException("usage: #fsformat")
+        self.find_prompt()
+        timeout = self._serialconn.timeout
+        self._serialconn.timeout = max(timeout or 0, 30.0)
+        start = datetime.now()
+        try:
+            self._fs_command("fs.format")
+        finally:
+            self._serialconn.timeout = timeout
+        check = self._fs_command("fs.check")
+        if not check.startswith("0 entries") or "NOT erased" in check:
+            raise AMForthException("fsformat: fs.check says: " + check)
+        self.progress_callback("Information", None,
+            "file system formatted in %.1f s"
+            % (datetime.now() - start).total_seconds())
+
     def upload_file(self, filename, install=False, fpath=None):
         """Upload one Forth file while isolating file-scoped behavior.
 
@@ -1426,6 +1457,12 @@ additional definitions (e.g. register names)
         elif directive == "#fsappend":
             try:
                 self.fs_append(directive_arg)
+            except AMForthException as e:
+                self.progress_callback("Error", None, str(e))
+                raise
+        elif directive == "#fsformat":
+            try:
+                self.fs_format(directive_arg)
             except AMForthException as e:
                 self.progress_callback("Error", None, str(e))
                 raise

@@ -7,6 +7,9 @@
 #   lib/fs.frt has #128 nvariable tar.hbuf, the count was dropped)
 # - tar.sline: VARIABLE -> NVARIABLE "tar.sline", TARDOTSLINE, 16 (lib/fs.frt
 #   #16 nvariable tar.sline; 4 bytes would let tar.h, overwrite RAM)
+# - tar.format: 0 tar.shdr ! added by hand (13 Dec 2026), not transpiled;
+#   lib/fs.frt has it, with the streaming state variables moved above
+#   tar.format (here they stay further down: labels resolve forward)
 
 # SPDX-License-Identifier: GPL-3.0-only
 # lib/fs.frt: flash file system words, Forth prototype for core (filesys.md)
@@ -781,9 +784,15 @@ COLON "tar.free", TARDOTFREE
 END TARDOTFREE
 
 # ================================================================================
-# : tar.format ( -- ) fs.end fs.start ?do i flash.erase flash.page +loop ;
+# : tar.format ( -- )
+#    0 tar.shdr !
+#    fs.end fs.start ?do i flash.erase flash.page +loop ;
 # ================================================================================
 COLON "tar.format", TARDOTFORMAT
+/*
+   empty the area; an append left open (interrupted transfer) is dropped
+*/
+.word XT_ZERO, XT_TARDOTSHDR, XT_STORE
 .word XT_FS_END, XT_FS_START, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
 2: .word XT_I, XT_FLASH_ERASE, XT_FLASH_PAGE, XT_DOPLUSLOOP, 2b
 1: .word XT_EXIT

@@ -281,7 +281,17 @@ variable tar.bad
 
 : tar.free ( -- u ) fs.end tar.end - tar.blk - #-512 and 0 max ;
 
-: tar.format ( -- ) fs.end fs.start ?do i flash.erase flash.page +loop ;
+\ streaming append state (tar.open tar.h, tar.close, below; tar.add refuses
+\ while an append is open; tar.format drops an open append)
+variable tar.shdr                          \ header address, 0: none open
+variable tar.sdst                          \ next address to program
+variable tar.sleft                         \ bytes still to come
+#16 nvariable tar.sline                    \ one decoded line, up to 64 bytes
+
+\ empty the area; an append left open (interrupted transfer) is dropped
+: tar.format ( -- )
+   0 tar.shdr !
+   fs.end fs.start ?do i flash.erase flash.page +loop ;
 
 \ all len bytes at addr are erased
 : tar.erased? ( addr len -- f )
@@ -327,13 +337,6 @@ variable tar.bad
    s" root" tar.hbuf #297 + swap move          \ gname
    tar.hbuf #148 + #8 bl fill                   \ checksum: 6 digits NUL space
    tar.hbuf #512 tar.bsum tar.hbuf #148 + #7 tar.!oct ;
-
-\ streaming append state (tar.open tar.h, tar.close, below; tar.add refuses
-\ while an append is open)
-variable tar.shdr                          \ header address, 0: none open
-variable tar.sdst                          \ next address to program
-variable tar.sleft                         \ bytes still to come
-#16 nvariable tar.sline                    \ one decoded line, up to 64 bytes
 
 \ append a regular file entry; an older entry of the same name is hidden
 \ The data is written first and the header last: until the header is
