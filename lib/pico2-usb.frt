@@ -12,7 +12,7 @@
 \ by SET_CONFIGURATION.
 \ S2: 256-byte rings, EP2 OUT / IN data, usb-key? usb-key usb-emit? usb-emit.
 \ S3: the operator on UART and USB at once (usb.start / usb.stop), usb-task
-\ (task 2) polls while the operator pauses; multi.
+\ (task 1) polls while the operator pauses; multi.
 
 decimal
 
@@ -390,10 +390,10 @@ variable usb.s-emit
 
 \ --- start / stop the dual operator ----------------------------------------
 
-2 constant usb.task#
+1 constant usb.task#
 : usb-task ( -- )  begin usb.poll pause again ;  \ keeps USB serviced in pauses
 : usb.started? ( -- f )  ['] key defer@ ['] usb.op-key = ;
-: usb.start ( -- )  \ USB up, usb-task (task 2), multi, operator on both
+: usb.start ( -- )  \ USB up, usb-task (task 1), multi, operator on both
   usb.started? if exit then
   ['] key? defer@ usb.s-key? !  ['] key defer@ usb.s-key !
   ['] emit? defer@ usb.s-emit? !  ['] emit defer@ usb.s-emit !

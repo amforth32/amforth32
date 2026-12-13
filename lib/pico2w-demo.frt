@@ -3,9 +3,9 @@
 \ another file: make uf2 DEMO_SRC=<file> (it must define demo).
 \
 \ Task slots (TASKN 8):
-\   0  operator      the prompt (UART, and USB once usb.start has run)
-\   1  led.task#     LED blinks at 2 Hz                 led.on   cyw.frt
-\   2  usb.task#     USB console                        usb.start usb.frt
+\   0  operator      the prompt (UART and USB)
+\   1  usb.task#     USB console                        usb.start (turnkey)
+\   2  led.task#     LED blinks at 2 Hz                 led.on   cyw.frt
 \   3  cyw.wl.task#  reads the chip's Wi-Fi frames      wifi.on  (below)
 \   4  temp.task#    temperature in the BT advert       temp.on  temp.frt
 \   5-7              free
@@ -32,8 +32,7 @@
 : wifi.off ( -- )  cyw.wl.ap.off ;   \ network down, task 3 stopped
 
 : demo ( -- )  \ power-up demo
-  usb.start      \ task 2: USB console first, so it is there whatever follows
   chip.on        \ chip and Bluetooth
-  led.on         \ task 1: LED
+  led.on         \ task 2: LED
   temp.on        \ task 4: temperature advert
   wifi.on ;      \ task 3: WPA2 network

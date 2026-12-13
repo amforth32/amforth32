@@ -84,7 +84,7 @@ FSFLASH_SIZE := 0x100000
 FS_TAR ?= build/fs.tar
 # Default contents (FS_FILES not given): the CYW43439 firmware files and their
 # licence (from CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt,
-# lib/pico2-usb.frt as usb.frt, lib/pico2-gpio.frt as gpio.frt,
+# lib/pico2-gpio.frt as gpio.frt,
 # lib/pico2-adc.frt as adc.frt, examples/pico2w-temp.frt as temp.frt,
 # DEMO_SRC as demo.frt (what the board does at power-up; default
 # lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at
@@ -98,7 +98,7 @@ FS_ROOT := build/fsroot
 DEMO_SRC ?= $(AMFORTH)/lib/pico2w-demo.frt
 ifeq ($(strip $(FS_FILES)),)
 FS_DIR := $(FS_ROOT)
-FS_FILES := $(CYW_FW_FILES) cyw.frt usb.frt gpio.frt adc.frt temp.frt demo.frt boot.frt
+FS_FILES := $(CYW_FW_FILES) cyw.frt gpio.frt adc.frt temp.frt demo.frt boot.frt
 FS_PREP := fs-root
 else
 FS_DIR ?= .
@@ -118,7 +118,6 @@ fs-root:
 	mkdir -p $(FS_ROOT)
 	cp $(addprefix $(CYW_FW_DIR)/,$(CYW_FW_FILES)) $(FS_ROOT)/
 	cp $(AMFORTH)/lib/cyw.frt $(FS_ROOT)/cyw.frt
-	cp $(AMFORTH)/lib/pico2-usb.frt $(FS_ROOT)/usb.frt
 	cp $(AMFORTH)/lib/pico2-gpio.frt $(FS_ROOT)/gpio.frt
 	cp $(AMFORTH)/lib/pico2-adc.frt $(FS_ROOT)/adc.frt
 	cp $(AMFORTH)/examples/pico2w-temp.frt $(FS_ROOT)/temp.frt

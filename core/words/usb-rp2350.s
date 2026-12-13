@@ -24,7 +24,7 @@
 # by SET_CONFIGURATION.
 # S2: 256-byte rings, EP2 OUT / IN data, usb-key? usb-key usb-emit? usb-emit.
 # S3: the operator on UART and USB at once (usb.start / usb.stop), usb-task
-# (task 2) polls while the operator pauses; multi.
+# (task 1) polls while the operator pauses; multi.
 
 # decimal
 
@@ -1231,9 +1231,9 @@ END USBDOTLOGDOT
 # --- start / stop the dual operator ----------------------------------------
 
 # ================================================================================
-# 2 constant usb.task#
+# 1 constant usb.task#
 # ================================================================================
-CONSTANT "usb.task#", USBDOTTASKHASH, 0x2
+CONSTANT "usb.task#", USBDOTTASKHASH, 0x1
 END USBDOTTASKHASH
 # ================================================================================
 # : usb-task ( -- )  begin usb.poll pause again ;  \ keeps USB serviced in pauses
@@ -1248,9 +1248,9 @@ COLON "usb.started?", USBDOTSTARTEDQ
 .word XT_DOXLITERAL, XT_KEY, XT_DEFER_FETCH, XT_DOXLITERAL, XT_USBDOTOPMINUSKEY, XT_EQUAL, XT_EXIT
 END USBDOTSTARTEDQ
 # ================================================================================
-# : usb.start ( -- )  \ USB up, usb-task (task 2), multi, operator on both
+# : usb.start ( -- )  \ USB up, usb-task (task 1), multi, operator on both
 # ================================================================================
-COLON "usb.start", USBDOTSTART /* ( -- ) USB up, usb-task (task 2), multi, operator on both */
+COLON "usb.start", USBDOTSTART /* ( -- ) USB up, usb-task (task 1), multi, operator on both */
     # usb.started? if exit then
     .word XT_USBDOTSTARTEDQ, XT_DOCONDBRANCH, 1f, XT_FINISH
 1: 

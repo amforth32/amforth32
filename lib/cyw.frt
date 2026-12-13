@@ -626,10 +626,10 @@ variable led.errors   \ gpioout ioctls that failed
 : led.init ( -- )  \ start the chip if it is not running (stops BT), LED off
   cyw.up? 0= if cyw.up cyw.wifi.drain then  -led ;
 : led.step ( f -- )  cyw.up? if cyw.led else drop then ;  \ skipped while chip down
-1 constant led.task#
+2 constant led.task#
 : led-task ( -- )  \ task: flash the LED at 2 Hz, silent (see demo)
   begin  true led.step #250 ms  false led.step #250 ms  again ;
-: led.on ( -- )  \ start blinking: chip up, led-task as task 1, multitasking on
+: led.on ( -- )  \ start blinking: chip up, led-task as task 2, multitasking on
   led.task# task.active? if exit then
   led.init  ['] led-task led.task# task!  led.task# +task  multi ;
 : led.off ( -- )  \ stop blinking, LED off (+led / -led switch the LED itself)
