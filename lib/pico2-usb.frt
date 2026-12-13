@@ -75,26 +75,31 @@ variable usb.ep0.pid               \ next IN packet DATA1?
 variable usb.ep0.zlp               \ a zero-length packet ends the data stage
 variable usb.ep0.data?             \ IN data stage running (status OUT follows)
 variable usb.ep0.out-req           \ OUT data stage running for this request
-variable usb.line-coding  cell allot \ CDC: baud (32), stop bits, parity, data bits
+2 nvariable usb.line-coding         \ CDC: baud (32), stop bits, parity, data bits
 variable usb.lines                 \ CDC: DTR bit 0, RTS bit 1
-variable usb.pkt 8 cell- allot             \ copy of the last setup packet
-variable usb.str-buf #64 cell- allot        \ string descriptor, built on request
+2 nvariable usb.pkt                \ copy of the last setup packet (8 bytes)
+#16 nvariable usb.str-buf          \ string descriptor, built on request (64 bytes)
 
 \ rings: in / out are free-running counters, index = counter and 255
 #256 constant usb.ring#
-variable usb.rx #256 cell- allot            \ received from the host (EP2 OUT)
-variable usb.tx #256 cell- allot            \ to the host (EP2 IN)
-variable usb.rx.in   variable usb.rx.out
-variable usb.tx.in   variable usb.tx.out
+#64 nvariable usb.rx               \ received from the host (EP2 OUT), 256 bytes
+#64 nvariable usb.tx               \ to the host (EP2 IN), 256 bytes
+variable usb.rx.in
+variable usb.rx.out
+variable usb.tx.in
+variable usb.tx.out
 variable usb.out.pid               \ EP2 OUT: next packet DATA1?
 variable usb.out.armed             \ EP2 OUT buffer handed to the controller
 variable usb.in.pid                \ EP2 IN: next packet DATA1?
 variable usb.in.busy               \ EP2 IN packet not yet taken by the host
 variable usb.in.zlp                \ last packet was 64 bytes: a ZLP ends it
 
-variable usb.n.reset   variable usb.n.setup   variable usb.n.stall
-variable usb.n.in      variable usb.n.out
-variable usb.log #64 cells cell- allot      \ first 32 setup packets, 2 cells each
+variable usb.n.reset
+variable usb.n.setup
+variable usb.n.stall
+variable usb.n.in
+variable usb.n.out
+#64 nvariable usb.log              \ first 32 setup packets, 2 cells each
 variable usb.log#
 
 \ --- helpers -------------------------------------------------------------
@@ -328,8 +333,10 @@ create usb.lang  4 c, 3 c, $09 c, $04 c,       \ string 0: English (US)
 
 \ --- operator on UART and USB at once ------------------------------------
 
-variable usb.s-key?   variable usb.s-key    \ the actions before usb.start
-variable usb.s-emit?  variable usb.s-emit
+variable usb.s-key?                \ the actions before usb.start
+variable usb.s-key
+variable usb.s-emit?
+variable usb.s-emit
 : usb.op-key? ( -- f )  usb.s-key? @ execute  usb-key? or ;
 : usb.op-key ( -- c )  \ from whichever side has a character
   begin

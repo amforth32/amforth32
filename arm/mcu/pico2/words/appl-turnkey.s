@@ -8,6 +8,10 @@ COLON "appl-turnkey", APPLTURNKEY /* ( -- ) default turnkey: console init and ba
   .word XT_SPACE, XT_ENV_BOARD, XT_TYPE, XT_CR
   .word XT_ENV_DOT_BUILD
 
+  /* USB console before boot.frt: there without a file system, and the
+     key wait below listens on USB too (core/words/usb-rp2350.s) */
+  .word XT_USBDOTSTART
+
   /* boot.frt from the file system, unless a key within 2 s (words/fs-boot.s) */
   .word XT_FSDOTBOOT
 

@@ -6,6 +6,7 @@
 .include "words/wordswap.s"
 .include "words/fs.s"          # core: fs.start, fs.end (FSFLASH in pico2.ld)
 .include "words/fslib.s"       # core: fs. words, transpiled from lib/fs.frt
+.include "words/usb-rp2350.s"  # core: USB console (RP2350 only), from lib/pico2-usb.frt
 .include "words/fs-boot.s"     # fs.boot: boot.frt at power-up (turnkey)
 .include "words/flash-prims.s" # (n!i) (flash.erase) flash.id: RAM routine words/flash.k
 .include "words/irq.s"         # irq.on irq.off irq.pending?: trap! slots (Hazard3 meiea, mie)
