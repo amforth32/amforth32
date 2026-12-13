@@ -50,7 +50,7 @@ fs:
 fs-clean:
 	rm -f $(FS_TAR)
 
-# Time allowed for fs-test (QEMU never exits, so a run lasts this long).
+# Maximum time allowed for fs-test (stops early once TESTS FINISHED is seen).
 # Independent of TIMEOUT for make tests / make test: make fs-test FS_TIMEOUT=20s
 FS_TIMEOUT ?= 20s
 

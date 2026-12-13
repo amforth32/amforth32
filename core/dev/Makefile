@@ -203,7 +203,7 @@ build/%.sym: build/%.elf
 clean:
 	rm -f build/* words/build-info.s
 
-.PHONY: buildinfo clean config shell tests
+.PHONY: buildinfo clean config shell test tests
 
 ## Make distribution tarball for the target (expects VERSION and DIST_TARGET)
 dist: all
@@ -240,8 +240,9 @@ endif
 # Requires WANT_IGNORECASE, because the standard tests
 # are in all caps and all AmForth words are in lowercase;
 # `WANT_IGNORECASE=1 make all` should do it.
-# Uses timeout command to terminate QEMU, because there is no way
-# to do it from the inside, i.e. from AmForth running in it.
+# Uses tools/run-qemu-tests.py to observe QEMU output, stop QEMU once
+# `TESTS FINISHED` is seen, enforce TIMEOUT as an upper bound, save
+# build/tests.log, and summarize test results.
 # WARNING: some of the tests can run destructive operations,
 # don't run against real MCUs without reviewing the tests.
 SKIP_OPTS := -w -E --no-line-commands -x assembler-with-cpp -DTARGET_$(TARGET)
@@ -250,28 +251,25 @@ SKIP_OPTS += -DIRQ_HAMMER
 endif
 SKIP := $(PP) $(SKIP_OPTS)
 QEMU_TESTS ?= $(QEMU) -display none -serial stdio
+QEMU_TEST_RUN = $(AMFORTH)/tools/run-qemu-tests.py \
+	--timeout $(TIMEOUT) --input build/tests.frt --log build/tests.log \
+	-- $(QEMU_TESTS)
 ## Run standard tests, output failures and summarize the results (QEMU only)
-tests: TIMEOUT ?= 10s
+tests: TIMEOUT ?= 30s
 tests:
 	$(SKIP) -I $(AMFORTH) $(AMFORTH)/tests/tests.frt > build/tests.frt
-	cat build/tests.frt \
-	| timeout -s TERM $(TIMEOUT) $(QEMU_TESTS) | \
-	tee build/tests.log | \
-	awk -f $(AMFORTH)/tests/results.awk
+	$(QEMU_TEST_RUN)
 
 ## Run test file $(TEST), output failures and summarize the results (QEMU only)
-test: TIMEOUT ?= 3s
+test: TIMEOUT ?= 10s
 test: TESTER ?= $(AMFORTH)/tests/tester.frt
 test:
 	@{ cat $(TESTER); \
 	  echo '\ TESTS STARTING' ; \
 	  cat $(firstword $(wildcard $(AMFORTH)/tests/*$(TEST)*.f*)); \
-	  echo '\ TESTS FINISHED' ; \
+	  echo 's" TESTS FINISHED" type cr' ; \
 	} > build/tests.frt
-	@cat build/tests.frt \
-	| timeout -s TERM $(TIMEOUT) $(QEMU_TESTS) | \
-	tee build/tests.log | \
-	awk -f $(AMFORTH)/tests/results.awk
+	@$(QEMU_TEST_RUN)
 
 ## Run tests-mcu.frt through amforth-shell on hardware 
 tests-mcu:

@@ -44,6 +44,7 @@ drun: image
 # Run standard tests and output the results, requires WANT_IGNORECASE enabled above
 # because the standard tests are in all caps and all amforth words are in lowercase.
 # Run with: `WANT_IGNORECASE=1 make dtest`
+# This isn't using the Python test runner, so that we don't have to install Python in the container.
 ## Run standard tests (in Docker), output failures and summarize the results
 dtests: image
 	$(DOCKER) amforth:latest /bin/sh -c ' \
