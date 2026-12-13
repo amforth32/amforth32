@@ -110,6 +110,15 @@
 #       Like #include but would skip if <file> was already uploaded
 #       during the shell session.
 #
+#   #fsappend <file> [name]
+#       Append <file> (any file, binary too) to the target's file system
+#       as [name] (default: the file's base name, without its directory),
+#       with tar.open, tar.h, (44 bytes of hex per line) and tar.close.
+#       Checks the free space first and the byte sum (tar.bsum) after; on
+#       an error sends tar.recover. <file> is found as for #include: a path
+#       is used as given, a bare name through the search path (AMFORTH_LIB),
+#       which skips build/ and toolchain/. Needs the fs words in the target.
+#
 #   #cd <dir>
 #       Change the current local directory to the location specified.
 #       During uploads, this directive affects the current file and
@@ -438,14 +447,14 @@ class AMForth(object):
 
     amforth_error_cre = re.compile(r" \?\? -\d+ \d+ \r\n> $")
     upload_directives = [
-        "#cd", "#require", "#include", "#directive", "#ignore-error",
-        "#ignore-error-next", "#error-on-output", "#expect-output-next",
+        "#cd", "#require", "#include", "#fsappend", "#directive",
+        "#ignore-error", "#ignore-error-next", "#error-on-output", "#expect-output-next",
         "#string-start-word", "#quote-char-word",
         "#timeout", "#timeout-next", "#interact", "#exit"
         ]
     interact_directives = [
-        "#cd", "#edit", "#require", "#include", "#directive", "#ignore-error",
-        "#error-on-output", "#string-start-word", "#quote-char-word",
+        "#cd", "#edit", "#require", "#include", "#fsappend", "#directive",
+        "#ignore-error", "#error-on-output", "#string-start-word", "#quote-char-word",
         "#timeout", "#timeout-next", "#update-words", "#exit",
         "#update-cpu", "#update-files" , "#stack", "#show-symbols", "#transpile"
         ]
@@ -980,6 +989,81 @@ additional definitions (e.g. register names)
             fpath = os.path.join(self._filedirs[filename][0], filename)
         return fpath
 
+    def _fs_command(self, line):
+        """Send one line for #fsappend; return the response without " ok".
+
+        Unlike send_line, the whole line is written at once (about twice as
+        fast for the hex lines); only one line is in flight, the next goes
+        after the prompt. The echo must match the line (anything before it,
+        left from an earlier command, is skipped). The reply ends with
+        the prompt "\r\n> ": " ok" before it means success, anything else
+        (an fs: message from abort", an error) raises AMForthException.
+        """
+        enc = self._encoding
+        self._serialconn.reset_input_buffer()
+        self._serialconn.write((line + "\n").encode(enc))
+        self._serialconn.flush()
+        echo = line + "\n"
+        buf = ""
+        # output still due from before (the rest of a prompt) may come first
+        while not (echo in buf and buf.endswith("\r\n> ")):
+            r = self._serialconn.read(self._serialconn.in_waiting or 1)
+            if not r:
+                raise AMForthException(
+                    "fsappend: '%s': no echo and prompt (timed out), got %r"
+                    % (line, buf[-200:]))
+            buf += r.decode(enc)
+        response = buf[buf.index(echo) + len(echo):-4].strip()
+        if not response.endswith(" ok") and response != "ok":
+            raise AMForthException("fsappend: '%s': %s" % (line, response))
+        return response[:-2].strip()
+
+    def fs_append(self, arg):
+        """#fsappend <file> [name]: append a host file to the target's file
+        system with tar.open / tar.h, / tar.close (lib/fs.frt).
+
+        The free space is checked first and the byte sum (tar.bsum) after;
+        on an error tar.recover is sent, so appending can go on.
+        """
+        args = arg.split()
+        if not 1 <= len(args) <= 2:
+            raise AMForthException("usage: #fsappend <file> [name]")
+        self._update_files()
+        fpath = self.resolve_file_path(args[0].strip('"'))
+        name = args[1] if len(args) == 2 else os.path.basename(fpath)
+        if not 1 <= len(name) <= 99 or '"' in name:
+            raise AMForthException(
+                "fsappend: name must be 1..99 characters, no \"")
+        with open(fpath, "rb") as f:
+            data = f.read()
+        self.find_prompt()
+        free = int(self._fs_command("fs.free .").split()[0])
+        if len(data) > free:
+            raise AMForthException("fsappend: %s is %d bytes, %d free"
+                                   % (name, len(data), free))
+        start = datetime.now()
+        self._fs_command('#%d s" %s" tar.open' % (len(data), name))
+        try:
+            for i in range(0, len(data), 44):
+                self._fs_command("tar.h, " + data[i:i+44].hex())
+                if i % (44 * 500) == 0:
+                    self.progress_callback("Information", None,
+                        "%s: %d of %d bytes" % (name, i, len(data)))
+            self._fs_command("tar.close")
+        except AMForthException:
+            try:
+                self._fs_command("tar.recover")
+            except AMForthException:
+                pass
+            raise
+        board = int(self._fs_command('s" %s" fs.file? drop tar.bsum .'
+                                     % name).split()[0])
+        if board != sum(data):
+            raise AMForthException("fsappend: %s byte sum target %d, host %d"
+                                   % (name, board, sum(data)))
+        self.progress_callback("Information", None, "%s: %d bytes in %.1f s"
+            % (name, len(data), (datetime.now() - start).total_seconds()))
+
     def upload_file(self, filename, install=False, fpath=None):
         """Upload one Forth file while isolating file-scoped behavior.
 
@@ -1339,6 +1423,12 @@ additional definitions (e.g. register names)
                     self.progress_callback("File", None, resume_fn + " (resumed)")
             else:
                 self.progress_callback("Information", None, "already uploaded")
+        elif directive == "#fsappend":
+            try:
+                self.fs_append(directive_arg)
+            except AMForthException as e:
+                self.progress_callback("Error", None, str(e))
+                raise
         elif directive == "#cd":
             dirname = directive_arg.strip()
             if os.path.isabs(dirname):
