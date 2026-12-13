@@ -314,7 +314,7 @@ document.addEventListener('keydown', event => {
 <h1>AmForth32 Reference Card</h1>
 <div class="theme-toggle" role="group" aria-label="Color theme"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div>
 </div>
-<h2>RV32IMAFC / QEMU main@a077987 2026-12-12T00:47:47+00:00</h2>
+<h2>RV32IMAFC / QEMU main@fc76399 2026-12-13T00:24:15+00:00</h2>
 <p><a href="#STACK">STACK</a> - <a href="#COMPARE">COMPARE</a> - <a href="#MATH">MATH</a> - <a href="#MIXED">MIXED</a> - <a href="#DOUBLE">DOUBLE</a> - <a href="#MEMORY">MEMORY</a> - <a href="#STRING">STRING</a> - <a href="#DICTIONARY">DICTIONARY</a> - <a href="#WORDLIST">WORDLIST</a> - <a href="#COMPILER">COMPILER</a> - <a href="#FLOW">FLOW</a> - <a href="#IO">IO</a> - <a href="#OUTPUT">OUTPUT</a> - <a href="#TASKS">TASKS</a> - <a href="#INTERRUPTS">INTERRUPTS</a> - <a href="#SYSTEM">SYSTEM</a> - <a href="#TOOLS">TOOLS</a> - <a href="#FLASH">FLASH</a> - <a href="#OTHER">OTHER</a> - <a href="#SYSTICK">SYSTICK</a> - <a href="#MCU">MCU</a> - <a href="#UNCATEGORIZED">UNCATEGORIZED</a> - <a href="#LEGEND">LEGEND</a></p>
 <h2 id="STACK"><span>STACK</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
@@ -1139,7 +1139,7 @@ decimal 42 .     \ prints: 42</span></td><td>COLON</td><td>( -- )</td><td>set ba
 
 : .hex-byte ( u -- )
     0 &lt;# # # [char] $ hold #&gt; type ;
-hex AB .hex-byte \ prints: $AB</span></td><td>COLON</td><td>( -- )</td><td>PNO: initialize HLD to PAD</td><td class="location" data-copy-path="core/words/sharp.s:3" tabindex="0" role="button" aria-label="Copy location core/words/sharp.s:3" title="Click to copy">core/words/sharp.s:3</td></tr>
+hex AB .hex-byte \ prints: $AB</span></td><td>COLON</td><td>( -- )</td><td>PNO: start at the end of this task&#x27;s hold buffer</td><td class="location" data-copy-path="core/words/sharp.s:3" tabindex="0" role="button" aria-label="Copy location core/words/sharp.s:3" title="Click to copy">core/words/sharp.s:3</td></tr>
 <tr><td class="tip-cell word-example" data-symbol="SIGN" tabindex="0" aria-expanded="false"><span class="tip-inner"><span class="tip-label">sign</span><span class="tip-badge" aria-hidden="true">ex</span></span><span class="tip-tooltip" role="tooltip"><span class="tip-title"><span>Example</span><span class="word-symbol">SIGN</span></span>: .signed ( n -- )
     dup abs 0 &lt;# #s rot sign #&gt; type ;
 -123 .signed     \ prints: -123
@@ -1167,7 +1167,7 @@ hex AB .hex-byte \ prints: $AB</span></td><td>COLON</td><td>( d1 -- d2 )</td><td
 
 : .hex-byte ( u -- )
     0 &lt;# # # [char] $ hold #&gt; type ;
-hex AB .hex-byte \ prints: $AB</span></td><td>COLON</td><td>( c -- )</td><td>PNO: prepend character to HLD, move HLD</td><td class="location" data-copy-path="core/words/hold.s:6" tabindex="0" role="button" aria-label="Copy location core/words/hold.s:6" title="Click to copy">core/words/hold.s:6</td></tr>
+hex AB .hex-byte \ prints: $AB</span></td><td>COLON</td><td>( c -- )</td><td>PNO: prepend character, move HLD; -17 when the buffer is full</td><td class="location" data-copy-path="core/words/hold.s:14" tabindex="0" role="button" aria-label="Copy location core/words/hold.s:14" title="Click to copy">core/words/hold.s:14</td></tr>
 <tr><td class="tip-cell word-example" data-symbol="SHARP_G" tabindex="0" aria-expanded="false"><span class="tip-inner"><span class="tip-label">#&gt;</span><span class="tip-badge" aria-hidden="true">ex</span></span><span class="tip-tooltip" role="tooltip"><span class="tip-title"><span>Example</span><span class="word-symbol">SHARP_G</span></span>: .signed ( n -- )
     dup abs 0 &lt;# #s rot sign #&gt; type ;
 -123 .signed     \ prints: -123
@@ -1175,7 +1175,7 @@ hex AB .hex-byte \ prints: $AB</span></td><td>COLON</td><td>( c -- )</td><td>PNO
 : .hex-byte ( u -- )
     0 &lt;# # # [char] $ hold #&gt; type ;
 hex AB .hex-byte \ prints: $AB</span></td><td>COLON</td><td>( d -- s )</td><td>PNO: convert PNO buffer into a string</td><td class="location" data-copy-path="core/words/sharp.s:30" tabindex="0" role="button" aria-label="Copy location core/words/sharp.s:30" title="Click to copy">core/words/sharp.s:30</td></tr>
-<tr><td title="HLD">hld</td><td>VARIABLE</td><td></td><td>PNO: holds current write position in PNO buffer</td><td class="location" data-copy-path="core/words/hold.s:3" tabindex="0" role="button" aria-label="Copy location core/words/hold.s:3" title="Click to copy">core/words/hold.s:3</td></tr>
+<tr><td title="HLD">hld</td><td>USER</td><td>USER_HLD</td><td>PNO: current write position in this task&#x27;s hold buffer</td><td class="location" data-copy-path="core/words/hold.s:7" tabindex="0" role="button" aria-label="Copy location core/words/hold.s:7" title="Click to copy">core/words/hold.s:7</td></tr>
 <tr><td class="tip-cell word-example" data-symbol="PAD" tabindex="0" aria-expanded="false"><span class="tip-inner"><span class="tip-label">pad</span><span class="tip-badge" aria-hidden="true">ex</span></span><span class="tip-tooltip" role="tooltip"><span class="tip-title"><span>Example</span><span class="word-symbol">PAD</span></span>s&quot; test&quot; pad over - swap move   \ pad is the end of the 256B scratch buffer</span></td><td>COLON</td><td>( -- a )</td><td>temporary scratch buffer (256B); a is the end</td><td class="location" data-copy-path="core/words/pad.s:8" tabindex="0" role="button" aria-label="Copy location core/words/pad.s:8" title="Click to copy">core/words/pad.s:8</td></tr>
 </table>
 <h2 id="TASKS"><span>TASKS</span><a class="back-top" href="#top">&uarr; top</a></h2>
@@ -1408,6 +1408,7 @@ It can also be run explicitly, doesn&#x27;t have to be invoked automatically by 
 <h2 id="UNCATEGORIZED"><span>UNCATEGORIZED</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
 <tr><th>Word</th><th>Type</th><th>Stack Signature</th><th>Description</th><th>Location</th></tr>
+<tr><td title="SLASH_HOLD">/hold</td><td>ENVIRONMENT</td><td>( -- u )</td><td>size of the pictured numeric output buffer (per task)</td><td class="location" data-copy-path="core/words/env-holdsize.s:3" tabindex="0" role="button" aria-label="Copy location core/words/env-holdsize.s:3" title="Click to copy">core/words/env-holdsize.s:3</td></tr>
 <tr><td title="N1MS">1ms</td><td>COLON</td><td></td><td>1 ms busy loop</td><td class="location" data-copy-path="core/words/ms.s:9" tabindex="0" role="button" aria-label="Copy location core/words/ms.s:9" title="Click to copy">core/words/ms.s:9</td></tr>
 <tr><td title="CARETCOMMA">^,</td><td>COLON</td><td>( x -- )</td><td>append x to RAM dictionary</td><td class="location" data-copy-path="core/words/comma.s:5" tabindex="0" role="button" aria-label="Copy location core/words/comma.s:5" title="Click to copy">core/words/comma.s:5</td></tr>
 <tr><td title="CARETCCOMMA">^c,</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/ccomma.s:5" tabindex="0" role="button" aria-label="Copy location core/words/ccomma.s:5" title="Click to copy">core/words/ccomma.s:5</td></tr>
@@ -1417,6 +1418,8 @@ It can also be run explicitly, doesn&#x27;t have to be invoked automatically by 
 <tr><td title="EXITQ">exit?</td><td>COLON</td><td>( a -- f )</td><td>f is true if [a] is XT of EXIT | EXITI</td><td class="location" data-copy-path="core/words/dicthelp.s:98" tabindex="0" role="button" aria-label="Copy location core/words/dicthelp.s:98" title="Click to copy">core/words/dicthelp.s:98</td></tr>
 <tr><td title="FS_END">fs.end</td><td>CONSTANT</td><td>( -- addr )</td><td>end of the file system area (first address after it)</td><td class="location" data-copy-path="core/words/fs.s:10" tabindex="0" role="button" aria-label="Copy location core/words/fs.s:10" title="Click to copy">core/words/fs.s:10</td></tr>
 <tr><td title="FS_START">fs.start</td><td>CONSTANT</td><td>( -- addr )</td><td>start of the file system area</td><td class="location" data-copy-path="core/words/fs.s:7" tabindex="0" role="button" aria-label="Copy location core/words/fs.s:7" title="Click to copy">core/words/fs.s:7</td></tr>
+<tr><td title="HLD0">hld0</td><td>COLON</td><td>( -- a )</td><td>PNO: end of this task&#x27;s hold buffer; digits grow down from a</td><td class="location" data-copy-path="core/words/hold.s:10" tabindex="0" role="button" aria-label="Copy location core/words/hold.s:10" title="Click to copy">core/words/hold.s:10</td></tr>
+<tr><td title="HOLDS">holds</td><td>COLON</td><td>( c-addr u -- )</td><td>PNO: prepend a string; -17 when the buffer is full</td><td class="location" data-copy-path="core/words/hold.s:23" tabindex="0" role="button" aria-label="Copy location core/words/hold.s:23" title="Click to copy">core/words/hold.s:23</td></tr>
 <tr><td title="LEDMINUSTASK">led-task</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/led-task.s:16" tabindex="0" role="button" aria-label="Copy location core/words/led-task.s:16" title="Click to copy">core/words/led-task.s:16</td></tr>
 <tr><td title="MANDELBROT">mandelbrot</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/mlc.s:237" tabindex="0" role="button" aria-label="Copy location core/words/mlc.s:237" title="Click to copy">core/words/mlc.s:237</td></tr>
 <tr><td title="MTIME">mtime</td><td>CONSTANT</td><td>33603576</td><td></td><td class="location" data-copy-path="rv/words/mtime.s:77" tabindex="0" role="button" aria-label="Copy location rv/words/mtime.s:77" title="Click to copy">rv/words/mtime.s:77</td></tr>
