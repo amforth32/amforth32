@@ -1,0 +1,47 @@
+\ per-task pictured numeric output (feature/userhld, snag 25)
+\ Each task formats numbers in its own hold buffer with its own hld.
+multi
+
+TESTING per-task pictured numeric output
+
+variable hld.ok                         \ task: its last string was right
+variable hld.t0                         \ task: its hld0
+: hld.task ( -- )  \ task 2: format 98765 completely, again and again
+  begin  hld0 hld.t0 !
+    #98765 0 <# #s #>  s" 98765" compare 0= hld.ok !  pause  again ;
+: hld.op ( -- f )  \ operator: two digits, let task 2 run, then finish
+  #1234 0 <# # #  pause pause  #s #>  s" 1234" compare 0= ;
+
+' hld.task 2 task!
+2 +task
+
+\ the operator's string survives the task formatting in between
+T{ hld.op -> true }T
+\ and the task's own string was right
+T{ hld.ok @ -> true }T
+\ each task has its own buffer
+T{ hld.t0 @ hld0 <> -> true }T
+
+2 -task
+single
+
+TESTING holds and /hold
+
+\ this core has the environment wordlist, not environment?
+: hld.env ( -- xt f )  s" /hold" environment search-wordlist ;
+: hld.size ( -- u )  hld.env drop execute ;
+T{ hld.env nip 0<> -> true }T
+T{ hld.size #66 < -> false }T
+T{ 0 0 <# s" ab" holds s" cd" holds #> s" cdab" compare -> 0 }T
+T{ #42 0 <# #s s" n=" holds #> s" n=42" compare -> 0 }T
+T{ 0 0 <# 0 0 holds #> nip -> 0 }T
+
+TESTING hold buffer full and overflow
+
+: hld.fill ( n -- u )  0 0 <# rot 0 ?do [char] x hold loop #> nip ;
+T{ hld.size hld.fill -> hld.size }T
+T{ hld.size 1+ ' hld.fill catch nip -> #-17 }T
+: hld.leave ( -- n )  0 #10 0 do i 5 = if leave then 1+ loop ;
+T{ hld.leave -> 5 }T
+\ after the overflow the buffer still works
+T{ #77 0 <# #s #> s" 77" compare -> 0 }T

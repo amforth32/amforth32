@@ -27,6 +27,13 @@
 .equ refill_buf_size, 96
 .global refill_buf_size
 
+# pictured numeric output buffer (<# ... #>), one in each task block
+# (feature/userhld): Forth 2012 asks for at least 2n+2 characters for n-bit
+# cells; 68 = 2*32+2 rounded up to a cell. A target may override it (a
+# multiple of cellsize).
+.equ hold_size, 68
+.global hold_size
+
 # RAMHI areas
 
 .equ rampool_size, 4096*2

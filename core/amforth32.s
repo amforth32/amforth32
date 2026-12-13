@@ -19,6 +19,7 @@ RAMALLOT ISR_stack, isr_stack_size, pad
     RAMALLOT TASK\i\()_returnstack , returnstack_size , pad
     RAMALLOT TASK\i\()_datastack   , datastack_size   , pad
     RAMALLOT TASK\i\()_leavestack  , leavestack_size  , pad
+    RAMALLOT TASK\i\()_hold_buf    , hold_size        , pad
     .if WANT_DEBUGGER == YES
     RAMALLOT TASK\i\()_debug_buf   , refill_buf_size  , pad
     .endif
@@ -43,8 +44,14 @@ RAMALLOT ISR_stack, isr_stack_size, pad
 .equ USER_SP0, USER_DSTK + datastack_size
 .equ USER_LSTK, USER_SP0 + pad
 .equ USER_LP0, USER_LSTK + leavestack_size
+# hold buffer: pictured numeric output, digits grow down from USER_HLD0
+.equ USER_HOLD, USER_LP0 + pad
+.equ USER_HLD0, USER_HOLD + hold_size
+.if hold_size % cellsize
+.error "hold_size must be a multiple of cellsize"
+.endif
 .if WANT_DEBUGGER == YES
-.equ USER_DEBUG_TIB, USER_LP0 + pad
+.equ USER_DEBUG_TIB, USER_HLD0 + pad
 .endif
 
 .if WANT_THROWTXT == YES

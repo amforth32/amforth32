@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
-COLON "<#", L_SHARP /* ( -- ) PNO: initialize HLD to PAD */
-    .word XT_PAD, XT_HLD, XT_STORE
+COLON "<#", L_SHARP /* ( -- ) PNO: start at the end of this task's hold buffer */
+    .word XT_HLD0, XT_HLD, XT_STORE
     .word XT_EXIT
 END L_SHARP
 
@@ -29,6 +29,6 @@ END SHARP_S
 
 COLON "#>", SHARP_G /* ( d -- s ) PNO: convert PNO buffer into a string */
     .word XT_2DROP, XT_HLD, XT_FETCH
-    .word XT_PAD, XT_OVER, XT_MINUS
+    .word XT_HLD0, XT_OVER, XT_MINUS
     .word XT_EXIT
 END SHARP_G

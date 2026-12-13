@@ -42,7 +42,11 @@
 # are 0-15 in every build
 .equ USER_FP         ,  15*cellsize
 
-# slots 16-23 are spare for future system slots
+# pictured numeric output write position (hld): per task, into the task's
+# own hold buffer (core/amforth32.s, USER_HLD0)
+.equ USER_HLD        ,  16*cellsize
+
+# slots 17-23 are spare for future system slots
 
 .equ userarea_size, 32 * cellsize
 .global userarea_size
@@ -54,7 +58,7 @@
 .equ USER_UBASE      ,  userarea_size - USER_VARS*cellsize
 
 # the user-index range must lie above the highest system slot;
-# a new system slot above USER_FP must move this check to that slot
-.if USER_UBASE <= USER_FP
+# a new system slot above USER_HLD must move this check to that slot
+.if USER_UBASE <= USER_HLD
 .error "user.inc: user-index range overlaps system user slots"
 .endif
