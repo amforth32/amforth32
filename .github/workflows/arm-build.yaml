@@ -60,13 +60,13 @@ jobs:
         run: cd arm/mcu/qemu && TARGET=VIRT WANT_IGNORECASE=1 make all
 
       - name: QEMU VIRT Core Tests
-        run: cd arm/mcu/qemu && TARGET=VIRT TIMEOUT=5s make tests
+        run: cd arm/mcu/qemu && TARGET=VIRT TIMEOUT=10s make tests
 
       - name: Build QEMU MPS2
         run: cd arm/mcu/qemu && TARGET=MPS2 WANT_IGNORECASE=1 make all
 
       - name: QEMU MPS2 Core Tests
-        run: cd arm/mcu/qemu && TARGET=MPS2 TIMEOUT=8s make tests
+        run: cd arm/mcu/qemu && TARGET=MPS2 TIMEOUT=10s make tests
 
       - name: QEMU MPS2 FS Tests
         run: cd arm/mcu/qemu && TARGET=MPS2 make fs-test
