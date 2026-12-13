@@ -1,0 +1,178 @@
+\ Nested interrupt tests, ARM Cortex-M (MPS2 QEMU).
+\ Outer: SysTick (slot 15, systick#). Inner: PendSV (slot 14).
+
+TESTING nested interrupts (ARM): PendSV inside the SysTick handler
+
+-int
+-systick
+
+14 constant pendsv#
+$E000ED04 constant arm.icsr
+$E000ED20 constant arm.shpr3
+$10000000 constant pendsv.set
+$08000000 constant pendsv.clr
+
+: pendsv!  pendsv.set arm.icsr ! ;
+: pendsv-  pendsv.clr arm.icsr ! ;
+
+pendsv-
+
+variable old.tick   systick# trap@ old.tick !
+variable old.pendsv pendsv#  trap@ old.pendsv !
+variable old.shpr3  arm.shpr3 @ old.shpr3 !
+variable outer  variable inner  variable inside  variable seen
+variable odepth  variable idepth  variable orp  variable irp
+variable rp0
+
+: arm.clear  0 outer ! 0 inner ! 0 inside ! 0 seen !
+   0 odepth ! 0 idepth ! 0 orp ! 0 irp ! ;
+arm.clear
+
+\ inner: PendSV pending bit clears on entry; record depth, RS and outer state
+:noname  1 inner +!  in-isr? @ idepth !
+   rp@ irp !  inside @ seen ! ;i  pendsv# trap!
+
+\ outer: pend PendSV while inside; lower priority lets PendSV preempt
+:noname  1 outer +!  in-isr? @ odepth !  rp@ orp !
+   1 inside !  pendsv!  0 inside ! ;i  systick# trap!
+
+\ SysTick priority $80 (lower), PendSV priority $00 (higher)
+$80000000 arm.shpr3 !
+
+rp@ rp0 !
+systick.ms 1- systick!
++systick
++int
+T{ 20 ms  inner @ 0>  ->  true }T
+-int
+
+\ inner ran while outer was inside
+T{ seen @  ->  1 }T
+\ in-isr? counts the nesting
+T{ odepth @ idepth @  ->  1 2 }T
+\ inner RS below outer RS
+T{ irp @ orp @ u<  ->  true }T
+\ outer RS below the task RS
+T{ orp @ rp0 @ u<  ->  true }T
+\ task RS balanced
+T{ rp@ rp0 @ =  ->  true }T
+\ all handlers gone
+T{ in-isr? @  ->  0 }T
+\ one inner per outer
+T{ inner @ outer @ - abs 2 <  ->  true }T
+
+TESTING no nesting at equal priority (ARM)
+
+-systick
+pendsv-
+arm.clear
+
+\ SysTick and PendSV both priority $00: PendSV cannot preempt SysTick
+0 arm.shpr3 !
+
+:noname  1 outer +!  1 inside !  pendsv!
+   0 inside ! ;i  systick# trap!
+
++systick
++int
+T{ 20 ms  inner @ 0>  ->  true }T
+-int
+\ inner ran only after outer returned
+T{ seen @ idepth @  ->  0 1 }T
+
+TESTING asynchronous preemption of isrstub/(exiti) (ARM)
+
+-systick
+pendsv-
+
+\ PendSV (lower priority) tail-chains itself while SysTick (higher priority)
+\ preempts asynchronously. Without masking interrupts around PSP and in-isr?
+\ updates, SysTick can preempt between them: in normal QEMU between msr PSP,r0
+\ and incrementing in-isr? (shifting SysTick's saved SP down while in-isr?=1),
+\ and on hardware / QEMU one-insn-per-tb mid-PSP save (clobbering PendSV's SP).
+\ make -C arm/mcu/qemu test TEST=interrupts-arm-nested TIMEOUT=8s QEMU_TESTS="qemu-system-arm \
+\ -M mps2-an386 -accel tcg,one-insn-per-tb=on -kernel build/amforth.elf -display none -serial stdio"
+
+variable task.rp  variable race.done  variable race.scnt
+variable race.nested  variable race.bad
+
+\ Stop handler installed by SysTick to break the PendSV tail-chain.
+:noname ;i  constant pendsv.stop
+\ Self-retriggering PendSV: spends max time cycling through isrstub/(exiti).
+:noname  pendsv.set arm.icsr ! ;i  constant pendsv.loop
+
+\ High-priority SysTick handler (preempts PendSV asynchronously):
+\   MSP here: isrstub pushed {r4-r11, lr} and saved that SP (the address of
+\   r4) onto the task's PSP; DO_COLON then pushed FIP (4 bytes) onto MSP.
+\   So inside this handler:
+\     rp@         = address of FIP
+\     rp@ 4 +     = address of r4 (= SP value our isrstub saved onto PSP)
+\     rp@ 36 + @  = contents of lr slot = EXC_RETURN ($FFFFFFF1 if we
+\                   preempted Handler mode/PendSV; $FFFFFFFD for Thread mode
+\                   or tail-chaining)
+\   PSP (with 8-byte-aligned task.rp):
+\     [task.rp - 32 .. -4] = 8-word HW exception frame
+\     [task.rp - 36]       = 1st isrstub's saved SP
+\   When in-isr? = 1, SysTick must be the sole isrstub frame on PSP, so
+\   [task.rp - 36] must equal rp@ 4 +. If PendSV already moved PSP but had
+\   not yet incremented in-isr?, our saved SP lands lower and [task.rp - 36]
+\   holds PendSV's SP instead -> race detected.
+:noname
+   1 race.scnt +!
+   in-isr? @ 1 = if
+      rp@ 36 + @ $FFFFFFF1 = if
+         task.rp @ 36 - @  rp@ 4 +  <> if 1 race.bad +! then
+      then
+   else
+      1 race.nested +!
+   then
+   \ Stop after 800 ticks, or immediately once a race is caught. Swapping
+   \ PendSV to pendsv.stop lets an already-preempted pendsv.loop finish one
+   \ last re-pend harmlessly before returning to arm.kick.
+   race.scnt @ 799 >  race.bad @  or if
+      pendsv.stop pendsv# trap!
+      -systick
+      1 race.done !
+   then
+;i  systick# trap!
+
+\ Record the task's PSP, start both interrupts, and kick off the PendSV
+\ tail-chain. Only primitives/constants/variables run while +int is active
+\ (no colon calls), so PSP stays fixed at task.rp throughout the test.
+: arm.kick  ( -- )
+   0 race.done !  0 race.scnt !  0 race.nested !  0 race.bad !
+   pendsv.loop pendsv# trap!
+   rp@ task.rp !
+   +systick
+   +int
+   pendsv.set arm.icsr !
+   begin race.done @ until
+   -int
+   -systick
+;
+
+\ Calling arm.kick pushes 4 bytes (FIP) onto PSP. Pad with 0 >r when rp@ is
+\ already 8-byte aligned so task.rp inside arm.kick is 8-byte aligned, which
+\ guarantees a fixed 32-byte HW exception frame (no 4-byte alignment pad).
+: arm.race  ( -- )
+   rp@ 4 and 0= if 0 >r arm.kick r> drop else arm.kick then ;
+
+\ SysTick priority $00 (higher), PendSV priority $80 (lower)
+$00800000 arm.shpr3 !
+1 systick!
+arm.race
+
+T{ race.nested @ 0>  ->  true }T
+T{ race.bad @  ->  0 }T
+T{ in-isr? @  ->  0 }T
+T{ rp@ rp0 @ =  ->  true }T
+
+\ CLEANUP
+-systick
+pendsv-
+old.shpr3 @ arm.shpr3 !
+systick.max
+: arm.restore  ( xt slot -- )  over if trap! else nip trap- then ;
+old.pendsv @ pendsv#  arm.restore
+old.tick   @ systick# arm.restore
++systick

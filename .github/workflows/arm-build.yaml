@@ -54,7 +54,7 @@ jobs:
         run: cd arm/mcu/qemu && TARGET=VIRT WANT_IGNORECASE=1 WANT_ITC=1 make all
 
       - name: QEMU VIRT Core Tests (WANT_ITC)
-        run: cd arm/mcu/qemu && TARGET=VIRT TIMEOUT=5s make tests
+        run: cd arm/mcu/qemu && TARGET=VIRT TIMEOUT=10s make tests
 
       - name: Build QEMU VIRT
         run: cd arm/mcu/qemu && TARGET=VIRT WANT_IGNORECASE=1 make all
@@ -66,7 +66,7 @@ jobs:
         run: cd arm/mcu/qemu && TARGET=MPS2 WANT_IGNORECASE=1 make all
 
       - name: QEMU MPS2 Core Tests
-        run: cd arm/mcu/qemu && TARGET=MPS2 TIMEOUT=10s make tests
+        run: cd arm/mcu/qemu && TARGET=MPS2 TIMEOUT=20s make tests
 
       - name: QEMU MPS2 FS Tests
         run: cd arm/mcu/qemu && TARGET=MPS2 make fs-test

@@ -42,6 +42,11 @@ isrstub:
     cmp     FW, #0                  @ null — no handler?
     beq     stub_exit
 
+    /* Mask interrupts while updating PSP, DEBUG_BREAK and in-isr? so a
+       higher-priority interrupt cannot preempt mid-update and clobber them. */
+    mrs     r3, primask
+    cpsid   i
+
     /* save sp on the now inactive task return stack,
       so that we can reliably restore the saved registers in (exiti) */
     mrs r0, PSP
@@ -61,6 +66,8 @@ isrstub:
     ldr     r0, [r1]
     add     r0, #1
     str     r0, [r1]
+
+    msr     primask, r3
 
     b       DO_EXECUTE              @ enter word via inner interpreter
 
