@@ -328,11 +328,19 @@ variable tar.bad
    tar.hbuf #148 + #8 bl fill                   \ checksum: 6 digits NUL space
    tar.hbuf #512 tar.bsum tar.hbuf #148 + #7 tar.!oct ;
 
+\ streaming append state (tar.open tar.h, tar.close, below; tar.add refuses
+\ while an append is open)
+variable tar.shdr                          \ header address, 0: none open
+variable tar.sdst                          \ next address to program
+variable tar.sleft                         \ bytes still to come
+#16 nvariable tar.sline                    \ one decoded line, up to 64 bytes
+
 \ append a regular file entry; an older entry of the same name is hidden
 \ The data is written first and the header last: until the header is
 \ written its block is still erased, so the archive ends there and an
 \ interrupted write leaves it as it was (the new entry just isn't there).
 : tar.add ( addr len c-addr u -- )
+   tar.shdr @ abort" fs: append open"
    dup 1 #100 within 0= abort" fs: name length not 1..99"
    2 pick tar.free u> abort" fs: no room"
    2 pick -rot tar.mkhdr                      ( addr len )
@@ -340,6 +348,68 @@ variable tar.bad
    dup 2 pick tar.round tar.blk + tar.erased? 0= abort" fs: area not erased at end"
    >r r@ tar.blk + swap fs.program            \ data
    tar.hbuf r> tar.blk fs.program ;           \ header last
+
+\ ---------------------------------------------------------------------
+\ streaming append, for files sent over the console (#fsappend):
+\   len s" name" tar.open   then   tar.h, <hex>   per line   then   tar.close
+\ Each line is programmed at once (fs.program): every line but the last
+\ carries whole cells. As in tar.add the header is programmed last, so an
+\ interrupted append leaves the archive as it was; tar.recover then covers
+\ the programmed blocks so that appending can go on. Do not use fs.add
+\ while an append is open (both use tar.hbuf and the archive end).
+\
+
+\ value of the hex digit c; throws on anything else
+: tar.hex ( c -- n )
+   base @ >r hex digit? r> base ! 0= abort" fs: bad hex digit" ;
+
+\ start an entry of len bytes; the data follows with tar.h,
+: tar.open ( len c-addr u -- )
+   tar.shdr @ abort" fs: append already open"
+   dup 1 #100 within 0= abort" fs: name length not 1..99"
+   2 pick tar.free u> abort" fs: no room"
+   2 pick -rot tar.mkhdr                      ( len )
+   tar.end                                    ( len h )
+   dup 2 pick tar.round tar.blk + tar.erased? 0= abort" fs: area not erased at end"
+   dup tar.blk + tar.sdst ! tar.shdr ! tar.sleft ! ;
+
+\ the next bytes of the entry, as one word of hex digits (2 per byte)
+: tar.h, ( "hex" -- )
+   tar.shdr @ 0= abort" fs: no append open"
+   parse-name dup 1 and abort" fs: odd number of hex digits"
+   2/ dup tar.sleft @ u> abort" fs: more data than announced"
+   dup #64 u> abort" fs: line over 64 bytes"
+   dup cell 1- and over tar.sleft @ <> and abort" fs: not whole cells"
+   dup >r 0 ?do                               ( c-addr )
+      dup i 2* + c@ tar.hex #4 lshift
+      over i 2* + 1+ c@ tar.hex or
+      tar.sline i + c!
+   loop drop r>                               ( n )
+   tar.sline tar.sdst @ 2 pick fs.program
+   dup tar.sdst +! negate tar.sleft +! ;
+
+\ end the entry: all data there, then the header
+: tar.close ( -- )
+   tar.shdr @ 0= abort" fs: no append open"
+   tar.sleft @ abort" fs: data missing"
+   tar.hbuf tar.shdr @ tar.blk fs.program
+   0 tar.shdr ! ;
+
+\ after an interrupted append (or a reboot during one): a hidden entry
+\ .partial over the programmed blocks after the archive end, so the free
+\ space is erased again; nothing if nothing was programmed
+: tar.recover ( -- )
+   0 tar.shdr !
+   tar.end dup tar.blk tar.erased? 0= abort" fs: end block not erased"
+   dup tar.blk + fs.end                       ( h start a )
+   begin 2dup u< while
+      1- dup c@ fs.erased <> if               \ last programmed byte
+         1+ over - nip                        ( h len )
+         s" .partial" tar.mkhdr
+         tar.hbuf swap tar.blk fs.program exit
+      then
+   repeat
+   2drop drop ;
 
 : fs.use-tar ( -- )
    ['] tar.valid? is fs.valid?

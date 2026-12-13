@@ -1,10 +1,12 @@
-# transpiling lib/fs.frt on 2026/12/09 12:32:16
-# One-off edit after transpiling (9 Dec 2026, newpico2.md): default XTs added to
-# the 10 DEFERs, taken from the fs.use-tar pairs (the transpiler writes none,
-# snag.md 17). Redo it, or fix the source, if lib/fs.frt is transpiled again.
-# Edit 13 Dec 2026: tar.hbuf DATA -> NVARIABLE "tar.hbuf", TARDOTHBUF, 128
-# (snag.md 19: the header buffer was in flash). lib/fs.frt now has
-# #128 nvariable tar.hbuf: a new transpile should write the same line.
+# transpiling lib/fs.frt on 2026/12/13 13:37:21
+# Hand edits after transpiling (redo them after any new transpile; the
+# transpiler wrote none of these):
+# - default XTs added to the 10 DEFERs, taken from the fs.use-tar pairs
+#   (snag.md 17; as in the 9 Dec 2026 edit)
+# - tar.hbuf: VARIABLE -> NVARIABLE "tar.hbuf", TARDOTHBUF, 128 (snag.md 19:
+#   lib/fs.frt has #128 nvariable tar.hbuf, the count was dropped)
+# - tar.sline: VARIABLE -> NVARIABLE "tar.sline", TARDOTSLINE, 16 (lib/fs.frt
+#   #16 nvariable tar.sline; 4 bytes would let tar.h, overwrite RAM)
 
 # SPDX-License-Identifier: GPL-3.0-only
 # lib/fs.frt: flash file system words, Forth prototype for core (filesys.md)
@@ -286,7 +288,7 @@ COLON "fs.dumped", FSDOTDUMPED
     # fs.file? 0= if #-38 throw then
     .word XT_FSDOTFILEQ, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, 0xFFFFFFDA, XT_THROW
 1: 
-    # ?dup if #15 + 4 rshift dump else drop then ;   \ dump loops ~2^32 times on 0 lines
+    # ?dup if #15 + 4 rshift dump else drop then ;   \ empty file: print nothing
     .word XT_QDUP, XT_DOCONDBRANCH, 2f, XT_DOLITERAL, 0xF, XT_PLUS, XT_FOUR, XT_RSHIFT, XT_DUMP, XT_DOBRANCH, 3f
 2:  .word XT_DROP
 3:  .word XT_EXIT
@@ -848,12 +850,13 @@ COLON "tar.check", TARDOTCHECK
 END TARDOTCHECK
 
 # ================================================================================
-# create tar.hbuf #512 allot
+# #128 nvariable tar.hbuf                  \ 512 bytes of RAM (snag 19)
 # ================================================================================
 NVARIABLE "tar.hbuf", TARDOTHBUF, 128
 /*
    writing a header
 */
+END TARDOTHBUF
 
 # ================================================================================
 # : tar.!oct ( n c-addr u -- )
@@ -916,6 +919,31 @@ COLON "tar.mkhdr", TARDOTMKHDR
 END TARDOTMKHDR
 
 # ================================================================================
+# variable tar.shdr                          \ header address, 0: none open
+# ================================================================================
+VARIABLE "tar.shdr", TARDOTSHDR
+/*
+   streaming append state (tar.open tar.h, tar.close, below; tar.add refuses
+   while an append is open)
+*/
+END TARDOTSHDR
+# ================================================================================
+# variable tar.sdst                          \ next address to program
+# ================================================================================
+VARIABLE "tar.sdst", TARDOTSDST
+END TARDOTSDST
+# ================================================================================
+# variable tar.sleft                         \ bytes still to come
+# ================================================================================
+VARIABLE "tar.sleft", TARDOTSLEFT
+END TARDOTSLEFT
+# ================================================================================
+# #16 nvariable tar.sline                    \ one decoded line, up to 64 bytes
+# ================================================================================
+NVARIABLE "tar.sline", TARDOTSLINE, 16
+END TARDOTSLINE
+
+# ================================================================================
 # : tar.add ( addr len c-addr u -- )
 # ================================================================================
 COLON "tar.add", TARDOTADD
@@ -925,6 +953,10 @@ COLON "tar.add", TARDOTADD
    written its block is still erased, so the archive ends there and an
    interrupted write leaves it as it was (the new entry just isn't there).
 */
+    # tar.shdr @ abort" fs: append open"
+    .word XT_TARDOTSHDR, XT_FETCH
+    STRING "fs: append open"
+    .word XT_QABORT
     # dup 1 #100 within 0= abort" fs: name length not 1..99"
     .word XT_DUP, XT_ONE, XT_DOLITERAL, 0x64, XT_WITHIN, XT_ZEROEQUAL
     STRING "fs: name length not 1..99"
@@ -946,6 +978,162 @@ COLON "tar.add", TARDOTADD
     # tar.hbuf r> tar.blk fs.program ;           \ header last
     .word XT_TARDOTHBUF, XT_R_FROM, XT_TARDOTBLK, XT_FSDOTPROGRAM, XT_EXIT
 END TARDOTADD
+
+# ---------------------------------------------------------------------
+# streaming append, for files sent over the console (#fsappend):
+# len s" name" tar.open   then   tar.h, <hex>   per line   then   tar.close
+# Each line is programmed at once (fs.program): every line but the last
+# carries whole cells. As in tar.add the header is programmed last, so an
+# interrupted append leaves the archive as it was; tar.recover then covers
+# the programmed blocks so that appending can go on. Do not use fs.add
+# while an append is open (both use tar.hbuf and the archive end).
+# 
+
+# ================================================================================
+# : tar.hex ( c -- n )
+# ================================================================================
+COLON "tar.hex", TARDOTHEX
+/*
+   value of the hex digit c; throws on anything else
+*/
+    # base @ >r hex digit? r> base ! 0= abort" fs: bad hex digit" ;
+    .word XT_BASE, XT_FETCH, XT_TO_R, XT_HEX, XT_DIGITQ, XT_R_FROM, XT_BASE, XT_STORE, XT_ZEROEQUAL
+    STRING "fs: bad hex digit"
+    .word XT_QABORT, XT_EXIT
+END TARDOTHEX
+
+# ================================================================================
+# : tar.open ( len c-addr u -- )
+# ================================================================================
+COLON "tar.open", TARDOTOPEN
+/*
+   start an entry of len bytes; the data follows with tar.h,
+*/
+    # tar.shdr @ abort" fs: append already open"
+    .word XT_TARDOTSHDR, XT_FETCH
+    STRING "fs: append already open"
+    .word XT_QABORT
+    # dup 1 #100 within 0= abort" fs: name length not 1..99"
+    .word XT_DUP, XT_ONE, XT_DOLITERAL, 0x64, XT_WITHIN, XT_ZEROEQUAL
+    STRING "fs: name length not 1..99"
+    .word XT_QABORT
+    # 2 pick tar.free u> abort" fs: no room"
+    .word XT_TWO, XT_PICK, XT_TARDOTFREE, XT_UGREATER
+    STRING "fs: no room"
+    .word XT_QABORT
+    # 2 pick -rot tar.mkhdr                      ( len )
+    .word XT_TWO, XT_PICK, XT_MROT, XT_TARDOTMKHDR
+    # tar.end                                    ( len h )
+    .word XT_TARDOTEND
+    # dup 2 pick tar.round tar.blk + tar.erased? 0= abort" fs: area not erased at end"
+    .word XT_DUP, XT_TWO, XT_PICK, XT_TARDOTROUND, XT_TARDOTBLK, XT_PLUS, XT_TARDOTERASEDQ, XT_ZEROEQUAL
+    STRING "fs: area not erased at end"
+    .word XT_QABORT
+    # dup tar.blk + tar.sdst ! tar.shdr ! tar.sleft ! ;
+    .word XT_DUP, XT_TARDOTBLK, XT_PLUS, XT_TARDOTSDST, XT_STORE, XT_TARDOTSHDR, XT_STORE, XT_TARDOTSLEFT, XT_STORE, XT_EXIT
+END TARDOTOPEN
+
+# ================================================================================
+# : tar.h, ( "hex" -- )
+# ================================================================================
+COLON "tar.h,", TARDOTHCOMMA
+/*
+   the next bytes of the entry, as one word of hex digits (2 per byte)
+*/
+    # tar.shdr @ 0= abort" fs: no append open"
+    .word XT_TARDOTSHDR, XT_FETCH, XT_ZEROEQUAL
+    STRING "fs: no append open"
+    .word XT_QABORT
+    # parse-name dup 1 and abort" fs: odd number of hex digits"
+    .word XT_PARSENAME, XT_DUP, XT_ONE, XT_AND
+    STRING "fs: odd number of hex digits"
+    .word XT_QABORT
+    # 2/ dup tar.sleft @ u> abort" fs: more data than announced"
+    .word XT_2SLASH, XT_DUP, XT_TARDOTSLEFT, XT_FETCH, XT_UGREATER
+    STRING "fs: more data than announced"
+    .word XT_QABORT
+    # dup #64 u> abort" fs: line over 64 bytes"
+    .word XT_DUP, XT_DOLITERAL, 0x40, XT_UGREATER
+    STRING "fs: line over 64 bytes"
+    .word XT_QABORT
+    # dup cell 1- and over tar.sleft @ <> and abort" fs: not whole cells"
+    .word XT_DUP, XT_CELL, XT_1MINUS, XT_AND, XT_OVER, XT_TARDOTSLEFT, XT_FETCH, XT_NOTEQUAL, XT_AND
+    STRING "fs: not whole cells"
+    .word XT_QABORT
+    # dup >r 0 ?do                               ( c-addr )
+    .word XT_DUP, XT_TO_R, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2: 
+      # dup i 2* + c@ tar.hex #4 lshift
+      .word XT_DUP, XT_I, XT_2STAR, XT_PLUS, XT_CFETCH, XT_TARDOTHEX, XT_DOLITERAL, 0x4, XT_LSHIFT
+      # over i 2* + 1+ c@ tar.hex or
+      .word XT_OVER, XT_I, XT_2STAR, XT_PLUS, XT_1PLUS, XT_CFETCH, XT_TARDOTHEX, XT_OR
+      # tar.sline i + c!
+      .word XT_TARDOTSLINE, XT_I, XT_PLUS, XT_CSTORE
+    # loop drop r>                               ( n )
+    .word XT_DOLOOP, 2b
+1:  .word XT_DROP, XT_R_FROM
+    # tar.sline tar.sdst @ 2 pick fs.program
+    .word XT_TARDOTSLINE, XT_TARDOTSDST, XT_FETCH, XT_TWO, XT_PICK, XT_FSDOTPROGRAM
+    # dup tar.sdst +! negate tar.sleft +! ;
+    .word XT_DUP, XT_TARDOTSDST, XT_PLUSSTORE, XT_NEGATE, XT_TARDOTSLEFT, XT_PLUSSTORE, XT_EXIT
+END TARDOTHCOMMA
+
+# ================================================================================
+# : tar.close ( -- )
+# ================================================================================
+COLON "tar.close", TARDOTCLOSE
+/*
+   end the entry: all data there, then the header
+*/
+    # tar.shdr @ 0= abort" fs: no append open"
+    .word XT_TARDOTSHDR, XT_FETCH, XT_ZEROEQUAL
+    STRING "fs: no append open"
+    .word XT_QABORT
+    # tar.sleft @ abort" fs: data missing"
+    .word XT_TARDOTSLEFT, XT_FETCH
+    STRING "fs: data missing"
+    .word XT_QABORT
+    # tar.hbuf tar.shdr @ tar.blk fs.program
+    .word XT_TARDOTHBUF, XT_TARDOTSHDR, XT_FETCH, XT_TARDOTBLK, XT_FSDOTPROGRAM
+    # 0 tar.shdr ! ;
+    .word XT_ZERO, XT_TARDOTSHDR, XT_STORE, XT_EXIT
+END TARDOTCLOSE
+
+# ================================================================================
+# : tar.recover ( -- )
+# ================================================================================
+COLON "tar.recover", TARDOTRECOVER
+/*
+   after an interrupted append (or a reboot during one): a hidden entry
+   .partial over the programmed blocks after the archive end, so the free
+   space is erased again; nothing if nothing was programmed
+*/
+    # 0 tar.shdr !
+    .word XT_ZERO, XT_TARDOTSHDR, XT_STORE
+    # tar.end dup tar.blk tar.erased? 0= abort" fs: end block not erased"
+    .word XT_TARDOTEND, XT_DUP, XT_TARDOTBLK, XT_TARDOTERASEDQ, XT_ZEROEQUAL
+    STRING "fs: end block not erased"
+    .word XT_QABORT
+    # dup tar.blk + fs.end                       ( h start a )
+    .word XT_DUP, XT_TARDOTBLK, XT_PLUS, XT_FS_END
+    # begin 2dup u< while
+1:  .word XT_2DUP, XT_ULESS, XT_DOCONDBRANCH, 2f
+      # 1- dup c@ fs.erased <> if               \ last programmed byte
+      .word XT_1MINUS, XT_DUP, XT_CFETCH, XT_FSDOTERASED, XT_NOTEQUAL, XT_DOCONDBRANCH, 3f
+         # 1+ over - nip                        ( h len )
+         .word XT_1PLUS, XT_OVER, XT_MINUS, XT_NIP
+         # s" .partial" tar.mkhdr
+         STRING ".partial"
+         .word XT_TARDOTMKHDR
+         # tar.hbuf swap tar.blk fs.program exit
+         .word XT_TARDOTHBUF, XT_SWAP, XT_TARDOTBLK, XT_FSDOTPROGRAM, XT_FINISH
+      # then
+3:  # repeat
+    .word XT_DOBRANCH, 1b
+2: 
+    # 2drop drop ;
+    .word XT_2DROP, XT_DROP, XT_EXIT
+END TARDOTRECOVER
 
 # ================================================================================
 # : fs.use-tar ( -- )
@@ -972,4 +1160,3 @@ COLON "fs.use-tar", FSDOTUSEMINUSTAR
     # ['] tar.check  is fs.check ;
     .word XT_DOXLITERAL, XT_TARDOTCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE, XT_EXIT
 END FSDOTUSEMINUSTAR
-
