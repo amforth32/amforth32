@@ -4,10 +4,10 @@
 	place through XIP; flash dictionary written at run time (newpico2.md W).
 	Same layout as rv/mcu/pico2/pico2.ld.
 
-	FLASH    0x10000000  3576K vector table, IMAGE_DEF, core, then the flash
+	FLASH    0x10000000  3064K vector table, IMAGE_DEF, core, then the flash
 	                           dictionary (dp0.flash up; words/flash.s)
-	PVFLASH  0x1037E000    8K  pvalue arenas, 2 x 4K sectors (stage W3)
-	FSFLASH  0x10380000  512K  file system area (stage F): a tar archive written
+	PVFLASH  0x102FE000    8K  pvalue arenas, 2 x 4K sectors (stage W3)
+	FSFLASH  0x10300000    1M  file system area (stage F): a tar archive written
 	                           from the host (make fs-flash), nothing linked into it
 	RAM      0x20000000  512K  RAM dictionary, stacks, tasks
 
@@ -25,16 +25,18 @@ PVFLASH_PAGE = flash_page;
 PVFLASH_CELL = flash_cell;
 PVFLASH_ERASED = flash_erased;
 PVFLASH_SIZE = 8K;
+
+/* file system area (filesys.md, newpico2.md stage F): the top 1M of the QSPI
+   flash, right after the pvalue arenas; fs.start / fs.end in the image
+   (core/amforth32.ld). FLASH shrinks when FS_SIZE grows (fsappend.md F4). */
+FS_SIZE = 1M;
+
 FLASH_ORIGIN = 0x10000000;
-FLASH_SIZE = 4M - 512K - PVFLASH_SIZE;
+FLASH_SIZE = 4M - FS_SIZE - PVFLASH_SIZE;
 PVFLASH_ORIGIN = FLASH_ORIGIN + FLASH_SIZE;
+FS_ORIGIN = PVFLASH_ORIGIN + PVFLASH_SIZE;
 RAM_ORIGIN = 0x20000000;
 RAM_SIZE = 512K;
-
-/* file system area (filesys.md, newpico2.md stage F): the top 512K of the QSPI
-   flash; fs.start / fs.end in the image (core/amforth32.ld) */
-FS_ORIGIN = 0x10380000;
-FS_SIZE = 512K;
 
 /* !! Memory regions are defined early and their parameters MUST NOT be computed from object file symbols !! */
 MEMORY

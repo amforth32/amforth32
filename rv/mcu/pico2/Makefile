@@ -80,11 +80,11 @@ tests-mcu-ram:
 	awk -f $(AMFORTH)/tests/results-mcu.awk ./build/tests-mcu-ram.log
 
 # --- file system area (newpico2.md stage F, filesys.md) ---
-# The archive lives in the top 512K of the QSPI flash (FS_ORIGIN / FS_SIZE in
+# The archive lives in the top 1M of the QSPI flash (FS_ORIGIN / FS_SIZE in
 # pico2.ld) and is written from the host over SWD. FSFLASH_ADDR, not FS_ADDR:
 # FS_ADDR would pull in core/dev/fs.mk, whose rules are for QEMU.
-FSFLASH_ADDR := 0x10380000
-FSFLASH_SIZE := 0x80000
+FSFLASH_ADDR := 0x10300000
+FSFLASH_SIZE := 0x100000
 FS_TAR ?= build/fs.tar
 # Default contents (FS_FILES not given): the CYW43439 firmware files and their
 # licence (from CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt,
@@ -147,6 +147,9 @@ fs-flash:
 	@s=$$($(NM) build/amforth.elf | awk '$$3=="fs.start"{print $$1}'); \
 	  [ -n "$$s" ] && [ $$((0x$$s)) -eq $$(($(FSFLASH_ADDR))) ] || \
 	  { echo "fs.start (0x$$s) in build/amforth.elf differs from FSFLASH_ADDR ($(FSFLASH_ADDR))"; exit 1; }
+	@e=$$($(NM) build/amforth.elf | awk '$$3=="fs.end"{print $$1}'); \
+	  [ -n "$$e" ] && [ $$((0x$$e)) -eq $$(($(FSFLASH_ADDR) + $(FSFLASH_SIZE))) ] || \
+	  { echo "fs.end (0x$$e) in build/amforth.elf differs from FSFLASH_ADDR + FSFLASH_SIZE"; exit 1; }
 	$(GDB) -batch \
 		-ex 'target extended-remote :$(GDB_PORT)' \
 		-ex 'monitor reset halt' \
