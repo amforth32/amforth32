@@ -203,7 +203,7 @@ build/%.sym: build/%.elf
 clean:
 	rm -f build/* words/build-info.s
 
-.PHONY: buildinfo clean config shell test tests
+.PHONY: buildinfo clean config shell test
 
 ## Make distribution tarball for the target (expects VERSION and DIST_TARGET)
 dist: all
@@ -254,22 +254,22 @@ QEMU_TESTS ?= $(QEMU) -display none -serial stdio
 QEMU_TEST_RUN = $(AMFORTH)/tools/run-qemu-tests.py \
 	--timeout $(TIMEOUT) --input build/tests.frt --log build/tests.log \
 	-- $(QEMU_TESTS)
-## Run standard tests, output failures and summarize the results (QEMU only)
-tests: TIMEOUT ?= 30s
-tests:
-	$(SKIP) -I $(AMFORTH) $(AMFORTH)/tests/tests.frt > build/tests.frt
-	$(QEMU_TEST_RUN)
-
-## Run test file $(TEST), output failures and summarize the results (QEMU only)
+ifneq ($(strip $(TEST)),)
 test: TIMEOUT ?= 10s
 test: TESTER ?= $(AMFORTH)/tests/tester.frt
-test:
-	@{ cat $(TESTER); \
+TEST_PREP = @{ cat $(TESTER); \
 	  echo '\ TESTS STARTING' ; \
 	  cat $(firstword $(wildcard $(AMFORTH)/tests/*$(TEST)*.f*)); \
 	  echo 's" TESTS FINISHED" type cr' ; \
 	} > build/tests.frt
-	@$(QEMU_TEST_RUN)
+else
+test: TIMEOUT ?= 30s
+TEST_PREP = $(SKIP) -I $(AMFORTH) $(AMFORTH)/tests/tests.frt > build/tests.frt
+endif
+## Run standard test suite, or single test file when TEST=<name> is set (QEMU only)
+test:
+	$(TEST_PREP)
+	$(QEMU_TEST_RUN)
 
 ## Run tests-mcu.frt through amforth-shell on hardware 
 tests-mcu:

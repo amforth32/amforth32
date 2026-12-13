@@ -62,7 +62,7 @@ jobs:
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 make all
 
       - name: QEMU VIRT Core Tests
-        run: cd rv/mcu/qemu && make tests
+        run: cd rv/mcu/qemu && make test
 
       - name: QEMU VIRT FS Tests
         run: cd rv/mcu/qemu && make fs-test
@@ -71,7 +71,7 @@ jobs:
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 WANT_ITC=1 make all
 
       - name: QEMU VIRT Core Tests
-        run: cd rv/mcu/qemu && make tests
+        run: cd rv/mcu/qemu && make test
 
       - name: Update Refcards
         if: github.ref == 'refs/heads/main'

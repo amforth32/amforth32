@@ -51,7 +51,7 @@ fs-clean:
 	rm -f $(FS_TAR)
 
 # Maximum time allowed for fs-test (stops early once TESTS FINISHED is seen).
-# Independent of TIMEOUT for make tests / make test: make fs-test FS_TIMEOUT=20s
+# Independent of TIMEOUT for make test: make fs-test FS_TIMEOUT=20s
 FS_TIMEOUT ?= 20s
 
 ## Run lib/fs.frt tests: builds a test archive, loads lib/fs.frt, runs tests/fs.fr
