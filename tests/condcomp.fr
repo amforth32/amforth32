@@ -1,0 +1,128 @@
+\ conditional compilation and interpretation loops (lib/condcomp.frt)
+
+TESTING the words are there and immediate
+
+\ find-xt gives 1 for an immediate word, -1 for an ordinary one
+T{ s" dup" find-xt nip -> -1 }T
+T{ s" [if]" find-xt nip -> 1 }T
+T{ s" [else]" find-xt nip -> 1 }T
+T{ s" [then]" find-xt nip -> 1 }T
+T{ s" [do]" find-xt nip -> 1 }T
+T{ s" [loop]" find-xt nip -> 1 }T
+T{ s" [+loop]" find-xt nip -> 1 }T
+T{ s" [i]" find-xt nip -> 1 }T
+T{ s" [j]" find-xt nip -> 1 }T
+
+TESTING [if] [else] [then] on one line
+
+T{ true [if] 1 [else] 2 [then] -> 1 }T
+T{ false [if] 1 [else] 2 [then] -> 2 }T
+T{ true [if] 1 [then] -> 1 }T
+T{ false [if] 1 [then] -> }T
+\ nested: an [if] inside a skipped branch must be skipped whole
+T{ false [if] true [if] 1 [else] 2 [then] [else] 3 [then] -> 3 }T
+T{ true [if] false [if] 1 [else] 2 [then] [else] 3 [then] -> 2 }T
+\ case follows WANT_IGNORECASE (on for the tests)
+T{ false [IF] 1 [ELSE] 2 [THEN] -> 2 }T
+T{ false [if] true [IF] 1 [Else] 2 [THEN] [else] 3 [then] -> 3 }T
+
+TESTING [if] [else] [then] over several lines
+
+\ skipped lines are read by refill inside [if] (snag 14)
+true [if]
+  : cc.a 1+ ;
+[else]
+  : cc.a 2 + ;
+[then]
+false [if]
+  : cc.b dup + ;
+[else]
+  : cc.b dup * ;
+[then]
+T{ 5 cc.a -> 6 }T
+T{ 5 cc.b -> #25 }T
+
+\ a long skipped branch with empty lines and several definitions
+false [if]
+  : cc.c 1 ;
+
+  : cc.d 2 ;
+
+  : cc.e 3 ;
+[else]
+  : cc.c #10 ;
+  : cc.d #20 ;
+[then]
+T{ cc.c cc.d -> #10 #20 }T
+T{ s" cc.e" find-xt -> 0 }T              \ only in the skipped branch
+
+\ a multi-line [if] nested in a skipped branch: skipped whole, stack unchanged
+depth false [if]
+  true [if]
+    : cc.f 1 ;
+  [else]
+    : cc.f 2 ;
+  [then]
+  : cc.g 3 ;
+[else]
+  : cc.f 4 ;
+  : cc.g 5 ;
+[then] depth swap - 1- constant cc.l
+T{ cc.f cc.g -> 4 5 }T
+T{ cc.l -> 0 }T
+
+\ a multi-line [if] nested in the branch that runs, stack unchanged
+depth true [if]
+  false [if]
+    : cc.h 1 ;
+  [else]
+    : cc.h 2 ;
+  [then]
+[else]
+  : cc.h 3 ;
+[then] depth swap - 1- constant cc.m
+T{ cc.h -> 2 }T
+T{ cc.m -> 0 }T
+
+\ [if], [else] and [then] sharing lines with code
+false [if] : cc.i 1 ;
+  : cc.j 2 ;
+[else] : cc.i 3 ; : cc.j 4 ; [then]
+T{ cc.i cc.j -> 3 4 }T
+
+\ the stack is untouched by a skipped multi-line block
+depth false [if]
+  8
+  9
+[then] depth swap - 1- constant cc.k
+T{ cc.k -> 0 }T
+
+TESTING [do] [loop] [+loop] [i] [j]
+
+T{ 4 0 [do] [i] [loop] -> 0 1 2 3 }T
+T{ #10 0 [do] [i] 3 [+loop] -> 0 3 6 9 }T
+T{ 2 0 [do] 3 0 [do] [j] [i] [loop] [loop] -> 0 0 0 1 0 2 1 0 1 1 1 2 }T
+
+TESTING a table built with [do] and [if]
+
+: cc.prime? ( n -- flag )
+  dup 2 < if drop false exit then
+  dup 2 = if drop true exit then
+  dup 2 mod 0= if drop false exit then
+  3
+  begin
+    2dup dup * >=
+  while
+    2dup mod 0= if 2drop false exit then
+    2 +
+  repeat
+  2drop true
+;
+create cc.primes
+#256 0 [do] [i] cc.prime? [if] [i] [else] -1 [then] c, [loop]
+T{ cc.primes 0 + c@ -> $FF }T
+T{ cc.primes 2 + c@ -> 2 }T
+T{ cc.primes 7 + c@ -> 7 }T
+T{ cc.primes 8 + c@ -> $FF }T
+T{ cc.primes #251 + c@ -> #251 }T
+T{ cc.primes #255 + c@ -> $FF }T

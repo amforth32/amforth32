@@ -1,125 +1,83 @@
-\ # SPDX-License-Identifier: GPL-3.0-only
+\ SPDX-License-Identifier: GPL-3.0-only
 
-: parse-next  ( -- addr len )
+\ condcomp.frt: conditional compilation and interpretation loops
+\ (Forth 2012 tools extension). [defined] and [undefined] are in
+\ core/words/immediate.s.
+\
+\   flag [if] ... [else] ... [then]   either branch may span lines
+\   limit index [do] ... [loop]       interpreted loop: the whole loop on one
+\   limit index [do] ... n [+loop]    line; [i] [j] give the indexes;
+\                                     [+loop]: positive step only
+\
+\ Skipping goes word by word and does not know comments: a [if], [else] or
+\ [then] inside a \ or ( ) comment in a skipped branch counts as a real one
+\ (as in Forth 2012). Case: matching follows WANT_IGNORECASE (compare),
+\ like the interpreter.
+\
+\ Lines skipped by [if] / [else] are read here by refill, so they never
+\ return to quit and get no " ok" prompt. When reading from the terminal,
+\ parse-next prints it before reading the next line, as quit does, so
+\ amforth-shell sees an answer for each line. In a file loaded with
+\ fs.included nothing is printed. (snag 14)
+
+: parse-next ( -- addr len )
   begin
     parse-name dup 0> if exit then
-    2drop refill drop
+    2drop
+    ['] refill defer@ ['] refill-tib = if .ok then
+    refill drop
   again
 ;
 
-: skip-if-block  ( -- )
+: skip-if-block ( -- )
   1 >r
   begin
     parse-next
-    2dup s" [if]"   compare 0= if 2drop r> 1+ >r then
-    2dup s" [then]" compare 0= if 2drop r> 1- dup >r 0= if rdrop exit then then
-    2dup s" [else]" compare 0= if 2drop r@ 1 = if rdrop exit then then
-    2drop
+    2dup s" [if]" compare 0= if 2drop r> 1+ >r else
+    2dup s" [then]" compare 0= if 2drop r> 1- dup >r 0= if rdrop exit then else
+    2dup s" [else]" compare 0= if 2drop r@ 1 = if rdrop exit then else
+    2drop then then then
   again
 ;
 
-: [then]   ; immediate
-: [else]   skip-if-block ; immediate
-: [if]     0= if skip-if-block then ; immediate
+: [then] ; immediate
+: [else] skip-if-block ; immediate
+: [if] 0= if skip-if-block then ; immediate
 
-\ body of [if]....[then] may be multiline
-\ but some extra directives are needed for
-\ amforth-shell to handle 
+\ [do] stack: index, limit and >in of each open loop, 3 cells per level
+variable [do]-stack #31 cells allot     \ 32 cells
+0 value [do]-sp                         \ next free slot; 0 at every start
 
-\ #timeout 0.1
-\ #ignore-error YES
+: [do]-push ( n -- ) [do]-sp cells [do]-stack + ! [do]-sp 1+ to [do]-sp ;
+: [do]-pop ( -- n ) [do]-sp 1- dup to [do]-sp cells [do]-stack + @ ;
 
-true [if]
-    : car
-        1+
-    ;
-[else]
-    : car
-        2+
-    ;
-[then]
-
-false [if]
-    : cat
-        dup + 
-    ;
-[else]
-    : cat
-        dup * 
-    ;
-[then]
-
-\ #timeout 10
-\ #ignore-error NO
-
-create [do]-stack 32 cells allot
-variable [do]-sp  0 [do]-sp !
-
-: [do]-push   ( n -- )   [do]-sp @ cells [do]-stack + !   [do]-sp @ 1+ [do]-sp ! ;
-: [do]-pop    ( -- n )   [do]-sp @ 1- dup [do]-sp ! cells [do]-stack + @ ;
-
-: [do]   ( limit index -- )
-  [do]-push        \ index -> slot n
-  [do]-push        \ limit -> slot n+1
-  >in @ [do]-push  \ >in  -> slot n+2
+: [do] ( limit index -- )
+  [do]-push                             \ index -> slot n
+  [do]-push                             \ limit -> slot n+1
+  >in @ [do]-push                       \ >in -> slot n+2
 ; immediate
 
 : [loop]
-  \ increment index
-  [do]-sp @ 3 - cells [do]-stack + dup @ 1+ swap !
-  \ test index < limit
-  [do]-sp @ 3 - cells [do]-stack + @
-  [do]-sp @ 2 - cells [do]-stack + @
+  [do]-sp 3 - cells [do]-stack + dup @ 1+ swap !      \ increment index
+  [do]-sp 3 - cells [do]-stack + @                    \ index < limit?
+  [do]-sp 2 - cells [do]-stack + @
   < if
-    [do]-sp @ 1- cells [do]-stack + @ >in !
+    [do]-sp 1- cells [do]-stack + @ >in !
   else
-    [do]-pop drop
-    [do]-pop drop
-    [do]-pop drop
+    [do]-pop drop [do]-pop drop [do]-pop drop
   then
 ; immediate
 
-: [+loop]  ( step -- )
-  [do]-sp @ 3 - cells [do]-stack + dup @ rot + swap !
-  [do]-sp @ 3 - cells [do]-stack + @
-  [do]-sp @ 2 - cells [do]-stack + @
+: [+loop] ( step -- )
+  [do]-sp 3 - cells [do]-stack + dup @ rot + swap !
+  [do]-sp 3 - cells [do]-stack + @
+  [do]-sp 2 - cells [do]-stack + @
   < if
-    [do]-sp @ 1- cells [do]-stack + @ >in !
+    [do]-sp 1- cells [do]-stack + @ >in !
   else
-    [do]-pop drop
-    [do]-pop drop
-    [do]-pop drop
+    [do]-pop drop [do]-pop drop [do]-pop drop
   then
 ; immediate
 
-: [i]   [do]-sp @ 3 - cells [do]-stack + @ ; immediate
-: [j]   [do]-sp @ 6 - cells [do]-stack + @ ; immediate
-
-\ entire [do]....[loop] must be on one line
-
-\ test non-nested
-5 0 [do] [i] . [loop]
-
-\ test nested
-3 0 [do] 4 0 [do] [j] [i] * . [loop] [loop]
-
-: prime? ( n -- flag )
-  dup 2 < if drop false exit then
-  dup 2 = if drop true exit then
-  dup 2 mod 0 = if drop false exit then
-  3
-  begin
-    2dup dup * >=
-  while
-    2dup mod 0 = if 2drop false exit then
-    2 +
-  repeat
-  2drop true
-;
-
-
-create table.prime
-#256 0 [do] [i] prime? [if] [i] [else] -1 [then] c, [loop]
-table.prime #16 dump
-
-
+: [i] [do]-sp 3 - cells [do]-stack + @ ; immediate
+: [j] [do]-sp 6 - cells [do]-stack + @ ; immediate
