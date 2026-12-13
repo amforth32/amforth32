@@ -7,6 +7,8 @@ ifeq ($(shell uname -s),Darwin)
 	# On MacOS the tooling doesn't have the -none- bit.
 	CROSS ?= arm-linux-gnueabihf-
 	TC_DIR ?= $(shell brew --prefix arm-linux-gnueabihf-binutils)
+	# Homebrew binutils has no cross cpp; use host cc to preprocess tests.
+	PP ?= cc
 else
 	CROSS ?= arm-none-linux-gnueabihf-
 endif
@@ -41,20 +43,13 @@ DOCKER = docker run --rm --ulimit core=-1 --volume $(AMFORTH):/amforth
 drun: image
 	$(DOCKER) --interactive --tty amforth:latest
 
-# Run standard tests and output the results, requires WANT_IGNORECASE enabled above
-# because the standard tests are in all caps and all amforth words are in lowercase.
-# Run with: `WANT_IGNORECASE=1 make dtest`
-# This isn't using the Python test runner, so that we don't have to install Python in the container.
-## Run standard tests (in Docker), output failures and summarize the results
-dtests: image
-	$(DOCKER) amforth:latest /bin/sh -c ' \
-		cd amforth/arm/mcu/linux; \
-		cpp -w -E --no-line-commands -x assembler-with-cpp \
-			-I /amforth /amforth/tests/tests.frt > build/tests.frt; \
-		cat build/tests.frt \
-		| amforth \
-		| tee build/tests.log \
-		| awk -f /amforth/tests/results.awk '
+# Run tests in Docker using the host Python runner (keeps Python out of the container).
+# Requires WANT_IGNORECASE=1 build (`WANT_IGNORECASE=1 make all`).
+# Supports the same TEST=<name> and TIMEOUT=... options as `make test`.
+.PHONY: dtest
+## Run standard test suite, or single file when TEST=<name> is set (in Docker)
+dtest: image
+	$(MAKE) test QEMU_TESTS="$(DOCKER) --interactive --init amforth:latest amforth"
 
 # On Linux hosts a convenient way to run the Linux target is using qemu-user-static.
 # The distribution should have the package available for installation.
