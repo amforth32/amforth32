@@ -2,6 +2,9 @@
 # One-off edit after transpiling (9 Dec 2026, newpico2.md): default XTs added to
 # the 10 DEFERs, taken from the fs.use-tar pairs (the transpiler writes none,
 # snag.md 17). Redo it, or fix the source, if lib/fs.frt is transpiled again.
+# Edit 13 Dec 2026: tar.hbuf DATA -> NVARIABLE "tar.hbuf", TARDOTHBUF, 128
+# (snag.md 19: the header buffer was in flash). lib/fs.frt now has
+# #128 nvariable tar.hbuf: a new transpile should write the same line.
 
 # SPDX-License-Identifier: GPL-3.0-only
 # lib/fs.frt: flash file system words, Forth prototype for core (filesys.md)
@@ -847,7 +850,7 @@ END TARDOTCHECK
 # ================================================================================
 # create tar.hbuf #512 allot
 # ================================================================================
-DATA "tar.hbuf", TARDOTHBUF
+NVARIABLE "tar.hbuf", TARDOTHBUF, 128
 /*
    writing a header
 */

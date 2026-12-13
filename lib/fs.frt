@@ -301,7 +301,7 @@ variable tar.bad
    then cr ;
 
 \ writing a header
-create tar.hbuf #512 allot
+#128 nvariable tar.hbuf                  \ 512 bytes of RAM (snag 19)
 
 \ n as u-1 octal digits, zero padded, then NUL
 : tar.!oct ( n c-addr u -- )
