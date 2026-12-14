@@ -27,3 +27,9 @@ NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
 
      mret 
 END EXITI
+
+CODEWORD "isr#", ISRNUM /* ( -- n ) stub until CH32 uses generic RV ISR */
+     savetos
+     mv      s3, zero
+     NEXT
+END ISRNUM

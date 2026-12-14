@@ -243,14 +243,23 @@
         cr
     loop ;
 
-\ Uses saved RSP and IP from UA to interpret contents of the trace_stack
-\ that was previously saved with task.save.trace.
-:~ trace.bt \# ( -- ) show saved backtrace of current task
-    s" BT: " type
-    symbol RAM_upper_trace_stack dup \# (sp0 sp0)
-    up@ symbol USER_RP0 + rp @ - \# (sp0 sp0 rdepth)
-    - \# (sp0 sp)
-    up@ symbol USER_IP + @ \# ( sp0 sp ip )
-    ?dup if
-        .ip then \# emit ip
+{ .if WANT_THROWTXT == YES }
+\ Show saved backtrace from trace_stack (self-contained, independent of UA).
+: trace.bt \# ( -- ) show saved backtrace from trace_stack
+    symbol RAM_upper_trace_stack cell- @        \ ( hdr )
+    dup $ffff and ?dup 0= if                    \ ( hdr )
+        drop s" BT: (empty)" type exit
+    then                                        \ ( hdr depth )
+    swap                                        \ ( depth hdr )
+    base @ >r decimal
+    s" BT: [" type
+    dup 0< if [char] I else [char] T then emit
+    16 rshift $7fff and 0 u.r space             \ ( depth )
+    symbol RAM_upper_trace_stack 2 cells - @ s>d 0 d.r
+    s" ] " type
+    r> base !                                   \ ( depth )
+    cells                                       \ ( depth_bytes )
+    symbol RAM_upper_trace_stack 2 cells -      \ ( depth_bytes base )
+    tuck swap -                                 \ ( base top )
     ?do i @ .ip cell +loop ;
+{ .endif }

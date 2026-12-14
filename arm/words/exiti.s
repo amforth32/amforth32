@@ -4,7 +4,7 @@
 NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
 
 .if CORTEXM == YES
-    /* Mask interrupts while updating in-isr?, DEBUG_BREAK and PSP so a
+    /* Mask interrupts while updating in-isr?, DEBUG_BREAK, USER_HANDLER and PSP so a
        higher-priority interrupt cannot observe a half-restored state. */
     mrs     r3, primask
     cpsid   i
@@ -25,6 +25,8 @@ NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
     str r1, [UP, #USER_DEBUG_BREAK]
 .endif
     ldr r1, [r0], #4
+    str r1, [UP, #USER_HANDLER]
+    ldr r1, [r0], #4
     mov sp, r1
     msr PSP, r0
     msr     primask, r3
@@ -38,4 +40,14 @@ NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
     NEXT
 .endif
 END EXITI
+
+CODEWORD "isr#", ISRNUM /* ( -- n ) current interrupt vector number, or 0 if not in ISR */
+    savetos
+.if CORTEXM == YES
+    mrs TOS, ipsr
+.else
+    mov TOS, #0
+.endif
+    NEXT
+END ISRNUM
 

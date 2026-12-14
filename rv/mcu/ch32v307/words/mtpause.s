@@ -24,22 +24,12 @@ NOCODE "task.load", TASK_LOAD /* ( taddr -- ) switch to task at taddr */
     NEXT
 END TASK_LOAD
 
-NOCODE "task.save.trace", TASK_SAVE_TRACE /* ( -- ) save current task return stack */
-/*
-    The stack is copied into shared trace_stack, so backtrace should be generated promptly
-*/
-    lw      t0, USER_RP(s6)             # t0 = current RP (top of return stack)
-    addi    t1, s6, USER_RP0            # t1 = base of return stack
-    la      t2, RAM_upper_trace_stack   # t2 = destination trace stack
-
-1:  lw      t4, 0(t1)   # [t2] = [t1]
-    sw      t4, 0(t2)
-    addi    t1, t1, -4
-    addi    t2, t2, -4
-    bleu    t0, t1, 1b  # loop while t0 <= t1
-
+.if WANT_THROWTXT == YES
+NOCODE "trace.save", TRACE_SAVE /* ( n -- ) stub until CH32 uses generic RV ISR */
+    loadtos
     NEXT
-END TASK_SAVE_TRACE
+END TRACE_SAVE
+.endif
 
 NOCODE "mtpause", MTPAUSE
 

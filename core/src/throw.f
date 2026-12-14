@@ -7,8 +7,10 @@
 )
 : throw \# ( k*x n -- k*x | i*x n ) if n !=0 jump to just after corresponding CATCH
     ?dup if             ( n )   \ 0 THROW is no-op
-{ .if WANT_THROWTXT == YES }   
-        task.save           \ save task state to UA        
+{ .if WANT_THROWTXT == YES }
+        in-isr? @ 0= if
+            task.save           \ save task state to UA
+        then
 { .endif }
         handler @ ?dup if   \ handled throw
             rp!             ( n )   \ restore RSP to return to
@@ -20,6 +22,13 @@
             \ Return to the caller of CATCH because RS is restored
             \ to the state that existed when CATCH began execution
         else    \ unhandled throw
+{ .if WANT_THROWTXT == YES }
+            dup trace.save
+{ .endif }
+            in-isr? @ if
+                isr.disarm if isr# trap- then
+                drop (exiti)
+            then
             \ if not the operator mark failed, unlink from ring, and switch to next task
             operator? not if
                 task.failed up@ symbol USER_STATUS + !

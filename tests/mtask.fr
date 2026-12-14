@@ -350,6 +350,23 @@ T{ 1 task.active? mt_c1 @ 2 = -> true true }T
 T{ 2 ' +task mt_try1 2 ' -task mt_try1 -> -264 -264 }T
 T{ 2 ' task.bt mt_capture s" BT:" mt_cap_has? -> 0 true }T
 
+\ Unhandled background-task throw also snapshots into the self-describing
+\ trace_stack. Verify that trace.bt reports task 2 ([T2 -100]) and the
+\ failing word (mt_fail) directly from trace_stack without touching task 2's UA.
+T{ ' trace.bt mt_capture s" BT: [T2 -100]" mt_cap_has? -> 0 true }T
+T{ s" mt_fail" mt_cap_has? -> true }T
+
+\ Trace durability and BASE independence:
+\   1. An ordinary handled throw (caught by CATCH) must NOT overwrite trace_stack.
+\   2. Running another task (mt_step / pause) must NOT invalidate trace_stack.
+\   3. Running trace.bt in HEX must still format task id and throw code in
+\      decimal and restore BASE to 16 afterwards.
+: mt_caught_throw ( -- ) -99 throw ;
+T{ ' mt_caught_throw catch -> -99 }T
+1 mt_step
+T{ hex ' trace.bt mt_capture base @ swap decimal -> 16 0 }T
+T{ s" BT: [T2 -100]" mt_cap_has? -> true }T
+
 \ Explicit warm reset acknowledges the fault and makes the slot usable again.
 T{ 2 ' task.warm mt_try1 -> 0 }T
 T{ 2 task.failed? 2 task.suspended? -> false true }T

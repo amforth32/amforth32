@@ -63,6 +63,65 @@ T{ 20 ms  inner @ 0>  ->  true }T
 \ inner ran only after outer returned
 T{ seen @ idepth @  ->  0 1 }T
 
+TESTING nested ISR unhandled throw (RV): msip throws inside SysTick
+
+\ Verify unhandled throw containment under nested RV32IM interrupts:
+\   - Outer SysTick (slot 7 -> systick# 15) re-enables interrupts (+int) and
+\     raises software interrupt msip (slot 3) on its first tick so slot 3 nests
+\     inside slot 7. (msip is level-triggered, so outer only raises it on tick 1
+\     and inner clears `0 msip !` before throwing.)
+\   - Inner slot 3 executes an unhandled throw (-56) with isr.disarm = true.
+\   - THROW must read TF_SLOT(s11) from the inner trap frame (slot 3, not outer
+\     slot 7), copy only the inner ISR's RS below s11 into trace_stack, disarm
+\     only slot 3, and unwind via (exiti) back into the outer SysTick handler.
+\   - Outer SysTick resumes and continues firing cleanly on subsequent ticks.
+-systick
+0 msip !
+rv.clear
+true to isr.disarm
+
+variable rv_outer_after
+0 rv_outer_after !
+: rv_inner_boom ( -- ) -56 throw ;
+
+\ Inner (slot 3): clears msip, then throws unhandled; "99 inner !" must never run
+:noname  0 msip !  1 inner +!  rv_inner_boom  99 inner ! ;i  3 trap!
+
+\ Outer (SysTick, slot 7 -> 15): nests msip on tick 1 and records completion after return
+:noname  1 outer +!  outer @ 1 = if +int 1 msip ! then  1 rv_outer_after +! ;i  systick# trap!
+
++systick
++int
+T{ 10 ms  outer @ 1 >  ->  true }T
+-int
+-systick
+
+\ Inner ran once and stopped at throw; outer completed every tick cleanly
+T{ inner @ -> 1 }T
+T{ rv_outer_after @ outer @ = -> true }T
+\ Only the faulting inner vector (slot 3) was disarmed; timer slot 7 remains intact
+T{ 3 trap@ -> 0 }T
+T{ 7 trap@ 0<> -> true }T
+\ Nesting counter and operator task return stack are completely balanced
+T{ in-isr? @ -> 0 }T
+T{ rp@ rp0 @ = -> true }T
+
+\ Self-contained emit capture to check trace.bt output from trace_stack
+create rn_cap 128 allot
+variable rn_cap_len
+variable rn_saved_emit
+: rn_cap_emit ( c -- )
+   rn_cap_len @ 128 < if rn_cap rn_cap_len @ + c! 1 rn_cap_len +! else drop then ;
+: rn_cap_bt ( -- )
+   0 rn_cap_len !  ['] emit defer@ rn_saved_emit !
+   ['] rn_cap_emit is emit  ['] trace.bt catch  rn_saved_emit @ is emit  throw ;
+: rn_cap_has? ( c-addr u -- f )
+   rn_cap rn_cap_len @ 2swap search nip nip ;
+
+\ trace_stack captured inner msip (slot 3), error -56, and rv_inner_boom
+T{ rn_cap_bt s" BT: [I3 -56]" rn_cap_has? -> true }T
+T{ s" rv_inner_boom" rn_cap_has? -> true }T
+
 \ CLEANUP
 -systick
 0 msip !

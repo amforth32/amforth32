@@ -29,6 +29,16 @@ faulthandler:
 
 .if CORTEXM == YES
 
+/* Offsets on the interrupted task's PSP for state stashed by isrstub */
+.if WANT_DEBUGGER == YES
+.equ PSP_OFF_DEBUG   , 0
+.equ PSP_OFF_HANDLER , 4
+.equ PSP_OFF_SP      , 8
+.else
+.equ PSP_OFF_HANDLER , 0
+.equ PSP_OFF_SP      , 4
+.endif
+
 .ltorg
 
     .thumb_func
@@ -42,23 +52,26 @@ isrstub:
     cmp     FW, #0                  @ null — no handler?
     beq     stub_exit
 
-    /* Mask interrupts while updating PSP, DEBUG_BREAK and in-isr? so a
+    /* Mask interrupts while updating PSP, USER_HANDLER, DEBUG_BREAK and in-isr? so a
        higher-priority interrupt cannot preempt mid-update and clobber them. */
     mrs     r3, primask
     cpsid   i
 
-    /* save sp on the now inactive task return stack,
-      so that we can reliably restore the saved registers in (exiti) */
+    /* save sp, USER_HANDLER (and DEBUG_BREAK) on the inactive task return stack (PSP)
+       so (exiti) can restore them and trace.save can locate the ISR RS base */
     mrs r0, PSP
     str sp, [r0, #-4]!
+    ldr r1, [UP, #USER_HANDLER]
+    str r1, [r0, #-4]!
+    mov r2, #0
+    str r2, [UP, #USER_HANDLER]
 .if WANT_DEBUGGER == YES
     /* make sure debugger is disabled;
       save DEBUG_BREAK on the interrupted task's return stack as well */
     ldr r1, [UP, #USER_DEBUG_BREAK]
     str r1, [r0, #-4]!
-    mov r2, #0
     str r2, [UP, #USER_DEBUG_BREAK]
-    mov DEBUG, 0
+    mov DEBUG, #0
 .endif
     msr PSP, r0
 
