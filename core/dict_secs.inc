@@ -180,6 +180,7 @@
 .include "words/semicolon.s"
 .include "words/semicoloni.s"
 .include "words/variable.s"
+.include "words/buffer.s"
 .include "words/wlscope.s"
 .include "words/to-body.s"
 .include "words/greater-zero.s"
