@@ -51,23 +51,48 @@ pio.cache value pio.dp            \ next free cell
 : <pio ( -- )                     \ start a program
   pio.cache to pio.dp pio.newline >in @ to pio.mark ;
 
-\ operand tokens: $400 token, $200 operand, $100 test, $80 sense,
-\ bits 6:4 jump condition, bits 3:0 operand id (pins 0 x 1 y 2 null 3 pindirs 4)
-: pio.id ( tok -- id ) dup $600 and $600 <> if #-12 throw then $F and ;
-: pio.code ( tok table -- code )  \ the operand's code in one instruction
-  swap pio.id cells + @ dup 0< if #-12 throw then ;
-\ ids:       pins  x  y null pindirs
-create set.dest 0 , 1 , 2 , -1 , 4 ,
-create out.dest 0 , 1 , 2 , 3 , 4 ,
+\ operands and conditions: one record each, linked, newest first.
+\ The token is the record's address. +0 link, +1 xt (the name), +2 kind
+\ (1 operand, 2 cond), +3 jmp code (jmp,), +4 skip code (if,), -1 if none;
+\ an operand then has its code in set out in movd movs (fields 0-4).
+0 value pio.names                 \ the newest record
+: pio.rec ( kind "name" -- )      \ the xt is the cell before here (RAM)
+  <builds here cell - pio.names here to pio.names , , , ;
+: cond: ( jmp skip "name" -- ) 2 pio.rec swap , , does> ;
+: operand: ( jmp skip set out in movd movs "name" -- )
+  1 pio.rec 7 0 do 6 i - pick , loop 7 0 do drop loop does> ;
+: pio.tok ( x -- rec )            \ x must be a record
+  pio.names begin dup while 2dup = if nip exit then @ repeat #-12 throw ;
+: pio.kind ( rec -- kind ) 2 cells + @ ;
+: pio.code ( tok field -- code )  \ the operand's code in field 0-4
+  swap pio.tok dup pio.kind 1 <> if #-12 throw then
+  5 cells + swap cells + @ dup 0< if #-12 throw then ;
 
-: pins ( -- tok ) $600 ;
-: x ( -- tok ) $711 ;
-: y ( -- tok ) $732 ;
-: pindirs ( -- tok ) $604 ;
-: ~x ( -- tok ) $590 ;      \ test X = 0
-: ~y ( -- tok ) $5B0 ;      \ test Y = 0
+\ jmp skip set out in movd movs
+-1 -1 0 0 0 0 0 operand: pins
+-1 1 1 1 1 1 1 operand: x         \ x if,: skip with jmp !x
+-1 3 2 2 2 2 2 operand: y         \ y if,: skip with jmp !y
+-1 -1 -1 3 3 -1 3 operand: null
+-1 -1 4 4 -1 3 -1 operand: pindirs
+-1 -1 -1 5 -1 5 -1 operand: pc
+-1 -1 -1 6 6 6 6 operand: isr
+-1 -1 -1 -1 7 7 7 operand: osr
+-1 -1 -1 7 -1 4 -1 operand: exec
+-1 -1 -1 -1 -1 -1 5 operand: status
+
+\ jmp skip; ~x ~y first, so the decoder finds the pioasm names
+1 2 cond: ~x                      \ X is zero; ~x if, skips with jmp x--
+3 4 cond: ~y                      \ Y is zero; ~y if, skips with jmp y--
+1 2 cond: !x                      \ X is zero
+2 1 cond: x--                     \ X is not zero, then decrement X
+3 4 cond: !y                      \ Y is zero
+4 3 cond: y--                     \ Y is not zero, then decrement Y
+5 -1 cond: x!=y                   \ X is not Y
+6 -1 cond: pin                    \ the jmp pin is high
+7 -1 cond: !osre                  \ the OSR is not empty
+
 : set, ( n dest -- )              \ set dest, n (0-31)
-  set.dest pio.code 5 lshift
+  0 pio.code 5 lshift
   over $1F u> if #-24 throw then or $E000 or pio, ;
 : delay, ( n -- )                 \ [n] on the last instruction, 0-31
   dup $1F u> if #-24 throw then
@@ -81,33 +106,18 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
   dup $10000 and 0= if #-22 throw then $FFFF and pio, ;
 
 : out, ( n dest -- )              \ out dest, n (1-32 bits from the OSR)
-  out.dest pio.code 5 lshift
+  1 pio.code 5 lshift
   over 1 #33 within 0= if #-24 throw then
   swap $1F and or $6000 or pio, ;
 : nop, ( -- ) $A042 pio, ;       \ mov y, y
 
-\ jmp conditions, as pioasm names them; for jmp, only (if, takes x y ~x ~y)
-: !x ( -- tok ) $410 ;            \ X is zero
-: x-- ( -- tok ) $420 ;           \ X is not zero, then decrement X
-: !y ( -- tok ) $430 ;            \ Y is zero
-: y-- ( -- tok ) $440 ;           \ Y is not zero, then decrement Y
-: x!=y ( -- tok ) $450 ;          \ X is not Y
-: pin ( -- tok ) $460 ;           \ the jmp pin is high
-: !osre ( -- tok ) $470 ;         \ the OSR is not empty
 : jmp, ( addr [cond] -- )         \ jmp [cond,] addr (0-31)
-  dup $400 and if
-    dup $300 and if #-12 throw then $70 and 1 lshift
-  else 0 then
+  dup $20 u< if 0 else pio.tok 3 cells + @ dup 0< if #-12 throw then 5 lshift then
   swap dup $1F u> if #-24 throw then or pio, ;
 
 \ if, else, then,: a tag ($20000 + address of the jmp) on the data stack
 : pio.skip ( tok -- cond )        \ the jmp condition that skips the body
-  dup $100 and 0= if #-12 throw then
-  dup 4 rshift 7 and
-  swap $80 and 0= if exit then    \ x y x=y ...: the hardware has it
-  dup 1 = if drop 2 exit then     \ ~x: jmp x-- (X is decremented)
-  dup 3 = if drop 4 exit then     \ ~y: jmp y-- (Y is decremented)
-  #-12 throw ;
+  pio.tok 4 cells + @ dup 0< if #-12 throw then ;
 : pio.resolve ( tag -- )          \ point the tagged jmp at the next address
   dup $20000 and 0= if #-22 throw then
   $1F and cells pio.cache + dup @ pio.here $1F and or swap ! ;
@@ -121,11 +131,15 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
     dup $E000 and 0= over $1F and pio.here = and
     if $FFE0 and swap ! else 2drop then
   loop ;
-: pio> ( "name" -- )              \ name ( -- prog )
-  pio.ends                        \ count, instructions, count, sources
+: pio.desc ( "name" -- )          \ name ( -- a ): count, instructions, count, sources
   <builds pio.here dup , 0 ?do pio.cache i cells + @ , loop
     pio.here dup , 0 ?do i pio.slot count s, loop
   builds> does> ;
+: pio> ( "name" -- ) pio.ends pio.desc ;            \ a program, for sm.load
+\ <exec ... exec> name: instructions to run on a state machine (sm.go),
+\ not a program: no jmp is changed. Same layout, so pio.see lists it.
+: <exec ( -- ) <pio ;
+: exec> ( "name" -- ) pio.desc ;
 
 \ --- pio.see: listing with pioasm text, cycles and source --------------
 \ cyc = 1 + delay; stalls and how often a line runs depend on the path.
@@ -139,28 +153,27 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
 : pio.bits ( w -- n ) $1F and ?dup 0= if #32 then ;  \ 0 means 32
 \ name tables: n names, each w characters wide (lines stay under 96:
 \ the console input buffer, refill_buf_size)
-: pio.t.jmp ( -- addr )  \ jmp conditions, 5 wide
-  s"      !x   x--  !y   y--  x!=y pin  !osre" drop ;
+0 value pio.off                   \ pio.say: the cell compared
+0 value pio.kd                    \ pio.say: the kind wanted
+: pio.name ( rec -- ) cell+ @ xt>nfa count pio.o ;
+: pio.say ( code off kind -- )    \ the newest name of that kind with code at off
+  to pio.kd to pio.off pio.names
+  begin dup while
+    dup pio.kind pio.kd = if 2dup pio.off cells + @ = if nip pio.name exit then then
+    @
+  repeat 2drop s" ?" pio.o ;
+: pio.opname ( code field -- ) 5 + 1 pio.say ;      \ operand in field 0-4
+: pio.cname ( code -- ) 3 2 pio.say ;               \ jmp condition
 : pio.t.wait ( -- addr )  \ wait sources, 6 wide
   s" gpio  pin   irq   jmppin" drop ;
-: pio.t.in ( -- addr )  \ in sources, 5 wide
-  s" pins x    y    null ?    ?    isr  osr  " drop ;
-: pio.t.out ( -- addr )  \ out destinations, 8 wide
-  s" pins    x       y       null    pindirs pc      isr     exec    " drop ;
-: pio.t.movd ( -- addr )  \ mov destinations, 8 wide
-  s" pins    x       y       pindirs exec    pc      isr     osr     " drop ;
 : pio.t.op ( -- addr )  \ mov operations, 3 wide
   s"    ~  :: ?  " drop ;
-: pio.t.movs ( -- addr )  \ mov sources, 7 wide
-  s" pins   x      y      null   ?      status isr    osr    " drop ;
 : pio.t.irq ( -- addr )  \ irq index modes, 5 wide
   s"       prev rel  next" drop ;
-: pio.t.set ( -- addr )  \ set destinations, 8 wide
-  s" pins    x       y       ?       pindirs ?       ?       ?       " drop ;
 : pio.d.jmp ( w -- )
   s" jmp " pio.o
   dup 5 rshift 7 and ?dup if
-    pio.t.jmp 5 pio.field s" , " pio.o
+    pio.cname s" , " pio.o
   then $1F and pio.n ;
 : pio.d.wait ( w -- )
   s" wait " pio.o dup 7 rshift 1 and pio.n s"  " pio.o
@@ -168,11 +181,11 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
   s"  " pio.o $1F and pio.n ;
 : pio.d.in ( w -- )
   s" in " pio.o
-  dup 5 rshift 7 and pio.t.in 5 pio.field
+  dup 5 rshift 7 and 2 pio.opname
   s" , " pio.o pio.bits pio.n ;
 : pio.d.out ( w -- )
   s" out " pio.o
-  dup 5 rshift 7 and pio.t.out 8 pio.field
+  dup 5 rshift 7 and 1 pio.opname
   s" , " pio.o pio.bits pio.n ;
 : pio.d.pp ( w -- )               \ push / pull
   dup $80 and if s" pull" else s" push" then pio.o
@@ -181,10 +194,10 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
 : pio.d.mov ( w -- )
   dup $E0FF and $A042 = if drop s" nop" pio.o exit then  \ mov y, y
   s" mov " pio.o
-  dup 5 rshift 7 and pio.t.movd 8 pio.field
+  dup 5 rshift 7 and 3 pio.opname
   s" , " pio.o
   dup 3 rshift 3 and pio.t.op 3 pio.field
-  7 and pio.t.movs 7 pio.field ;
+  7 and 4 pio.opname ;
 : pio.d.irq ( w -- )              \ RP2350: bits 4:3 prev / rel / next
   s" irq " pio.o
   dup $40 and if s" clear " else dup $20 and if s" wait " else s" set " then then pio.o
@@ -192,7 +205,7 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
   3 rshift 3 and pio.t.irq 5 pio.field ;
 : pio.d.set ( w -- )
   s" set " pio.o
-  dup 5 rshift 7 and pio.t.set 8 pio.field
+  dup 5 rshift 7 and 0 pio.opname
   s" , " pio.o $1F and pio.n ;
 : pio.decode ( w -- )             \ pioasm text of w into pio.out
   0 pio.out c!
@@ -239,10 +252,17 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
   begin dup resets 8 + @ and until drop ;           \ wait for RESET_DONE
 
 : sm.div! ( int frac n -- ) >r 8 lshift swap #16 lshift or r> sm ! ;
-: sm.hz! ( hz n -- )              \ SM clock in Hz, from clk_sys 150 MHz
-  >r #150000000 #256 um* rot um/mod nip
-  dup $100 $1000000 within 0= if #-24 throw then
+#150000000 value clk.sys          \ the system clock in Hz
+: sm.hz! ( hz n -- )              \ SM clock: clk.sys / 65536 .. clk.sys, in 1/256 steps
+  >r dup #16 clk.sys 1+ within 0= if #-24 throw then
+  clk.sys #256 um* rot um/mod nip
+  dup $FFFFFF u> if #-24 throw then
   8 lshift r> sm ! ;
+: sm.khz! ( khz n -- ) >r #1000 * r> sm.hz! ;
+: sm.mhz! ( mhz n -- ) >r #1000000 * r> sm.hz! ;
+: sm.hz@ ( n -- hz )              \ the clock the divider gives (rounded down)
+  sm @ 8 rshift dup $100 < if $1000000 + then       \ int 0 means 65536
+  >r clk.sys #256 um* r> um/mod nip ;
 : sm.wrap! ( bottom top n -- )    \ loop from top back to bottom
   >r #12 lshift swap 7 lshift or $1FF80 r> sm 4 + sm.bits! ;
 : sm.pc ( n -- pc ) sm $C + @ ;
@@ -270,24 +290,24 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
   swap 3 and cells + $10 + ! ;
 
 : sm.instr! ( instr i n -- ) sm.pio $48 + swap cells + ! ;   \ INSTR_MEMi
-: sm.load ( prog n -- )           \ instructions from 0, wrap over the program
-  dup sm.on
+: sm.busy? ( n -- f )             \ another SM of n's block enabled?
+  dup sm.pio @ $F and swap sm.bit invert and 0<> ;
+: sm.load ( prog n -- )           \ stop n, instructions from 0, wrap over the program
+  dup sm.on                       \ one program per block, at 0, for now:
+  dup sm.busy? if #-24 throw then \ refused, nothing changed, while another SM runs
+  dup sm.stop
   over @ 0 ?do over i 1+ cells + @ i 2 pick sm.instr! loop
   swap @ 1- 0 swap rot sm.wrap! ;
 
-\ <exec ... n exec>: assemble, then run each instruction on SM n now
-: <exec ( -- ) <pio ;
-: exec> ( n -- ) pio.here 0 ?do pio.cache i cells + @ over sm.exec loop drop ;
-
 : sm.>pio ( pin n -- ) 2 rshift 6 + >r gp r> pin.func ;     \ PIO0-2 are 6-8
-: sm.outpin ( pin n -- )          \ set pins base; pin to the block, low, output
-  2dup sm.>pio
-  2dup >r 1 r> sm.setpins!
-  nip <exec 0 pins set, 1 pindirs set, exec> ;
-: sm.go ( n -- )                  \ restart, jmp 0, enable
-  dup sm.restart
-  <exec 0 jmp, dup exec>
-  sm.start ;
+: sm.pins ( pin n -- )            \ set pins base (one pin); pin to the block
+  2dup sm.>pio >r 1 r> sm.setpins! ;
+: sm.run ( a n -- )               \ run each instruction of a on SM n now
+  over @ 0 ?do over i 1+ cells + @ over sm.exec loop 2drop ;
+: sm.go ( a n -- ) dup sm.restart tuck sm.run sm.start ;   \ restart, run a, enable
+
+\ the set pin low and an output, then from address 0
+<exec 0 pins set, 1 pindirs set, 0 jmp, exec> lowout
 
 \ toggle: a slow square wave on the SET pin
 \ half period 32 + 32 + 32 * 32 = 1088 cycles, period 2176 cycles
@@ -301,11 +321,10 @@ create out.dest 0 , 1 , 2 , 3 , 4 ,
 pio> toggle
 
 : toggle13 ( -- )                 \ GP13 at 3 Hz, PIO1 SM0
-  4 sm.stop
   toggle 4 sm.load
   #6528 4 sm.hz!                  \ 2176 cycles a period, 3 a second
-  #13 4 sm.outpin
-  4 sm.go ;
+  #13 4 sm.pins
+  lowout 4 sm.go ;
 
 \ ws2812: one bit per pass, the line is the SET pin; colours GRB in the
 \ top 24 bits, shifted left, autopull at 24 bits. Cycles per bit:
@@ -329,10 +348,9 @@ pio> ws2812
 
 0 constant ws.sm                  \ PIO0 SM0
 : ws28 ( -- )                     \ ws2812 on GP28
-  ws.sm sm.stop
   ws2812 ws.sm sm.load
-  #22500000 ws.sm sm.hz!          \ 44 ns a cycle
-  #28 ws.sm sm.outpin
+  #22500 ws.sm sm.khz!            \ 44 ns a cycle
+  #28 ws.sm sm.pins
   #24 ws.sm sm.autopull<          \ GRB in the top 24 bits
-  ws.sm sm.go ;
+  lowout ws.sm sm.go ;
 : >ws ( grb -- ) 8 lshift ws.sm >sm ;               \ one LED, $GGRRBB
