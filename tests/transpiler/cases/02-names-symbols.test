@@ -1,0 +1,51 @@
+=== Description ===
+Word name to assembler symbol translation (punctuation, leading digits),
+intra-file references to previously defined words, and recurse.
+
+=== Input ===
+: 0foo? \# ( n -- f ) leading digit and question mark
+    0= ;
+
+: a.b->c!@ \# ( n -- n ) punctuation mapping
+    0foo? ;
+
+: countdown \# ( n -- ) recursive word calling itself and siblings
+    dup a.b->c!@ if
+        drop
+    else
+        1- recurse
+    then ;
+
+=== Expected ===
+# ================================================================================
+# : 0foo? \# ( n -- f ) leading digit and question mark
+# ================================================================================
+COLON "0foo?", N0FOOQ /* ( n -- f ) leading digit and question mark */
+    # 0= ;
+    .word XT_ZEROEQUAL, XT_EXIT
+END N0FOOQ
+
+# ================================================================================
+# : a.b->c!@ \# ( n -- n ) punctuation mapping
+# ================================================================================
+COLON "a.b->c!@", ADOTBMINUS2CBANGAT /* ( n -- n ) punctuation mapping */
+    # 0foo? ;
+    .word XT_N0FOOQ, XT_EXIT
+END ADOTBMINUS2CBANGAT
+
+# ================================================================================
+# : countdown \# ( n -- ) recursive word calling itself and siblings
+# ================================================================================
+COLON "countdown", COUNTDOWN /* ( n -- ) recursive word calling itself and siblings */
+    # dup a.b->c!@ if
+    .word XT_DUP, XT_ADOTBMINUS2CBANGAT, XT_DOCONDBRANCH, 1f
+        # drop
+        .word XT_DROP
+    # else
+    .word XT_DOBRANCH, 2f
+1: 
+        # 1- recurse
+        .word XT_1MINUS, XT_COUNTDOWN
+    # then ;
+2:  .word XT_EXIT
+END COUNTDOWN

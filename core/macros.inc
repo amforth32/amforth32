@@ -323,7 +323,7 @@ PFA_\Label:
    .word XT_PV_STORE
 .endm
 
-.macro DEFER Name, Label, XT
+.macro DEFER Name, Label, XT=0
     HEADER Flag_defer|Flag_init, "\Name", \Label, PFA_DODEFER
    .section amramlo,"aw",%nobits
    .balign 4

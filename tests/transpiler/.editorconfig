@@ -1,0 +1,6 @@
+# Transpiler expected outputs include significant trailing spaces on label-only
+# lines (e.g. "1: ") and certain pass-through lines. Preserve them when editing.
+[cases/*.test]
+trim_trailing_whitespace = false
+end_of_line = lf
+insert_final_newline = true

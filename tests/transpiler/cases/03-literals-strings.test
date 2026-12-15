@@ -1,0 +1,46 @@
+=== Description ===
+Numeric literals (built-in small numbers vs DOLITERAL, negative, hex, 2literal,
+[char]) and string literals (s", .", abort", empty string s"").
+
+=== Input ===
+: num-lits
+    0 1 2 42 -5 $cafe
+    [ 10 20 ] 2literal
+    [char] A ;
+
+: str-lits
+    s" hello" type
+    ." world"
+    s" " 2drop
+    abort" boom" ;
+
+=== Expected ===
+# ================================================================================
+# : num-lits
+# ================================================================================
+COLON "num-lits", NUMMINUSLITS
+    # 0 1 2 42 -5 $cafe
+    .word XT_ZERO, XT_ONE, XT_TWO, XT_DOLITERAL, 0x2A, XT_DOLITERAL, 0xFFFFFFFB, XT_DOLITERAL, 0xCAFE
+    # [ 10 20 ] 2literal
+    .word XT_DOLITERAL, 0xA, XT_DOLITERAL, 0x14
+    # [char] A ;
+    .word XT_DOLITERAL, 0x41, XT_EXIT
+END NUMMINUSLITS
+
+# ================================================================================
+# : str-lits
+# ================================================================================
+COLON "str-lits", STRMINUSLITS
+    # s" hello" type
+    STRING "hello"
+    .word XT_TYPE
+    # ." world"
+    STRING "world"
+    .word XT_TYPE
+    # s" " 2drop
+    STRING ""
+    .word XT_2DROP
+    # abort" boom" ;
+    STRING "boom"
+    .word XT_QABORT, XT_EXIT
+END STRMINUSLITS

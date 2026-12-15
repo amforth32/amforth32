@@ -4,7 +4,7 @@
 SOCKET_HOST ?= 127.0.0.1
 SOCKET_PORT ?= 4444
 SOCKET_TEST_FILE := build/qemu-socket-smoke.frt
-.PHONY: socket-test
+.PHONY: socket-test test-transpiler
 
 # `-display none` keeps QEMU headless; the shell uses a separate TCP connection
 # instead of sharing QEMU's stdio or monitor. The chardev's id is referenced by
@@ -59,3 +59,18 @@ socket-test:
 	kill -0 "$$qemu_pid"; \
 	printf '%s\n' ': qemu-socket-smoke 42 ;' 'qemu-socket-smoke 42 = invert abort" QEMU socket smoke test failed"' > $(SOCKET_TEST_FILE); \
 	timeout 20s $(AMSHELL_SOCKET) $(SOCKET_TEST_FILE)
+
+## Run transpiler host unit tests and end-to-end QEMU fixture tests (with GAS check)
+test-transpiler:
+	@test -f build/amforth.elf && test -f build/amforth.sym || \
+		{ echo "missing build/amforth.elf or build/amforth.sym: run make all first" >&2; exit 1; }
+	python3 -m unittest discover -s $(AMFORTH)/tests/transpiler -p 'test_*.py'
+	$(AMFORTH)/tools/run-transpiler-tests.py \
+		--sym-file build/amforth.sym \
+		--cases-dir $(AMFORTH)/tests/transpiler/cases \
+		$(if $(CASE),--case '$(CASE)',) \
+		$(if $(UPDATE),--update,) \
+		$(if $(ISOLATE),--isolate,) \
+		$(if $(VERBOSE),--verbose,) \
+		$(if $(NO_ASSEMBLE),,--as "$(AS)" --asflags "$(ASFLAGS)" --includes "$(INCLUDES)") \
+		-- $(QEMU) $(QEMU_ARGS)

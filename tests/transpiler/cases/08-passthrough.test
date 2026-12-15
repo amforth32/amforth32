@@ -1,0 +1,43 @@
+=== Description ===
+Pass-through regions: single-line { ... } and {{ ... }}, multi-line dedented
+blocks, inline pass-through mixed with Forth, ignored braces in comments,
+and conditional assembly directives around transpiled body lines.
+
+=== Input ===
+{
+    CONSTANT "raw-con", RAW_CON, 7
+    END RAW_CON
+}
+
+: pt-demo \# ( n -- n ) pass-through demo
+    \ braces { inside } line comment are ignored
+{ .if WANT_TEST_FEATURE == 1 }
+    dup
+{ .endif }
+    {{
+        .word XT_DROP
+    }}
+    dup { .p2align 2 } 1+ ;
+
+=== Expected ===
+
+CONSTANT "raw-con", RAW_CON, 7
+END RAW_CON
+
+
+# ================================================================================
+# : pt-demo \# ( n -- n ) pass-through demo
+# ================================================================================
+COLON "pt-demo", PTMINUSDEMO /* ( n -- n ) pass-through demo */
+# braces { inside } line comment are ignored
+.if WANT_TEST_FEATURE == 1 
+    # dup
+    .word XT_DUP
+.endif 
+
+.word XT_DROP
+
+.p2align 2 
+    # dup  1+ ;
+    .word XT_DUP, XT_1PLUS, XT_EXIT
+END PTMINUSDEMO

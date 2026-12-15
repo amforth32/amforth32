@@ -57,9 +57,9 @@ IMMED "symbol", SYMBOL /* ( "name" -- s )(C: "name" -- ) emits assembler symbol 
         # instead the transpiled version of the word must be used.
         # Need to make sure transpiling is off while compiling the throw to not spoil transpiler output.
         # We already compiled XT_DOLITERAL above so we just need to append the ETPSYM literal to it.
-        .word XT_TPILE, XT_FETCH, XT_TPILEMINUS
+        .word XT_TPILE, XT_FETCH, XT_FALSE, XT_TPILE, XT_STORE
         .word XT_DOLITERAL, ETPSYM, XT_COMMA, XT_COMPILE, XT_THROW
-        .word XT_DOCONDBRANCH, 3f, XT_TPILEPLUS
+        .word XT_TPILE, XT_STORE
         .word XT_DOBRANCH, 3f
 4:  /* else */
         # in interpreter mode mark the TOS as symbol and leave it there
@@ -115,10 +115,11 @@ NOCOLON "tpile.name", TPILE_NAME /* ( s -- s ) called from header to append the 
 1:  .word XT_EXIT
 END TPILE_NAME
 
-NOCOLON "tpile.noname", TPILE_NOCOLON /* ( s -- ) emits noname word token followed by the name */
+NOCOLON "tpile.noname", TPILE_NOCOLON /* ( -- ) emits noname word token prefix */
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
+        .word XT_FALSE, XT_TPILE_DATAQ, XT_STORE
         STRING "WN"
-        .word XT_TYPE, XT_TPILE_NAME
+        .word XT_TYPE
 1:   .word XT_EXIT
 END TPILE_NOCOLON
 
@@ -190,11 +191,11 @@ NOCOLON "tpile.slit", TPILE_SLIT /* ( s -- s ) called when string literal is com
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         .word XT_DOLITERAL, 83, XT_EMIT /* S */
         .word XT_2DUP, XT_BOUNDS
-        .word XT_QDOCHECK,XT_DOCONDBRANCH, 1f
+        .word XT_QDOCHECK, XT_DOCONDBRANCH, 3f
             .word XT_DODO
 2:          .word XT_I, XT_CFETCH, XT_2XDOT
             .word XT_DOLOOP, 2b
-        .word XT_SPACE
+3:      .word XT_SPACE
 1:  .word XT_EXIT
 END TPILE_SLIT
 

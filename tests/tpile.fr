@@ -1,0 +1,411 @@
+\ Forth-side transpiler token emission tests (core/words/tpile.s)
+\ Skipped automatically on targets built with WANT_TRANSPILER = NO.
+\
+\ Strategy:
+\   All output words used by core/words/tpile.s (emit, type, space, 2x., 8x.,
+\   uhex.) route through the deferred word `emit`.  The helpers below redirect
+\   `emit` into a RAM capture buffer while evaluating Forth snippets under
+\   `tpile+`, then inspect the space-separated token stream using address-
+\   independent assertions (comparing XTs against runtime `' <word>` lookups
+\   and checking that branch/label token pairs carry identical addresses).
+
+[defined] tpile+ [if]
+
+TESTING transpiler state and token capture harness
+
+\ Capture state and scratch buffers:
+\   tp.buf / tp.len  - captured transpiler output bytes (up to tp.max bytes)
+\   tp.saved-emit    - original `emit` XT saved across capture calls
+\   tp.src           - scratch copy of source text for quote substitution
+\   tp.xbuf          - scratch buffer for formatted "X<8hex>" XT strings
+512 constant tp.max
+create tp.buf tp.max allot
+variable tp.len
+variable tp.saved-emit
+create tp.src 256 allot
+create tp.xbuf 16 allot
+
+\ Deferred `emit` replacement: appends one byte to tp.buf, silently dropping
+\ bytes past tp.max so an unexpectedly long emission cannot corrupt RAM.
+: tp.emit ( c -- )
+    tp.len @ dup tp.max < if
+        tp.buf + c!  1 tp.len +!
+    else
+        2drop
+    then ;
+
+\ Return the captured token stream as a ( addr u ) string.
+: tp.result ( -- addr u )  tp.buf tp.len @ ;
+
+\ Evaluate the Forth source string ( addr u ) with transpiling enabled,
+\ capturing all emitted tokens in tp.buf and returning the `catch` ior
+\ (0 on success).  `tpile-` and the original `emit` XT are always restored,
+\ even if `evaluate` throws an exception.
+: tp.capture ( addr u -- ior )
+    0 tp.len !
+    ['] emit defer@ tp.saved-emit !
+    ['] tp.emit is emit
+    tpile+
+    ['] evaluate catch
+    tpile-
+    tp.saved-emit @ is emit ;
+
+\ Like tp.capture, but first copies ( addr u ) into tp.src (max 256 bytes)
+\ and replaces every `~` with ASCII 34 (`"`).  This lets tests pass Forth
+\ snippets containing s", .", and abort" inside outer s" ..." literals.
+: tp.capture-q ( addr u -- ior )
+    dup >r tp.src swap move
+    r@ 0 ?do tp.src i + c@ [char] ~ = if 34 tp.src i + c! then loop
+    tp.src r> tp.capture ;
+
+\ Advance past any leading ASCII space characters (bl) in ( addr u ).
+: tp.skip-bl ( addr u -- addr' u' )
+    begin dup 0> while over c@ bl = while 1 /string repeat then ;
+
+\ Split the first non-space token off ( addr u ), assuming leading spaces
+\ have already been skipped.  Returns the token slice ( tok-addr tok-u )
+\ under the remaining slice ( rest-addr rest-u ).
+: tp.scan-tok ( addr u -- tok-addr tok-u rest-addr rest-u )
+    over >r 0 >r
+    begin dup 0> while over c@ bl <> while
+        1 /string r> 1+ >r
+    repeat then
+    r> r> swap 2swap ;
+
+\ Count the total number of space-delimited tokens in tp.result.
+: tp.count ( -- n )
+    0 >r tp.result
+    begin
+        tp.skip-bl dup 0>
+    while
+        tp.scan-tok 2swap 2drop
+        r> 1+ >r
+    repeat
+    2drop r> ;
+
+\ Return the 0-based n-th space-delimited token from tp.result as ( addr u ),
+\ or ( 0 0 ) if n is out of range.
+: tp.tok ( n -- addr u )
+    >r tp.result
+    begin
+        tp.skip-bl
+        dup 0= if 2drop rdrop 0 0 exit then
+        tp.scan-tok
+        r@ 0= if 2drop rdrop exit then
+        2swap 2drop
+        r> 1- >r
+    again ;
+
+\ True if the n-th captured token exactly equals the string ( addr u ).
+: tp.tok= ( addr u n -- f )
+    tp.tok compare 0= ;
+
+\ Format a 32-bit execution token into tp.xbuf as "X<8 uppercase hex digits>"
+\ (matching `tpile.xt` and `tpile.wxt`), preserving `base`.  Copying out of
+\ the pictured-numeric hold buffer keeps the result valid across calls.
+: tp.fmt-xt ( xt -- addr u )
+    base @ >r hex
+    0 <# # # # # # # # # [char] X hold #>
+    dup >r tp.xbuf swap move
+    r> tp.xbuf swap
+    r> base ! ;
+
+\ True if the n-th captured token equals "X<8hex>" for runtime execution
+\ token xt (avoids hardcoding flash or RAM addresses in tests).
+: tp.xt= ( xt n -- f )
+    swap tp.fmt-xt rot tp.tok= ;
+
+\ Look up an internal (NOHEADER/NOCOLON/NOCODE) word by name in no-wordlist
+\ and return its XT.  Used to verify tokens like (literal), (?branch), (exit)
+\ while tpile- is in effect (when no-wordlist is not in the active search order).
+: tp.noxt ( addr u -- xt )
+    no-wordlist search-wordlist drop ;
+
+\ True if the n-th captured token is a 9-character prefixed address token
+\ starting with character c (e.g. `char F`, `char B`, or `char L` followed
+\ by 8 hex digits).
+: tp.pfx= ( c n -- f )
+    tp.tok 9 = if c@ = else 2drop false then ;
+
+\ True if captured tokens n1 and n2 are both 9-character prefixed address
+\ tokens whose 8-hex-digit address payloads match (e.g. pairing an `if`
+\ forward jump `F<addr>` with its resolving `then` label `L<addr>`, or a
+\ `begin` label `L<addr>` with its `until`/`repeat` back-jump `B<addr>`).
+: tp.addr= ( n1 n2 -- f )
+    tp.tok dup 9 = if
+        1 /string rot tp.tok dup 9 = if
+            1 /string compare 0=
+        else
+            2drop 2drop false
+        then
+    else
+        2drop drop false
+    then ;
+
+\ Initial state: tpile is off
+T{ tpile @ -> false }T
+
+\ Verify tpile+ / tpile- lifecycle:
+\   tpile+ switches to RAM, sets cfg-order to order.nonly, clears tpile.data?,
+\   and sets tpile to true; tpile- restores the prior cfg-order and clears tpile.
+variable tp.saved-ord
+: tp.check-lifecycle ( -- f1 f2 f3 f4 f5 f6 )
+    ['] cfg-order defer@ tp.saved-ord !
+    tpile+
+    tpile @  tpile.data? @  memmode  ['] cfg-order defer@ s" order.nonly" find-xt drop =
+    tpile-
+    tpile @  ['] cfg-order defer@ tp.saved-ord @ = ;
+T{ tp.check-lifecycle -> true false false true false true }T
+
+\ Like tp.capture, but leaves transpiling disabled so we can verify that
+\ normal compilation emits zero bytes when tpile is off.
+: tp.cap-off ( addr u -- ior )
+    0 tp.len !
+    ['] emit defer@ tp.saved-emit !
+    ['] tp.emit is emit
+    ['] evaluate catch
+    tp.saved-emit @ is emit ;
+
+T{ s" : tp.silent 1 2 + ;" tp.cap-off  tp.len @ -> 0 0 }T
+T{ tp.silent -> 3 }T
+
+TESTING transpiler word definitions (colon, nocolon, immed, var, con, val, defer, user)
+
+\ Colon word: : tp1 dup + ;  ("tp1" = 74 70 31)
+T{ s" : tp1 dup + ;" tp.capture -> 0 }T
+T{ tp.count -> 7 }T
+T{ s" WW747031" 0 tp.tok= -> true }T
+T{ ' tp1 1 tp.xt= -> true }T
+T{ ' dup 3 tp.xt= -> true }T
+T{ ' + 4 tp.xt= -> true }T
+T{ s" (exit)" tp.noxt 5 tp.xt= -> true }T
+T{ s" END" 6 tp.tok= -> true }T
+
+\ Interrupt colon word ending with ;i
+T{ s" : tp1i dup drop ;i" tp.capture -> 0 }T
+T{ tp.count -> 7 }T
+T{ s" WW74703169" 0 tp.tok= -> true }T
+T{ s" (exiti)" tp.noxt 5 tp.xt= -> true }T
+T{ s" END" 6 tp.tok= -> true }T
+
+\ Noname colon word :~  ("tp2" = 74 70 32)
+T{ s" :~ tp2 1+ ;" tp.capture -> 0 }T
+T{ tp.count -> 6 }T
+T{ s" WN747032" 0 tp.tok= -> true }T
+T{ ' tp2 1 tp.xt= -> true }T
+T{ ' 1+ 3 tp.xt= -> true }T
+T{ s" END" 5 tp.tok= -> true }T
+
+\ Immediate colon word :immed  ("tp3" = 74 70 33)
+T{ s" :immed tp3 dup ;" tp.capture -> 0 }T
+T{ tp.count -> 6 }T
+T{ s" WI747033" 0 tp.tok= -> true }T
+T{ ' tp3 1 tp.xt= -> true }T
+T{ ' dup 3 tp.xt= -> true }T
+T{ s" END" 5 tp.tok= -> true }T
+
+\ Variable and nvariable ("tpv" = 74 70 76, "tpnv" = 74 70 6E 76)
+T{ s" variable tpv" tp.capture -> 0 }T
+T{ tp.count -> 4 }T
+T{ s" WV747076" 0 tp.tok= -> true }T
+T{ ' tpv 1 tp.xt= -> true }T
+T{ s" END" 3 tp.tok= -> true }T
+
+T{ s" 4 nvariable tpnv" tp.capture -> 0 }T
+T{ tp.count -> 4 }T
+T{ s" WV74706E76" 0 tp.tok= -> true }T
+T{ ' tpnv 1 tp.xt= -> true }T
+T{ s" END" 3 tp.tok= -> true }T
+
+\ Constant ("tpc" = 74 70 63)
+T{ s" 42 constant tpc" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" WC747063" 0 tp.tok= -> true }T
+T{ ' tpc 1 tp.xt= -> true }T
+T{ s" #2A" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+
+\ Value ("tpu" = 74 70 75) -- flag.init must be masked off to produce WU
+T{ s" 255 value tpu" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" WU747075" 0 tp.tok= -> true }T
+T{ ' tpu 1 tp.xt= -> true }T
+T{ s" #FF" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+
+\ Defer ("tpf" = 74 70 66)
+T{ s" defer tpf" tp.capture -> 0 }T
+T{ tp.count -> 4 }T
+T{ s" WF747066" 0 tp.tok= -> true }T
+T{ ' tpf 1 tp.xt= -> true }T
+T{ s" END" 3 tp.tok= -> true }T
+
+\ User variable ("tpr" = 74 70 72)
+T{ s" 3 user tpr" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" WR747072" 0 tp.tok= -> true }T
+T{ ' tpr 1 tp.xt= -> true }T
+T{ s" #3" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+
+TESTING transpiler literals, strings, and DATA mode
+
+\ Numeric literals (non-word numbers), negative literal, 2literal, [char]
+T{ s" : tplit 42 -5 [char] A ;" tp.capture -> 0 }T
+T{ s" (literal)" tp.noxt 3 tp.xt= -> true }T
+T{ s" #2A" 4 tp.tok= -> true }T
+T{ s" (literal)" tp.noxt 5 tp.xt= -> true }T
+T{ s" #FFFFFFFB" 6 tp.tok= -> true }T
+T{ s" (literal)" tp.noxt 7 tp.xt= -> true }T
+T{ s" #41" 8 tp.tok= -> true }T
+
+T{ s" : tp2lit [ 10 20 ] 2literal ;" tp.capture -> 0 }T
+T{ s" #A" 4 tp.tok= -> true }T
+T{ s" #14" 6 tp.tok= -> true }T
+
+\ String literals: s", .", abort", and empty string s""
+T{ s" : tpstr s~ hi~ ;" tp.capture-q -> 0 }T
+T{ tp.count -> 7 }T
+T{ s" (sliteral)" tp.noxt 3 tp.xt= -> true }T
+T{ s" S6869" 4 tp.tok= -> true }T
+T{ s" (exit)" tp.noxt 5 tp.xt= -> true }T
+T{ s" END" 6 tp.tok= -> true }T
+
+T{ s" : tpempty s~ ~ ;" tp.capture-q -> 0 }T
+T{ tp.count -> 7 }T
+T{ s" S" 4 tp.tok= -> true }T
+T{ s" (exit)" tp.noxt 5 tp.xt= -> true }T
+T{ s" END" 6 tp.tok= -> true }T
+
+T{ s" : tpdot .~ ok~ ;" tp.capture-q -> 0 }T
+T{ s" S6F6B" 4 tp.tok= -> true }T
+T{ ' type 5 tp.xt= -> true }T
+
+T{ s" : tpabt abort~ no~ ;" tp.capture-q -> 0 }T
+T{ s" S6E6F" 4 tp.tok= -> true }T
+T{ ' ?abort 5 tp.xt= -> true }T
+
+\ DATA mode via create: sets tpile.data?, emits #, $, and S (without inner $ from s,)
+\ ("tpd" = 74 70 64)
+T{ s" create tpd $1234 , $5a c, s~ AB~ s, $ff c," tp.capture-q -> 0 }T
+T{ tpile.data? @ -> true }T
+T{ tp.count -> 7 }T
+T{ s" WD747064" 0 tp.tok= -> true }T
+T{ ' tpd 1 tp.xt= -> true }T
+T{ s" #1234" 3 tp.tok= -> true }T
+T{ s" $5A" 4 tp.tok= -> true }T
+T{ s" S4142" 5 tp.tok= -> true }T
+T{ s" $FF" 6 tp.tok= -> true }T
+
+\ Starting a new word clears tpile.data?
+T{ s" : tpafter ;" tp.capture -> 0 }T
+T{ tpile.data? @ -> false }T
+
+TESTING transpiler symbol word and XT compilation hooks
+
+\ symbol in compile mode emits X<DOLITERAL> ^SYM and compiles ETPSYM throw
+T{ s" : tpsym symbol MY_SYM ;" tp.capture -> 0 }T
+T{ tp.count -> 7 }T
+T{ s" (literal)" tp.noxt 3 tp.xt= -> true }T
+T{ s" ^MY_SYM" 4 tp.tok= -> true }T
+T{ s" (exit)" tp.noxt 5 tp.xt= -> true }T
+T{ s" END" 6 tp.tok= -> true }T
+\ Running a word compiled with symbol throws ETPSYM (-1000)
+T{ ' tpsym catch -> -1000 }T
+
+\ symbol compiled while tpile is OFF must not disturb cfg-order
+: tp.check-symoff ( -- ior len ord-ok exc )
+    ['] cfg-order defer@ tp.saved-ord !
+    s" : tpsymoff symbol FOO ;" tp.cap-off
+    tp.len @  ['] cfg-order defer@ tp.saved-ord @ =  s" tpsymoff" find-xt drop catch ;
+T{ tp.check-symoff -> 0 0 true -1000 }T
+
+\ symbol in interpret mode consumed by constant, value, comma, and c,
+T{ s" symbol SYM_C constant tpcsym" tp.capture -> 0 }T
+T{ s" ^SYM_C" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ tpcsym -> 0 }T
+
+T{ s" symbol SYM_V value tpusym" tp.capture -> 0 }T
+T{ s" ^SYM_V" 3 tp.tok= -> true }T
+T{ tpusym -> 0 }T
+
+T{ s" create tpdsym symbol W_SYM , symbol B_SYM c," tp.capture -> 0 }T
+T{ s" ^W_SYM" 3 tp.tok= -> true }T
+T{ s" `B_SYM" 4 tp.tok= -> true }T
+
+\ XT hooks: ['], to, is, recurse, [compile], compile,
+T{ s" : tpxt ['] dup to tpu ['] drop is tpf recurse ;" tp.capture -> 0 }T
+T{ s" (xliteral)" tp.noxt 3 tp.xt= -> true }T
+T{ ' dup 4 tp.xt= -> true }T
+T{ s" (to)" tp.noxt 5 tp.xt= -> true }T
+T{ ' tpu 6 tp.xt= -> true }T
+T{ s" (xliteral)" tp.noxt 7 tp.xt= -> true }T
+T{ ' drop 8 tp.xt= -> true }T
+T{ s" (xliteral)" tp.noxt 9 tp.xt= -> true }T
+T{ ' tpf 10 tp.xt= -> true }T
+T{ ' defer! 11 tp.xt= -> true }T
+T{ ' tpxt 12 tp.xt= -> true }T
+
+T{ s" :immed tpbc [compile] if ;" tp.capture -> 0 }T
+T{ ' compile 3 tp.xt= -> true }T
+T{ ' if 4 tp.xt= -> true }T
+
+T{ s" : tpcc [ ' dup compile, ] ;" tp.capture -> 0 }T
+T{ tp.count -> 6 }T
+T{ ' dup 3 tp.xt= -> true }T
+T{ s" (exit)" tp.noxt 4 tp.xt= -> true }T
+
+TESTING transpiler control-flow tokens
+
+\ if ... then: F<a> paired with L<a>
+T{ s" : tpif if 1 then ;" tp.capture -> 0 }T
+T{ s" (?branch)" tp.noxt 3 tp.xt= -> true }T
+T{ char F 4 tp.pfx= -> true }T
+T{ ' 1 5 tp.xt= -> true }T
+T{ char L 6 tp.pfx= -> true }T
+T{ 4 6 tp.addr= -> true }T
+
+\ if ... else ... then: F<a1>, F<a2>, L<a1>, L<a2>
+T{ s" : tpife if 1 else 2 then ;" tp.capture -> 0 }T
+T{ char F 4 tp.pfx= -> true }T
+T{ s" (branch)" tp.noxt 6 tp.xt= -> true }T
+T{ char F 7 tp.pfx= -> true }T
+T{ char L 8 tp.pfx= -> true }T
+T{ 4 8 tp.addr= -> true }T
+T{ char L 10 tp.pfx= -> true }T
+T{ 7 10 tp.addr= -> true }T
+
+\ begin ... until: L<a> paired with B<a>
+T{ s" : tpbu begin 1 until ;" tp.capture -> 0 }T
+T{ char L 3 tp.pfx= -> true }T
+T{ s" (?branch)" tp.noxt 5 tp.xt= -> true }T
+T{ char B 6 tp.pfx= -> true }T
+T{ 3 6 tp.addr= -> true }T
+
+\ begin ... while ... repeat: L<a>, F<b>, B<a>, L<b>
+T{ s" : tpbwr begin dup while 1- repeat ;" tp.capture -> 0 }T
+T{ char L 3 tp.pfx= -> true }T
+T{ char F 6 tp.pfx= -> true }T
+T{ char B 9 tp.pfx= -> true }T
+T{ char L 10 tp.pfx= -> true }T
+T{ 3 9 tp.addr= -> true }T
+T{ 6 10 tp.addr= -> true }T
+
+\ do ... leave ... loop: L<loop>, F<leave>, B<loop>, L<leave>
+T{ s" : tpdo do leave loop ;" tp.capture -> 0 }T
+T{ s" (do)" tp.noxt 3 tp.xt= -> true }T
+T{ char L 4 tp.pfx= -> true }T
+T{ ' unloop 5 tp.xt= -> true }T
+T{ s" (branch)" tp.noxt 6 tp.xt= -> true }T
+T{ char F 7 tp.pfx= -> true }T
+T{ s" (loop)" tp.noxt 8 tp.xt= -> true }T
+T{ char B 9 tp.pfx= -> true }T
+T{ char L 10 tp.pfx= -> true }T
+T{ 4 9 tp.addr= -> true }T
+T{ 7 10 tp.addr= -> true }T
+
+\ Final sanity: tpile is off after all tests
+T{ tpile @ -> false }T
+
+[then]
