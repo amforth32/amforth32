@@ -199,7 +199,10 @@ class TestProcessTranspiledLines(unittest.TestCase):
         ]
         out = run_process_lines(shell, lines)
         self.assertIn('DEFER "mydef", MYDEF, 0\nEND MYDEF\n', out)
-        self.assertIn("1: \n.endif\n", out)
+        self.assertIn("1:\n.endif\n", out)
+        # No emitted line should carry trailing whitespace
+        for lineno, l in enumerate(out.splitlines(), 1):
+            self.assertEqual(l, l.rstrip(), f"line {lineno} has trailing whitespace: {l!r}")
 
     def test_symbol_table_isolation_and_sorted_insert(self):
         shell = make_shell()
@@ -255,9 +258,9 @@ class TestPassthroughAndComments(unittest.TestCase):
         sent, captured = self._run_send(src)
         self.assertEqual(sent, ["dup"])
         passthroughs = [resp for (line, resp, _c) in captured if line is None]
-        self.assertIn(".if FOO == 1 \n", passthroughs)
+        self.assertIn(".if FOO == 1\n", passthroughs)
         self.assertTrue(any(".word 1\n" in p for p in passthroughs))
-        self.assertIn(".nop \n", passthroughs)
+        self.assertIn(".nop\n", passthroughs)
 
     def test_unclosed_passthrough_raises(self):
         with self.assertRaises(AMForthException):

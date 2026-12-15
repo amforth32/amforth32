@@ -30,14 +30,14 @@ END RAW_CON
 # ================================================================================
 COLON "pt-demo", PTMINUSDEMO /* ( n -- n ) pass-through demo */
 # braces { inside } line comment are ignored
-.if WANT_TEST_FEATURE == 1 
+.if WANT_TEST_FEATURE == 1
     # dup
     .word XT_DUP
-.endif 
+.endif
 
 .word XT_DROP
 
-.p2align 2 
+.p2align 2
     # dup  1+ ;
     .word XT_DUP, XT_1PLUS, XT_EXIT
 END PTMINUSDEMO

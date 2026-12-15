@@ -1094,9 +1094,9 @@ additional definitions (e.g. register names)
             def flush_comment(ending="\n"):
                 nonlocal comment
                 if comment:
-                    comment_lines = [c.lstrip("\\ ") for c in comment]
+                    comment_lines = [c.lstrip("\\ ").rstrip() for c in comment]
                     comment_output = "\n".join(
-                        item if item.startswith("#") else "# " + item
+                        item if item.startswith("#") else (f"# {item}" if item else "#")
                         for item in comment_lines
                     ) + (ending or "\n")
                     self._transpiled_lines.append((None, comment_output, None))
@@ -1117,7 +1117,7 @@ additional definitions (e.g. register names)
                         marker = opening.group(0)
                         closing_marker = "}}" if marker == "{{" else "}"
                         close_at = marker_line.find(closing_marker, opening.end())
-                        content = marker_line[opening.end():close_at if close_at >= 0 else None]
+                        content = marker_line[opening.end():close_at if close_at >= 0 else None].rstrip()
                         if close_at >= 0:
                             if content:
                                 content += line_ending
@@ -1140,7 +1140,7 @@ additional definitions (e.g. register names)
                 else:
                     closing_match = re.search(r"\}\}|\}", right_trimmed_line)
                     if closing_match:
-                        content = right_trimmed_line[:closing_match.start()]
+                        content = right_trimmed_line[:closing_match.start()].rstrip()
                         if content:
                             pass_through.append(content + line_ending)
                         else:
@@ -1152,7 +1152,7 @@ additional definitions (e.g. register names)
                         if not full_line.strip():
                             continue
                     else:
-                        pass_through.append(full_line + line_ending)
+                        pass_through.append(right_trimmed_line + line_ending)
                     continue
 
             line = full_line.strip()
@@ -1825,11 +1825,15 @@ additional definitions (e.g. register names)
                 sig = (self._word_comment_re.search(line)
                        or self._word_comment_hash_re.search(line))
                 if sig:
-                    print(f" /* {sig.group(1)} {sig.group(2)} */")
+                    sig_desc = sig.group(2).rstrip()
+                    if sig_desc:
+                        print(f" /* {sig.group(1)} {sig_desc} */")
+                    else:
+                        print(f" /* {sig.group(1)} */")
                 else:
                     print()
                 if len(comment) > 0:
-                    description = [l.lstrip("\\ ") for l in comment]
+                    description = [l.lstrip("\\ ").rstrip() for l in comment]
                     # A preceding Forth block comment is the long word
                     # description; emit its contents without the Forth
                     # comment delimiters. Inline comments on the definition
@@ -1841,16 +1845,20 @@ additional definitions (e.g. register names)
                             description.pop()
                         if description and not description[0]:
                             description.pop(0)
-                    print("/*\n   "+"\n   ".join(description)+"\n*/")
+                    body = "\n".join(f"   {d}" if d else "" for d in description)
+                    print(f"/*\n{body}\n*/")
                     output_line_open = False
             else:
                 comment_offset = offset
                 if output_line_open:
-                    comment_offset = max(0, offset - output_line_prefix_len)
-                sep = " " * comment_offset + "# "
+                    comment_offset = max(1, offset - output_line_prefix_len)
                 if len(comment) > 0:
-                    print(sep + ("\n"+sep).join(comment))
-                print(sep + line)
+                    for idx, c in enumerate(comment):
+                        pad = " " * (comment_offset if idx == 0 else offset)
+                        c = c.rstrip()
+                        print(f"{pad}# {c}" if c else f"{pad}#")
+                    comment_offset = offset
+                print(" " * comment_offset + "# " + line)
                 output_line_open = False
                 output_line_prefix_len = 0
                 last_output_was_label = False
@@ -1962,12 +1970,12 @@ additional definitions (e.g. register names)
                             print()
                             output_line_open = False
                             output_line_prefix_len = 0
-                        l = f"{getLabel(token[1:],labels)}: "
+                        l = f"{getLabel(token[1:],labels)}:"
                         print(l, end="")
                         current_directive = None
                         output_line_open = True
                         output_line_prefix_len = len(l)
-                        separator = " " * (offset - len(l))
+                        separator = " " * max(1, offset - len(l))
                         last_output_was_label = True
                     case 'E':
                         if output_line_open:

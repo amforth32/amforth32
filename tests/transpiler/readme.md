@@ -78,7 +78,7 @@ END DOUBLE
 - **`=== Expected ===`**: Expected transpiled ITC assembly body. The runner validates the leading provenance header (`# transpiling <path> on YYYY/MM/DD HH:MM:SS\n\n`) with a regex and strips it before comparing, so expected outputs never depend on timestamps, checkout paths, or raw memory addresses.
 - **`=== Expect-Error ===`**: Mutually exclusive with `=== Expected ===`. A Python regex matched against the `AMForthException` message for negative tests (e.g., unclosed `{` or Forth compilation errors). After an error, the runner also verifies that `tpile-` restored the target to a clean state.
 - **`=== No-Assemble ===`** (optional, empty section): Skips the GAS cross-assembler check for a fixture if it intentionally emits non-assemblable fragments.
-- **Trailing whitespace:** Comparison is exact line-by-line so indentation and label alignment regressions are caught. Because `amforth-shell.py` emits trailing spaces on label-only lines (e.g., `1: `), `tests/transpiler/.editorconfig` disables `trim_trailing_whitespace` for `cases/*.test`.
+- **Whitespace:** Comparison is exact line-by-line so indentation, label alignment, and trailing-whitespace regressions are caught immediately.
 
 ## GAS Assembly Verification
 

@@ -38,7 +38,7 @@ COLON "nested-if", NESTEDMINUSIF /* ( a b -- c ) nested if/else/then collapses t
             .word XT_DOLITERAL, 0xA
         # else
         .word XT_DOBRANCH, 1f
-2: 
+2:
             # 20
             .word XT_DOLITERAL, 0x14
         # then
@@ -66,10 +66,10 @@ COLON "case-demo", CASEMINUSDEMO /* ( n -- x ) case/of/endof/endcase collapses e
     # case
         # 1 of 10 endof
         .word XT_ONE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_DOLITERAL, 0xA, XT_DOBRANCH, 2f
-1: 
+1:
         # 2 of 20 endof
         .word XT_TWO, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 3f, XT_DROP, XT_DOLITERAL, 0x14, XT_DOBRANCH, 2f
-3: 
+3:
         # 30 swap
         .word XT_DOLITERAL, 0x1E, XT_SWAP
     # endcase ;

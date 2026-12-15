@@ -43,7 +43,7 @@ COLON "countdown", COUNTDOWN /* ( n -- ) recursive word calling itself and sibli
         .word XT_DROP
     # else
     .word XT_DOBRANCH, 2f
-1: 
+1:
         # 1- recurse
         .word XT_1MINUS, XT_COUNTDOWN
     # then ;

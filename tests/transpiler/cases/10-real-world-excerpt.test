@@ -50,14 +50,14 @@ END TASK0MINUSADDR
 COLON "mark-failed", MARKMINUSFAILED /* ( addr -- ) mark task failed if non-zero */
     # ?dup if
     .word XT_QDUP, XT_DOCONDBRANCH, 1f
-.if WANT_TEST_FEATURE == 1 
+.if WANT_TEST_FEATURE == 1
         # dup task0-addr = if
         .word XT_DUP, XT_TASK0MINUSADDR, XT_EQUAL, XT_DOCONDBRANCH, 2f
             # symbol ENTASK throw
             .word XT_DOLITERAL, ENTASK, XT_THROW
         # then
-2: 
-.endif 
+2:
+.endif
         # status.failed swap symbol USER_STATUS + !
         .word XT_STATUSDOTFAILED, XT_SWAP, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE
     # then ;
