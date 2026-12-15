@@ -204,6 +204,18 @@ class TestProcessTranspiledLines(unittest.TestCase):
         for lineno, l in enumerate(out.splitlines(), 1):
             self.assertEqual(l, l.rstrip(), f"line {lineno} has trailing whitespace: {l!r}")
 
+    def test_variable_and_nvariable(self):
+        shell = make_shell()
+        lines = [
+            ("variable v1", "WV7631 X20000100 X00001090 END", []),
+            ("16 nvariable nv1", "WV6E7631 X20000120 X00001090 #10 END", []),
+            ("symbol BUF_LEN nvariable nv2", "WV6E7632 X20000140 X00001090 ^BUF_LEN END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('VARIABLE "v1", V1\nEND V1\n', out)
+        self.assertIn('NVARIABLE "nv1", NV1, 16\nEND NV1\n', out)
+        self.assertIn('NVARIABLE "nv2", NV2, BUF_LEN\nEND NV2\n', out)
+
     def test_signature_only_word_comments(self):
         shell = make_shell()
         lines = [

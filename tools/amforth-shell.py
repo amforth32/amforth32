@@ -1766,13 +1766,19 @@ additional definitions (e.g. register names)
                 token = tokens[0]
                 type = token[1]
                 name = bytes.fromhex(token[2:]).decode(self._encoding)
+                is_nvariable = (
+                    type == 'V'
+                    and len(tokens) > 3
+                    and tokens[3][0] in ('#', '^')
+                )
                 match type:
                     case 'W':
                         print(f'COLON "{name}"', end="")
                     case 'I':
                         print(f'IMMED "{name}"', end="")
                     case 'V':
-                        print(f'VARIABLE "{name}"', end="")
+                        macro = 'NVARIABLE' if is_nvariable else 'VARIABLE'
+                        print(f'{macro} "{name}"', end="")
                     case 'C':
                         print(f'CONSTANT "{name}"', end="")
                     case 'R':
@@ -1811,6 +1817,12 @@ additional definitions (e.g. register names)
                     val = tokens[3]
                     val = val[1:] if val[0] == '^' else f'0x{val[1:]}'
                     print(f', {val}', end="")
+                    tokens = tokens[4:]
+                elif is_nvariable:
+                    # add the cell count (decimal for numeric literals, or symbol name)
+                    val = tokens[3]
+                    size = val[1:] if val[0] == '^' else str(int(val[1:], 16))
+                    print(f', {size}', end="")
                     tokens = tokens[4:]
                 elif type == 'R':
                     # add the user index (decimal; UVAR range-checks it)

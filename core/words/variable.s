@@ -33,6 +33,9 @@ COLON "nvariable", NVARIABLE /* ( n "<spaces>name" -- ) create variable definiti
       .word XT_REVEAL
       .word XT_COMPILE
       .word PFA_DOVARIABLE
+.if WANT_TRANSPILER == YES
+      .word XT_TPILE_LIT
+.endif
       .word XT_ZERO
       .word XT_SWAP
       .word XT_NRAMCOMMA

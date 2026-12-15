@@ -212,10 +212,11 @@ T{ ' tpv 1 tp.xt= -> true }T
 T{ s" END" 3 tp.tok= -> true }T
 
 T{ s" 4 nvariable tpnv" tp.capture -> 0 }T
-T{ tp.count -> 4 }T
+T{ tp.count -> 5 }T
 T{ s" WV74706E76" 0 tp.tok= -> true }T
 T{ ' tpnv 1 tp.xt= -> true }T
-T{ s" END" 3 tp.tok= -> true }T
+T{ s" #4" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
 
 \ Constant ("tpc" = 74 70 63)
 T{ s" 42 constant tpc" tp.capture -> 0 }T
@@ -329,6 +330,11 @@ T{ tpcsym -> 0 }T
 T{ s" symbol SYM_V value tpusym" tp.capture -> 0 }T
 T{ s" ^SYM_V" 3 tp.tok= -> true }T
 T{ tpusym -> 0 }T
+
+T{ s" symbol SYM_N nvariable tpnvsym" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" ^SYM_N" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
 
 T{ s" create tpdsym symbol W_SYM , symbol B_SYM c," tp.capture -> 0 }T
 T{ s" ^W_SYM" 3 tp.tok= -> true }T

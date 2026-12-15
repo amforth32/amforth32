@@ -17,6 +17,7 @@ interrupt colon (;i), variable, nvariable, constant, value, defer, and user.
 
 variable my-var
 4 nvariable my-nvar
+symbol TEST_NVAR_LEN nvariable my-sym-nvar
 42 constant my-const
 symbol TEST_CONST constant my-sym-const
 255 value my-val
@@ -65,8 +66,13 @@ END MYMINUSVAR
 # ================================================================================
 # 4 nvariable my-nvar
 # ================================================================================
-VARIABLE "my-nvar", MYMINUSNVAR
+NVARIABLE "my-nvar", MYMINUSNVAR, 4
 END MYMINUSNVAR
+# ================================================================================
+# symbol TEST_NVAR_LEN nvariable my-sym-nvar
+# ================================================================================
+NVARIABLE "my-sym-nvar", MYMINUSSYMMINUSNVAR, TEST_NVAR_LEN
+END MYMINUSSYMMINUSNVAR
 # ================================================================================
 # 42 constant my-const
 # ================================================================================
