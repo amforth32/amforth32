@@ -30,6 +30,10 @@
 .equ SYST_CVR,   0xE000E018
 .equ SYST_CALIB, 0xE000E01C
 
+.ifndef SYSTICK_CSR_INIT       /* systick.init: a target may leave out TICKINT */
+.equ SYSTICK_CSR_INIT, 0x07
+.endif
+
 CODEWORD "systick.init", SYSTICK_INIT /* ( -- ) initialize systick */
 /* set reload value to maximum possible, use processor clock as source
 and enable systick interrupt */
@@ -38,7 +42,7 @@ and enable systick interrupt */
     str     r1, [r0]
 
     ldr     r0, =SYST_CSR
-    mov     r1, #0x07              @ CLKSOURCE|TICKINT|ENABLE
+    mov     r1, #SYSTICK_CSR_INIT  @ CLKSOURCE|TICKINT|ENABLE by default
     str     r1, [r0]
     NEXT
 END SYSTICK_INIT
