@@ -204,6 +204,19 @@ class TestProcessTranspiledLines(unittest.TestCase):
         for lineno, l in enumerate(out.splitlines(), 1):
             self.assertEqual(l, l.rstrip(), f"line {lineno} has trailing whitespace: {l!r}")
 
+    def test_signature_only_word_comments(self):
+        shell = make_shell()
+        lines = [
+            (": multi ( a -- b )", "WW6D756C7469 X20000100 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+            (": single ( a -- b ) dup ;", "WW73696E676C65 X20000120 X00001000 X00001040 X00001080 END", []),
+            (": dual ( a -- b )(C: -- ) dup ;", "WW6475616C X20000140 X00001000 X00001040 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('COLON "multi", MULTI /* ( a -- b ) */\n', out)
+        self.assertIn('COLON "single", SINGLE /* ( a -- b ) */\n', out)
+        self.assertIn('COLON "dual", DUAL /* ( a -- b )(C: -- ) */\n', out)
+
     def test_symbol_table_isolation_and_sorted_insert(self):
         shell = make_shell()
         # Use an address BELOW the base flash XT table to verify sorted bisect insertion

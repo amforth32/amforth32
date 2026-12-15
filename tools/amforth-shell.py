@@ -1640,6 +1640,7 @@ additional definitions (e.g. register names)
 
     _word_comment_re = re.compile(r"(\(.*--.*\))\s*\\{1,2}#?\s*(.*)$")
     _word_comment_hash_re = re.compile(r"\\{1,2}#\s*(\(.*--.*\))\s*(.*)$")
+    _word_sig_only_re = re.compile(r"(?:^|\s)((?:\([^)]*--[^)]*\))+)")
 
     @staticmethod
     def _collapse_adjacent_labels(lines):
@@ -1823,9 +1824,10 @@ additional definitions (e.g. register names)
                     # drop the XT value
                     tokens = tokens[3:]
                 sig = (self._word_comment_re.search(line)
-                       or self._word_comment_hash_re.search(line))
+                       or self._word_comment_hash_re.search(line)
+                       or self._word_sig_only_re.search(line))
                 if sig:
-                    sig_desc = sig.group(2).rstrip()
+                    sig_desc = sig.group(2).rstrip() if sig.lastindex >= 2 else ""
                     if sig_desc:
                         print(f" /* {sig.group(1)} {sig_desc} */")
                     else:

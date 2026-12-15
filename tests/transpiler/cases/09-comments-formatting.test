@@ -22,6 +22,16 @@ blank-line suppression after labels.
 
     drop ;
 
+: sig-multi ( a -- b )
+    1+ ;
+
+: sig-hash-multi \# ( a -- b )
+    1+ ;
+
+: sig-single ( a -- b ) 1+ ;
+
+: sig-single-empty ( -- ) dup drop ;
+
 === Expected ===
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -53,3 +63,33 @@ COLON "word2", WORD2 /* ( a b -- c ) hash-style signature */
 1:  # drop ;
     .word XT_DROP, XT_EXIT
 END WORD2
+
+# ================================================================================
+# : sig-multi ( a -- b )
+# ================================================================================
+COLON "sig-multi", SIGMINUSMULTI /* ( a -- b ) */
+    # 1+ ;
+    .word XT_1PLUS, XT_EXIT
+END SIGMINUSMULTI
+
+# ================================================================================
+# : sig-hash-multi \# ( a -- b )
+# ================================================================================
+COLON "sig-hash-multi", SIGMINUSHASHMINUSMULTI /* ( a -- b ) */
+    # 1+ ;
+    .word XT_1PLUS, XT_EXIT
+END SIGMINUSHASHMINUSMULTI
+
+# ================================================================================
+# : sig-single ( a -- b ) 1+ ;
+# ================================================================================
+COLON "sig-single", SIGMINUSSINGLE /* ( a -- b ) */
+.word XT_1PLUS, XT_EXIT
+END SIGMINUSSINGLE
+
+# ================================================================================
+# : sig-single-empty ( -- ) dup drop ;
+# ================================================================================
+COLON "sig-single-empty", SIGMINUSSINGLEMINUSEMPTY /* ( -- ) */
+.word XT_DUP, XT_DROP, XT_EXIT
+END SIGMINUSSINGLEMINUSEMPTY
