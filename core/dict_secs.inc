@@ -145,6 +145,7 @@
 .include "words/lstack.s"
 .include "words/leave.s"
 .include "words/immediate.s"
+.include "words/condcomp.s"
 .include "words/turnkey.s"
 
 .include "words/tick.s"

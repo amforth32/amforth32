@@ -19,6 +19,7 @@ s" TESTS STARTING" type cr
 #include "tests/mtask.fr"
 #include "tests/user.fr"
 #include "tests/hld.fr"
+#include "tests/condcomp.fr"
 
 #if ( defined(TARGET_MPS2) || defined(TARGET_RVQEMU) ) && !defined(IRQ_HAMMER)
 #include "tests/interrupts.fr"
