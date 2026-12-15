@@ -190,16 +190,19 @@
         (list start (point-max))))))
 
 (defun blk-stamp (&optional n)
-  "Put the date of `blk-time' in the last 10 columns of line 0 of block N."
+  "Put the date of `blk-time' in the last 10 columns of line 0 of block N.
+Only if line 0 is a title (a \\ comment): on a line of code the date
+would be read as a word."
   (interactive)
   (setq n (or n (blk--block-at-point)))
   (save-excursion
     (goto-char (blk--line0 n))
-    (let* ((line (buffer-substring (line-beginning-position) (line-end-position)))
+    (when (looking-at "[ ]*\\\\")
+     (let* ((line (buffer-substring (line-beginning-position) (line-end-position)))
            (pad (concat line (make-string (max 0 (- blk-cols (length line))) ?\s)))
            (new (concat (substring pad 0 (- blk-cols 10)) (blk--date (blk-time)))))
       (delete-region (line-beginning-position) (line-end-position))
-      (insert new))))
+      (insert new)))))
 
 (defun blk-wipe-block (n)
   "Blank block N (the block at point)."

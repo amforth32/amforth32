@@ -14,8 +14,8 @@
 \ erase and the program loses that page's four blocks.
 \
 \ blk.load interprets a block one 64-character line at a time, as fs.include
-\ does a file: \ skips to the end of the line, ( ends at the end of the
-\ line, a colon definition can run over lines. Block 0 cannot be loaded.
+\ does a file: \ skips to the end of the line, a paren comment ends at the
+\ end of the line, a colon definition can run over lines. Block 0 cannot be loaded.
 \ Line 0 of a block is its title (blk.index, blk.dir).
 \
 \ Every word is prefixed blk. for now: the standard word X is blk.X.
@@ -163,8 +163,10 @@ immediate
   loop 2drop -1 ;
 : blk.at? ( c-addr u blk ln -- f ) \ text in line ln of block blk?
   swap blk.peek swap blk.cols * + blk.cols 2swap search nip nip ;
+: blk.rest ( "text" -- c-addr u ) \ the rest of the input line
+  0 parse 0 max ;                  \ parse gives -1 when nothing follows
 : blk.find ( "text" -- )          \ the blocks and lines holding text
-  0 parse begin dup if over c@ bl = else false then while 1 /string repeat
+  blk.rest begin dup if over c@ bl = else false then while 1 /string repeat
   dup 0= if 2drop exit then
   blk.n 0 ?do
     #16 0 do
@@ -192,15 +194,18 @@ defer blk.time ( -- u )           \ seconds since 1970-01-01 UTC; 0 for now
 : blk.date ( u addr -- )          \ the date of u as yyyy-mm-dd, at addr
   >r blk.ymd swap #100 * + swap #10000 * + 0
   <# # # [char] - hold # # [char] - hold # # # # #> r> swap move ;
-: blk.stamp ( u -- )              \ today's date at the end of line 0 of block u
-  blk.time swap blk.block blk.cols + #10 - blk.date blk.update ;
+: blk.title? ( addr -- f )        \ line 0 at addr starts, after spaces, with \
+  blk.cols 0 do dup i + c@ bl <> if i + c@ [char] \ = unloop exit then loop drop false ;
+: blk.stamp ( u -- )              \ today's date at the end of line 0 of block u,
+  blk.block dup blk.title? 0= if drop exit then   \ if line 0 is a title: else code
+  blk.time swap blk.cols + #10 - blk.date blk.update ;
 
 \ --- importing a file ---
 
 \ Each block: line 0 the file name, the part number and the date; lines
 \ 1-14 the file; line 15 blk.--> if the file goes on. A line over 64
 \ characters is broken before a word at or before column 64, not in a
-\ string, a ( comment or after a word that parses the next one (: constant
+\ string, a paren comment or after a word that parses the next one (: constant
 \ to ' [char] ...: blocks are loaded a line at a time). A broken \ comment
 \ goes on with \ on the next line. A comment that cannot be broken (a
 \ ruler of dashes) is cut at 64; code that cannot be broken is an error.
@@ -291,7 +296,7 @@ defer blk.time ( -- u )           \ seconds since 1970-01-01 UTC; 0 for now
 : blk.set ( c-addr u n -- )       \ line n of the block is the text
   blk.la dup blk.cols bl fill swap move blk.update true to blk.chg ;
 : blk.text ( "text" -- c-addr u ) \ the rest of the input line, at most 64
-  0 parse dup blk.cols > if ."  (cut at 64)" blk.cols min then ;
+  blk.rest dup blk.cols > if ."  (cut at 64)" blk.cols min then ;
 : blk.end ( -- )                  \ stamp the block if it changed and is not blank
   blk.chg if blk.scr @ dup blk.peek blk.blank? if drop else blk.stamp then then
   0 to blk.chg ;
@@ -308,7 +313,7 @@ defer blk.time ( -- u )           \ seconds since 1970-01-01 UTC; 0 for now
   blk.cl dup 1+ blk.la swap blk.la #15 blk.cl - blk.cols * move
   s" " #15 blk.set blk.cl blk.lt ;
 : blk.f ( "text" -- )             \ the next line holding text becomes the current one
-  0 parse dup 0= if 2drop exit then
+  blk.rest dup 0= if 2drop exit then
   #16 1 do
     2dup blk.scr @ blk.cl i + #15 and blk.at? if
       2drop blk.cl i + #15 and blk.t unloop exit
