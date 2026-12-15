@@ -48,8 +48,14 @@ pio.cache value pio.dp            \ next free cell
   0 pio.here pio.slot c! pio.here pio.text+
   pio.dp ! pio.dp cell + to pio.dp ;
 
+\ <pio init <wrap loop wrap> pio> name: the loop runs from <wrap to wrap>
+\ and back; init runs once, from 0 (sm.go). Both marks may be left out:
+\ the wrap is then 0 .. the last instruction.
+0 value pio.wb                    \ wrap bottom: the target (<wrap)
+-1 value pio.wt                   \ wrap top (wrap>), -1 until set
 : <pio ( -- )                     \ start a program
-  pio.cache to pio.dp pio.newline >in @ to pio.mark ;
+  pio.cache to pio.dp pio.newline >in @ to pio.mark
+  0 to pio.wb -1 to pio.wt ;
 
 \ operands and conditions: one record each, linked, newest first.
 \ The token is the record's address. +0 link, +1 xt (the name), +2 kind
@@ -125,21 +131,20 @@ pio.cache value pio.dp            \ next free cell
 : else, ( tag -- tag' ) pio.here $20000 or 0 pio, swap pio.resolve ;
 : then, ( tag -- ) pio.resolve ;
 
-: pio.ends ( -- )                 \ jumps to the end go to the wrap target, 0
+: pio.ends ( -- )                 \ jumps to here go to the wrap target
   pio.here 0 ?do
     pio.cache i cells + dup @ ( a w )
     dup $E000 and 0= over $1F and pio.here = and
-    if $FFE0 and swap ! else 2drop then
+    if $FFE0 and pio.wb or swap ! else 2drop then
   loop ;
-: pio.desc ( "name" -- )          \ name ( -- a ): count, instructions, count, sources
-  <builds pio.here dup , 0 ?do pio.cache i cells + @ , loop
+: <wrap ( -- ) pio.here to pio.wb ;                 \ the loop starts here
+: wrap> ( -- ) pio.ends pio.here 1- to pio.wt ;     \ and ends here
+: pio> ( "name" -- )              \ name ( -- prog ): count, bottom, top,
+  pio.wt 0< if wrap> then         \ instructions, count, sources
+  <builds pio.here dup , pio.wb , pio.wt , 0 ?do pio.cache i cells + @ , loop
     pio.here dup , 0 ?do i pio.slot count s, loop
   builds> does> ;
-: pio> ( "name" -- ) pio.ends pio.desc ;            \ a program, for sm.load
-\ <exec ... exec> name: instructions to run on a state machine (sm.go),
-\ not a program: no jmp is changed. Same layout, so pio.see lists it.
-: <exec ( -- ) <pio ;
-: exec> ( "name" -- ) pio.desc ;
+: pio.i ( prog i -- w ) 3 + cells + @ ;             \ instruction i
 
 \ --- pio.see: listing with pioasm text, cycles and source --------------
 \ cyc = 1 + delay; stalls and how often a line runs depend on the path.
@@ -223,17 +228,18 @@ pio.cache value pio.dp            \ next free cell
   8 rshift $1F and ?dup if s"  [" pio.o pio.n s" ]" pio.o then ;
 : pio.see ( prog -- )             \ listing: addr word cycles instruction source
   dup @ >r
-  cr r@ . ." instructions, wrap 0 .. " r@ 1- .
+  cr r@ . ." instructions, wrap " dup cell+ @ . ." .. " dup 2 cells + @ .
   cr ." addr  word  cyc  instruction         source"
-  dup r@ 1+ cells + dup @ r@ = if cell+ else drop 0 then ( prog t )
+  dup r@ 3 + cells + dup @ r@ = if cell+ else drop 0 then ( prog t )
   r@ 0 ?do
+    over cell+ @ i = if cr #17 spaces ." <wrap" then
     cr i 4 u.r
-    over i 1+ cells + @ ( prog t w )
+    over i pio.i ( prog t w )
     base @ >r hex 2 spaces dup 0 <# # # # # #> type r> base !
     dup 8 rshift $1F and 1+ 5 u.r 2 spaces
     pio.decode pio.out count dup >r type #20 r> - 0 max spaces
     dup if dup count type dup c@ 1+ + aligned then
-    over @ i 1+ = if ."   <- wrap to 0" then
+    over 2 cells + @ i = if cr #17 spaces ." wrap>" then
   loop 2drop r> drop ;
 
 \ --- state machines: n is 0-11, PIO0 SM0-3, PIO1 SM0-3, PIO2 SM0-3 -----
@@ -292,45 +298,48 @@ pio.cache value pio.dp            \ next free cell
 : sm.instr! ( instr i n -- ) sm.pio $48 + swap cells + ! ;   \ INSTR_MEMi
 : sm.busy? ( n -- f )             \ another SM of n's block enabled?
   dup sm.pio @ $F and swap sm.bit invert and 0<> ;
-: sm.load ( prog n -- )           \ stop n, instructions from 0, wrap over the program
+: sm.load ( prog n -- )           \ stop n, instructions from 0, the program's wrap
   dup sm.on                       \ one program per block, at 0, for now:
   dup sm.busy? if #-24 throw then \ refused, nothing changed, while another SM runs
   dup sm.stop
-  over @ 0 ?do over i 1+ cells + @ i 2 pick sm.instr! loop
-  swap @ 1- 0 swap rot sm.wrap! ;
+  over @ 0 ?do over i pio.i i 2 pick sm.instr! loop
+  >r dup cell+ @ swap 2 cells + @ r> sm.wrap! ;
 
 : sm.>pio ( pin n -- ) 2 rshift 6 + >r gp r> pin.func ;     \ PIO0-2 are 6-8
 : sm.pins ( pin n -- )            \ set pins base (one pin); pin to the block
   2dup sm.>pio >r 1 r> sm.setpins! ;
-: sm.run ( a n -- )               \ run each instruction of a on SM n now
-  over @ 0 ?do over i 1+ cells + @ over sm.exec loop 2drop ;
-: sm.go ( a n -- ) dup sm.restart tuck sm.run sm.start ;   \ restart, run a, enable
-
-\ the set pin low and an output, then from address 0
-<exec 0 pins set, 1 pindirs set, 0 jmp, exec> lowout
+: sm.go ( n -- )                  \ restart, jmp 0 (the instruction 0), enable
+  dup sm.restart 0 over sm.exec sm.start ;
 
 \ toggle: a slow square wave on the SET pin
 \ half period 32 + 32 + 32 * 32 = 1088 cycles, period 2176 cycles
 <pio
+  0 pins set,
+  1 pindirs set,
+<wrap
   1 pins set, #31 delay,
   #31 forx, #31 delay,
   next, #31 delay,
   0 pins set, #31 delay,
   #31 forx, #31 delay,
   next, #31 delay,
+wrap>
 pio> toggle
 
 : toggle13 ( -- )                 \ GP13 at 3 Hz, PIO1 SM0
   toggle 4 sm.load
   #6528 4 sm.hz!                  \ 2176 cycles a period, 3 a second
   #13 4 sm.pins
-  lowout 4 sm.go ;
+  4 sm.go ;
 
 \ ws2812: one bit per pass, the line is the SET pin; colours GRB in the
 \ top 24 bits, shifted left, autopull at 24 bits. Cycles per bit:
 \ 1: high 1+1+15+1 = 18, low 1+1+7+1 = 10; 0: high 1+1+8 = 10, low
-\ 1+1+8+1+1 = 12 (the last else, jumps to the wrap target, 0)
+\ 1+1+8+1+1 = 12 (the last else, jumps to the wrap target)
 <pio
+  0 pins set,
+  1 pindirs set,
+<wrap
   1 x out,                        \ next bit; stalls, line low, when no data
   1 pins set,
   x if,
@@ -344,6 +353,7 @@ pio> toggle
   else,
     nop, 6 delay,
   then,
+wrap>
 pio> ws2812
 
 0 constant ws.sm                  \ PIO0 SM0
@@ -352,5 +362,5 @@ pio> ws2812
   #22500 ws.sm sm.khz!            \ 44 ns a cycle
   #28 ws.sm sm.pins
   #24 ws.sm sm.autopull<          \ GRB in the top 24 bits
-  lowout ws.sm sm.go ;
+  ws.sm sm.go ;
 : >ws ( grb -- ) 8 lshift ws.sm >sm ;               \ one LED, $GGRRBB
