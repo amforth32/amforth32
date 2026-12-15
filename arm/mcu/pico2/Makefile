@@ -92,8 +92,8 @@ FS_TAR ?= build/fs.tar
 # lib/pico2-gpio.frt as gpio.frt,
 # lib/pico2-adc.frt as adc.frt, examples/pico2w-temp.frt as temp.frt,
 # DEMO_SRC as demo.frt (what the board does at power-up; default
-# lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at
-# power-up), assembled in FS_ROOT by fs-root. Other contents: FS_FILES
+# lib/pico2w-demo.frt), lib/fs-fat.frt (the FAT words, run by boot.frt)
+# and lib/pico2w-boot.frt as boot.frt (run at power-up), assembled in FS_ROOT by fs-root. Other contents: FS_FILES
 # relative to FS_DIR, e.g.
 #   make fs-tar FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
 CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
@@ -103,7 +103,8 @@ FS_ROOT := build/fsroot
 DEMO_SRC ?= $(AMFORTH)/lib/pico2w-demo.frt
 ifeq ($(strip $(FS_FILES)),)
 FS_DIR := $(FS_ROOT)
-FS_FILES := $(CYW_FW_FILES) cyw.frt gpio.frt adc.frt temp.frt demo.frt boot.frt
+FS_FILES := $(CYW_FW_FILES) cyw.frt gpio.frt adc.frt temp.frt demo.frt fs-fat.frt \
+	boot.frt
 FS_PREP := fs-root
 else
 FS_DIR ?= .
@@ -127,6 +128,7 @@ fs-root:
 	cp $(AMFORTH)/lib/pico2-adc.frt $(FS_ROOT)/adc.frt
 	cp $(AMFORTH)/examples/pico2w-temp.frt $(FS_ROOT)/temp.frt
 	cp $(DEMO_SRC) $(FS_ROOT)/demo.frt
+	cp $(AMFORTH)/lib/fs-fat.frt $(FS_ROOT)/fs-fat.frt
 	cp $(AMFORTH)/lib/pico2w-boot.frt $(FS_ROOT)/boot.frt
 
 ## Build the file system archive $(FS_TAR) (default contents, or FS_FILES in FS_DIR)
@@ -158,20 +160,74 @@ fs-flash:
 		-ex 'monitor verify_image $(abspath $(FS_TAR)) $(FSFLASH_ADDR) bin' \
 		-ex 'monitor reset run' -ex 'disconnect'
 
-# The FAT words find no valid FAT in an erased area until fat.format.
-## Erase the FAT area (needs make ocd running)
-fat-erase:
+# --- the FAT area (common/fat.md) ---
+# FAT12 in 4K sectors: boot sector, journal, journal flag (3 reserved), one
+# FAT, the root directory (128 entries), 123 data clusters. Images are made
+# and read on the host with mtools (MTOOLS: the directory holding mformat,
+# mcopy ...; empty: on PATH). fat-img: an image of the files in FAT_DIR
+# (none: empty); fat-flash writes FAT_IMG to the board, fat-get reads the
+# board's FAT area into FAT_GET. The FAT words find no valid FAT in an
+# erased area until fat.format. All need make ocd running, and check
+# fat.start / fat.end in build/amforth.elf first.
+MTOOLS ?=
+MT = $(if $(strip $(MTOOLS)),$(MTOOLS)/,)
+FAT_IMG ?= build/fat.img
+FAT_GET ?= build/fat-get.img
+FAT_DIR ?=
+FAT_MFORMAT := -C -T 128 -h 1 -s 128 -M 4096 -c 1 -R 3 -d 1 -r 1
+FAT_OFF := $(shell printf '0x%x' $$(($(FATFLASH_ADDR) - 0x10000000)))
+
+define FAT_CHECK
 	@s=$$($(NM) build/amforth.elf | awk '$$3=="fat.start"{print $$1}'); \
 	  [ -n "$$s" ] && [ $$((0x$$s)) -eq $$(($(FATFLASH_ADDR))) ] || \
 	  { echo "fat.start (0x$$s) in build/amforth.elf differs from FATFLASH_ADDR ($(FATFLASH_ADDR))"; exit 1; }
 	@e=$$($(NM) build/amforth.elf | awk '$$3=="fat.end"{print $$1}'); \
 	  [ -n "$$e" ] && [ $$((0x$$e)) -eq $$(($(FATFLASH_ADDR) + $(FATFLASH_SIZE))) ] || \
 	  { echo "fat.end (0x$$e) in build/amforth.elf differs from FATFLASH_ADDR + FATFLASH_SIZE"; exit 1; }
+endef
+
+## Erase the FAT area (needs make ocd running)
+fat-erase:
+	$(FAT_CHECK)
 	$(GDB) -batch \
 		-ex 'target extended-remote :$(GDB_PORT)' \
 		-ex 'monitor reset halt' \
 		-ex 'monitor flash erase_address $(FATFLASH_ADDR) $(FATFLASH_SIZE)' \
 		-ex 'monitor reset run' -ex 'disconnect'
+
+## Make $(FAT_IMG): an empty FAT, then the files in FAT_DIR (mtools)
+fat-img:
+	mkdir -p $(dir $(FAT_IMG))
+	rm -f $(FAT_IMG)
+	$(MT)mformat -i $(FAT_IMG) $(FAT_MFORMAT) ::
+	$(if $(strip $(FAT_DIR)),$(MT)mcopy -i $(FAT_IMG) $(FAT_DIR)/* ::)
+	$(MT)mdir -i $(FAT_IMG) ::
+	@n=$$(wc -c < $(FAT_IMG)); [ $$n -eq $$(($(FATFLASH_SIZE))) ] || \
+	  { echo "$(FAT_IMG) is $$n bytes, not $(FATFLASH_SIZE)"; exit 1; }
+
+## Write $(FAT_IMG) over the board's FAT area (needs make ocd running)
+fat-flash:
+	@test -f $(FAT_IMG) || { echo "no $(FAT_IMG): run make fat-img first"; exit 1; }
+	$(FAT_CHECK)
+	$(GDB) -batch \
+		-ex 'target extended-remote :$(GDB_PORT)' \
+		-ex 'monitor reset halt' \
+		-ex 'monitor flash erase_address $(FATFLASH_ADDR) $(FATFLASH_SIZE)' \
+		-ex 'monitor flash write_image $(abspath $(FAT_IMG)) $(FATFLASH_ADDR) bin' \
+		-ex 'monitor verify_image $(abspath $(FAT_IMG)) $(FATFLASH_ADDR) bin' \
+		-ex 'monitor reset run' -ex 'disconnect'
+
+## Read the board's FAT area into $(FAT_GET) and list it (needs make ocd running)
+fat-get:
+	$(FAT_CHECK)
+	mkdir -p $(dir $(FAT_GET))
+	$(GDB) -batch \
+		-ex 'target extended-remote :$(GDB_PORT)' \
+		-ex 'monitor reset halt' \
+		-ex 'monitor flash read_bank 0 $(abspath $(FAT_GET)) $(FAT_OFF) $(FATFLASH_SIZE)' \
+		-ex 'monitor reset run' -ex 'disconnect'
+	-$(MT)minfo -i $(FAT_GET) :: | grep -E "sector size|reserved|fats|root dir|small size|disk type"
+	-$(MT)mdir -i $(FAT_GET) ::
 
 # UF2 for drag and drop onto the BOOTSEL drive: the image, 0xFF over the page
 # after first_boot (FB_NEXT, as make flash erases it) and the whole file system
@@ -196,4 +252,4 @@ uf2: fs-tar
 	$(PICOTOOL) uf2 combine build/uf2-tmp.uf2 build/uf2-fs.uf2 $(UF2)
 	@ls -l $(UF2)
 
-.PHONY: fs-root fs-tar fs-flash fat-erase uf2
+.PHONY: fs-root fs-tar fs-flash fat-erase fat-img fat-flash fat-get uf2

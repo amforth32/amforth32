@@ -12,3 +12,8 @@
 [undefined] cyw.up [if] fs.include cyw.frt  [then]
 [undefined] demo   [if] fs.include demo.frt [then]
 ' demo catch ?dup [if] s" demo failed: " type . cr [then]
+
+\ last: the FAT (lib/fs-fat.frt, common/fat.md): its files join the fs words
+\ and its boot.frt, if any, runs
+[undefined] fs.fat-boot [if] fs.include fs-fat.frt [then]
+fs.fat-boot
