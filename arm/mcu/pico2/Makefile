@@ -76,11 +76,16 @@ tests-mcu-ram:
 	awk -f $(AMFORTH)/tests/results-mcu.awk ./build/tests-mcu-ram.log
 
 # --- file system area (newpico2.md stage F, filesys.md) ---
-# The archive lives in the top 1M of the QSPI flash (FS_ORIGIN / FS_SIZE in
-# pico2.ld) and is written from the host over SWD. FSFLASH_ADDR, not FS_ADDR:
-# FS_ADDR would pull in core/dev/fs.mk, whose rules are for QEMU.
-FSFLASH_ADDR := 0x10300000
-FSFLASH_SIZE := 0x100000
+# The archive lives in the top 512K of the QSPI flash (FS_ORIGIN / FS_SIZE in
+# pico2.ld), above the FAT area, and is written from the host over SWD.
+# FSFLASH_ADDR, not FS_ADDR: FS_ADDR would pull in core/dev/fs.mk, whose rules
+# are for QEMU.
+FSFLASH_ADDR := 0x10380000
+FSFLASH_SIZE := 0x80000
+# The FAT area (FAT_ORIGIN / FAT_SIZE in pico2.ld, common/fat.md): the 512K
+# below the archive, written at run time by the FAT words.
+FATFLASH_ADDR := 0x10300000
+FATFLASH_SIZE := 0x80000
 FS_TAR ?= build/fs.tar
 # Default contents (FS_FILES not given): the CYW43439 firmware files and their
 # licence (from CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt,
@@ -88,25 +93,17 @@ FS_TAR ?= build/fs.tar
 # lib/pico2-adc.frt as adc.frt, examples/pico2w-temp.frt as temp.frt,
 # DEMO_SRC as demo.frt (what the board does at power-up; default
 # lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at
-# power-up), assembled in FS_ROOT by fs-root. First of all .pad and the
-# block file blocks.fb (BLK_FB, 256 blocks; a blank one is made if there
-# is none), so the blocks start on a flash page (common/blocks.md).
-# make fs-flash replaces the blocks on the board with BLK_FB. Other
-# contents: FS_FILES relative to FS_DIR, e.g.
+# power-up), assembled in FS_ROOT by fs-root. Other contents: FS_FILES
+# relative to FS_DIR, e.g.
 #   make fs-tar FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
 CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
 CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin \
 	LICENSE-permissive-binary-license-1.0.txt
 FS_ROOT := build/fsroot
-BLK_FB ?= build/blocks.fb
-BLK_SIZE := 262144
-# .pad: 4096 (flash page) - 2 x 512 (tar headers), so blocks.fb's data
-# starts at fs.start + 0x1000
-BLK_PAD := 3072
 DEMO_SRC ?= $(AMFORTH)/lib/pico2w-demo.frt
 ifeq ($(strip $(FS_FILES)),)
 FS_DIR := $(FS_ROOT)
-FS_FILES := .pad blocks.fb $(CYW_FW_FILES) cyw.frt gpio.frt adc.frt temp.frt demo.frt boot.frt
+FS_FILES := $(CYW_FW_FILES) cyw.frt gpio.frt adc.frt temp.frt demo.frt boot.frt
 FS_PREP := fs-root
 else
 FS_DIR ?= .
@@ -120,19 +117,10 @@ else
 FS_TAROPTS += --owner=0 --group=0
 endif
 
-## A blank block file $(BLK_FB) (256 blocks of spaces), if there is none
-$(BLK_FB):
-	mkdir -p $(dir $(BLK_FB))
-	head -c $(BLK_SIZE) /dev/zero | LC_ALL=C tr '\0' ' ' > $(BLK_FB)
-
 ## Assemble the default file system contents in $(FS_ROOT)
-fs-root: $(BLK_FB)
-	@n=$$(wc -c < $(BLK_FB)); [ $$n -eq $(BLK_SIZE) ] || \
-	  { echo "$(BLK_FB) is $$n bytes, not $(BLK_SIZE)"; exit 1; }
+fs-root:
 	rm -rf $(FS_ROOT)
 	mkdir -p $(FS_ROOT)
-	head -c $(BLK_PAD) /dev/zero | LC_ALL=C tr '\0' ' ' > $(FS_ROOT)/.pad
-	cp $(BLK_FB) $(FS_ROOT)/blocks.fb
 	cp $(addprefix $(CYW_FW_DIR)/,$(CYW_FW_FILES)) $(FS_ROOT)/
 	cp $(AMFORTH)/lib/cyw.frt $(FS_ROOT)/cyw.frt
 	cp $(AMFORTH)/lib/pico2-gpio.frt $(FS_ROOT)/gpio.frt
@@ -170,6 +158,21 @@ fs-flash:
 		-ex 'monitor verify_image $(abspath $(FS_TAR)) $(FSFLASH_ADDR) bin' \
 		-ex 'monitor reset run' -ex 'disconnect'
 
+# The FAT words find no valid FAT in an erased area until fat.format.
+## Erase the FAT area (needs make ocd running)
+fat-erase:
+	@s=$$($(NM) build/amforth.elf | awk '$$3=="fat.start"{print $$1}'); \
+	  [ -n "$$s" ] && [ $$((0x$$s)) -eq $$(($(FATFLASH_ADDR))) ] || \
+	  { echo "fat.start (0x$$s) in build/amforth.elf differs from FATFLASH_ADDR ($(FATFLASH_ADDR))"; exit 1; }
+	@e=$$($(NM) build/amforth.elf | awk '$$3=="fat.end"{print $$1}'); \
+	  [ -n "$$e" ] && [ $$((0x$$e)) -eq $$(($(FATFLASH_ADDR) + $(FATFLASH_SIZE))) ] || \
+	  { echo "fat.end (0x$$e) in build/amforth.elf differs from FATFLASH_ADDR + FATFLASH_SIZE"; exit 1; }
+	$(GDB) -batch \
+		-ex 'target extended-remote :$(GDB_PORT)' \
+		-ex 'monitor reset halt' \
+		-ex 'monitor flash erase_address $(FATFLASH_ADDR) $(FATFLASH_SIZE)' \
+		-ex 'monitor reset run' -ex 'disconnect'
+
 # UF2 for drag and drop onto the BOOTSEL drive: the image, 0xFF over the page
 # after first_boot (FB_NEXT, as make flash erases it) and the whole file system
 # area (FS_TAR, then 0xFF), all with family UF2_rp2350-arm-s, joined by picotool. No
@@ -177,51 +180,6 @@ fs-flash:
 # flash to the last page of the file system area.
 UF2 ?= build/pico2w-arm.uf2
 UF2_rp2350-arm-s := rp2350-arm-s
-
-# --- the block file alone (common/blocks.md) ---
-# blocks.fb is the first file of the file system: its tar header at
-# FSFLASH_ADDR + 0xE00, its data (256 blocks) at FSFLASH_ADDR + 0x1000.
-# blk-get reads the data into BLK_FB; blk-flash writes BLK_FB there (the
-# rest of the file system untouched). Both first check the board's header
-# (name blocks.fb, size 262144), and reset the board. Run blk.flush on the
-# board before them, or buffers it has not yet written overwrite the
-# blocks later. Need make ocd running.
-BLK_OFF := $(shell printf '0x%x' $$(($(FSFLASH_ADDR) - 0x10000000)))
-BLK_HOFF := $(shell printf '0x%x' $$(($(BLK_OFF) + 0xE00)))
-BLK_DOFF := $(shell printf '0x%x' $$(($(BLK_OFF) + 0x1000)))
-BLK_ADDR := $(shell printf '0x%x' $$(($(FSFLASH_ADDR) + 0x1000)))
-BLK_HDR := build/blk-hdr.bin
-BLK_GDB = $(GDB) -batch -ex 'target extended-remote :$(GDB_PORT)'
-
-define BLK_CHECK
-	mkdir -p build
-	$(BLK_GDB) -ex 'monitor reset halt' \
-		-ex 'monitor flash read_bank 0 $(abspath $(BLK_HDR)) $(BLK_HOFF) 512' -ex 'disconnect'
-	@[ "$$(head -c 10 $(BLK_HDR) | tr -d '\0')" = "blocks.fb" ] && \
-	  [ "$$(dd if=$(BLK_HDR) bs=1 skip=124 count=11 2>/dev/null)" = "00001000000" ] || \
-	  { echo "the board has no blocks.fb of 262144 bytes first in its file system"; \
-	    $(BLK_GDB) -ex 'monitor reset run' -ex 'disconnect'; exit 1; }
-endef
-
-## Read the board's blocks.fb into $(BLK_FB) (needs make ocd running)
-blk-get:
-	$(BLK_CHECK)
-	mkdir -p $(dir $(BLK_FB))
-	$(BLK_GDB) -ex 'monitor flash read_bank 0 $(abspath $(BLK_FB)) $(BLK_DOFF) 0x40000' \
-		-ex 'monitor reset run' -ex 'disconnect'
-	@n=$$(wc -c < $(BLK_FB)); [ $$n -eq $(BLK_SIZE) ] || \
-	  { echo "$(BLK_FB) is $$n bytes, not $(BLK_SIZE)"; exit 1; }
-
-## Write $(BLK_FB) over the board's blocks.fb (needs make ocd running; blk.flush first)
-blk-flash:
-	@test -f $(BLK_FB) || { echo "no $(BLK_FB)"; exit 1; }
-	@n=$$(wc -c < $(BLK_FB)); [ $$n -eq $(BLK_SIZE) ] || \
-	  { echo "$(BLK_FB) is $$n bytes, not $(BLK_SIZE)"; exit 1; }
-	$(BLK_CHECK)
-	$(BLK_GDB) -ex 'monitor flash erase_address $(BLK_ADDR) 0x40000' \
-		-ex 'monitor flash write_image $(abspath $(BLK_FB)) $(BLK_ADDR) bin' \
-		-ex 'monitor verify_image $(abspath $(BLK_FB)) $(BLK_ADDR) bin' \
-		-ex 'monitor reset run' -ex 'disconnect'
 
 ## Build $(UF2): image, first-boot page erased, file system (drag and drop)
 uf2: fs-tar
@@ -238,4 +196,4 @@ uf2: fs-tar
 	$(PICOTOOL) uf2 combine build/uf2-tmp.uf2 build/uf2-fs.uf2 $(UF2)
 	@ls -l $(UF2)
 
-.PHONY: fs-root fs-tar fs-flash uf2
+.PHONY: fs-root fs-tar fs-flash fat-erase uf2

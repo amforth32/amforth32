@@ -2,6 +2,7 @@
 .include "words/uart.s"          /* PL011 UART0 console */
 .include "words/cyw-spi.s"       /* CYW43439 pins and gSPI bit layer (lib/cyw.frt) */
 .include "words/fs.s"            /* core: fs.start, fs.end (FSFLASH in pico2.ld) */
+.include "words/fat.s"           /* fat.start, fat.end (FATFLASH in pico2.ld) */
 .include "words/fslib.s"         /* core: fs. words, transpiled from lib/fs.frt */
 .include "words/usb-rp2350.s"    /* core: USB console (RP2350 only), from lib/pico2-usb.frt */
 .include "words/fs-boot.s"       /* fs.boot: boot.frt at power-up (turnkey) */
