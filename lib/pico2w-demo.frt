@@ -1,4 +1,4 @@
-\ pico2w-demo.frt: what the Pico 2 W does at power-up. make fs-tar / uf2
+\ pico2w-demo.frt: what the Pico 2 W does at power-up. make fs-img / uf2
 \ store it as demo.frt; boot.frt loads it and runs demo. Tailor it, or give
 \ another file: make uf2 DEMO_SRC=<file> (it must define demo).
 \

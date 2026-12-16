@@ -79,7 +79,11 @@ tests-mcu-ram:
 		--tee ./build/tests-mcu-ram.log ./build/tests-mcu-ram.frt
 	awk -f $(AMFORTH)/tests/results-mcu.awk ./build/tests-mcu-ram.log
 
-# --- file system area (newpico2.md stage F, filesys.md) ---
+# --- file system (common/fat.md) ---
+# The Pico 2 file system is the FAT (FATFLASH below): make fs-img builds an
+# image of the default contents, make fs-flash writes it over the probe,
+# make uf2 carries it. The tar area above it is kept until F9 step 5 (the
+# changeover: fs.use-boot falls back to it), with tar-img / tar-flash.
 # The archive lives in the top 512K of the QSPI flash (FS_ORIGIN / FS_SIZE in
 # pico2.ld), above the FAT area, and is written from the host over SWD.
 # FSFLASH_ADDR, not FS_ADDR: FS_ADDR would pull in core/dev/fs.mk, whose rules
@@ -100,7 +104,8 @@ FS_TAR ?= build/fs.tar
 # DEMO_SRC as demo.frt (what the board does at power-up; default
 # lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at power-up), assembled in FS_ROOT by fs-root. Other contents: FS_FILES
 # relative to FS_DIR, e.g.
-#   make fs-tar FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
+#   make tar-img FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
+# (the FAT: FAT_DIR, below)
 CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
 CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin \
 	LICENSE-permissive-binary-license-1.0.txt
@@ -138,8 +143,8 @@ fs-root:
 	cp $(DEMO_SRC) $(FS_ROOT)/demo.frt
 	cp $(AMFORTH)/lib/pico2w-boot.frt $(FS_ROOT)/boot.frt
 
-## Build the file system archive $(FS_TAR) (default contents, or FS_FILES in FS_DIR)
-fs-tar: $(FS_PREP)
+## Changeover: build the tar archive $(FS_TAR) (default contents, or FS_FILES in FS_DIR)
+tar-img: $(FS_PREP)
 	mkdir -p $(dir $(FS_TAR))
 	$(FS_TARENV) tar $(FS_TAROPTS) -C $(FS_DIR) -cf $(FS_TAR) $(FS_FILES)
 	tar -tvf $(FS_TAR)
@@ -150,9 +155,9 @@ fs-tar: $(FS_PREP)
 # the last 256 bytes of the chip held 0xEF, newpico2.md RF1), writes and
 # verifies the archive, then resets. Run it from the target whose image is
 # running, with that target's make ocd (GDB is only the transport).
-## Erase the file system area and write $(FS_TAR) to it (needs make ocd running)
-fs-flash:
-	@test -f $(FS_TAR) || { echo "no $(FS_TAR): run make fs-tar first"; exit 1; }
+## Changeover: erase the tar area and write $(FS_TAR) to it (needs make ocd running)
+tar-flash:
+	@test -f $(FS_TAR) || { echo "no $(FS_TAR): run make tar-img first"; exit 1; }
 	@s=$$($(NM) build/amforth.elf | awk '$$3=="fs.start"{print $$1}'); \
 	  [ -n "$$s" ] && [ $$((0x$$s)) -eq $$(($(FSFLASH_ADDR))) ] || \
 	  { echo "fs.start (0x$$s) in build/amforth.elf differs from FSFLASH_ADDR ($(FSFLASH_ADDR))"; exit 1; }
@@ -171,8 +176,9 @@ fs-flash:
 # FAT12 in 4K sectors: boot sector, journal, journal flag (3 reserved), one
 # FAT, the root directory (128 entries), 123 data clusters. Images are made
 # and read on the host with mtools (MTOOLS: the directory holding mformat,
-# mcopy ...; empty: on PATH). fat-img: an image of the files in FAT_DIR
-# (none: empty); fat-flash writes FAT_IMG to the board, fat-get reads the
+# mcopy ...; empty: on PATH). fat-img (fs-img): an image of the files in
+# FAT_DIR (not given: the default contents, fs-root; FAT_DIR= empty: an
+# empty FAT); fat-flash (fs-flash) writes FAT_IMG to the board, fat-get reads the
 # board's FAT area into FAT_GET. The FAT words find no valid FAT in an
 # erased area until fat.format. All need make ocd running, and check
 # fat.start / fat.end in build/amforth.elf first.
@@ -180,7 +186,10 @@ MTOOLS ?=
 MT = $(if $(strip $(MTOOLS)),$(MTOOLS)/,)
 FAT_IMG ?= build/fat.img
 FAT_GET ?= build/fat-get.img
-FAT_DIR ?=
+ifeq ($(origin FAT_DIR),undefined)
+FAT_DIR := $(FS_ROOT)
+FAT_PREP := fs-root
+endif
 # sectors of 4K (one flash page) in the area; the FAT words derive the
 # same from fat.start .. fat.end
 FAT_SECS := $(shell echo $$(($(FATFLASH_SIZE) / 4096)))
@@ -205,8 +214,8 @@ fat-erase:
 		-ex 'monitor flash erase_address $(FATFLASH_ADDR) $(FATFLASH_SIZE)' \
 		-ex 'monitor reset run' -ex 'disconnect'
 
-## Make $(FAT_IMG): an empty FAT, then the files in FAT_DIR (mtools)
-fat-img:
+## Make $(FAT_IMG): an empty FAT, then the files in FAT_DIR (default contents; mtools)
+fat-img: $(FAT_PREP)
 	mkdir -p $(dir $(FAT_IMG))
 	rm -f $(FAT_IMG)
 	$(MT)mformat -i $(FAT_IMG) $(FAT_MFORMAT) ::
@@ -217,7 +226,7 @@ fat-img:
 
 ## Write $(FAT_IMG) over the board's FAT area (needs make ocd running)
 fat-flash:
-	@test -f $(FAT_IMG) || { echo "no $(FAT_IMG): run make fat-img first"; exit 1; }
+	@test -f $(FAT_IMG) || { echo "no $(FAT_IMG): run make fs-img first"; exit 1; }
 	$(FAT_CHECK)
 	$(GDB) -batch \
 		-ex 'target extended-remote :$(GDB_PORT)' \
@@ -226,6 +235,12 @@ fat-flash:
 		-ex 'monitor flash write_image $(abspath $(FAT_IMG)) $(FATFLASH_ADDR) bin' \
 		-ex 'monitor verify_image $(abspath $(FAT_IMG)) $(FATFLASH_ADDR) bin' \
 		-ex 'monitor reset run' -ex 'disconnect'
+
+## Make the file system image $(FAT_IMG) (the FAT, default contents): fat-img
+fs-img: fat-img
+
+## Write $(FAT_IMG) to the board's FAT area (needs make ocd running): fat-flash
+fs-flash: fat-flash
 
 ## Read the board's FAT area into $(FAT_GET) and list it (needs make ocd running)
 fat-get:
@@ -240,26 +255,25 @@ fat-get:
 	-$(MT)mdir -i $(FAT_GET) ::
 
 # UF2 for drag and drop onto the BOOTSEL drive: the image, 0xFF over the page
-# after first_boot (FB_NEXT, as make flash erases it) and the whole file system
-# area (FS_TAR, then 0xFF), all with family UF2_rp2350-riscv, joined by picotool. No
+# after first_boot (FB_NEXT, as make flash erases it) and the FAT area
+# (FAT_IMG, the default contents: a board boots from the FAT), all with family
+# UF2_rp2350-riscv, joined by picotool. The tar area is not written. No
 # RP2350-E10 absolute block: its default address 0x10ffff00 wraps on the 4 MB
-# flash to the last page of the file system area.
+# flash to the last page of the flash (the tar area).
 UF2 ?= build/pico2w-rv.uf2
 UF2_rp2350-riscv := rp2350-riscv
 
-## Build $(UF2): image, first-boot page erased, file system (drag and drop)
-uf2: fs-tar
+## Build $(UF2): image, first-boot page erased, the FAT (drag and drop)
+uf2: fat-img
 	@test -f build/amforth.bin || { echo "no build/amforth.bin: run make all first"; exit 1; }
 	@e=$$(( 0x10000000 + $$(wc -c < build/amforth.bin) )); [ $$e -le $$(($(FB_NEXT))) ] || \
 	  { echo "image end ($$e) overlaps the page at $(FB_NEXT)"; exit 1; }
 	head -c 4096 /dev/zero | LC_ALL=C tr '\000' '\377' > build/uf2-fb.bin
-	{ cat $(FS_TAR); head -c $$(( $(FSFLASH_SIZE) - $$(wc -c < $(FS_TAR)) )) /dev/zero | \
-	  LC_ALL=C tr '\000' '\377'; } > build/uf2-fs.bin
 	$(PICOTOOL) uf2 convert build/amforth.bin -t bin build/uf2-core.uf2 -o 0x10000000 --family $(UF2_rp2350-riscv)
 	$(PICOTOOL) uf2 convert build/uf2-fb.bin -t bin build/uf2-fb.uf2 -o $(FB_NEXT) --family $(UF2_rp2350-riscv)
-	$(PICOTOOL) uf2 convert build/uf2-fs.bin -t bin build/uf2-fs.uf2 -o $(FSFLASH_ADDR) --family $(UF2_rp2350-riscv)
+	$(PICOTOOL) uf2 convert $(FAT_IMG) -t bin build/uf2-fs.uf2 -o $(FATFLASH_ADDR) --family $(UF2_rp2350-riscv)
 	$(PICOTOOL) uf2 combine build/uf2-core.uf2 build/uf2-fb.uf2 build/uf2-tmp.uf2
 	$(PICOTOOL) uf2 combine build/uf2-tmp.uf2 build/uf2-fs.uf2 $(UF2)
 	@ls -l $(UF2)
 
-.PHONY: fs-root fs-tar fs-flash fat-erase fat-img fat-flash fat-get uf2
+.PHONY: fs-root tar-img tar-flash fat-erase fat-img fat-flash fat-get fs-img fs-flash uf2

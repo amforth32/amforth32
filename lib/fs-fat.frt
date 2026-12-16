@@ -5,16 +5,17 @@
 \ The FAT is a backend under the fs words, through fs.frt's format hooks:
 \ fs.use-fat points them at the FAT alone, fs.use-tar+fat at tar + FAT
 \ (writes, and files streamed in with fs.open, go to the FAT), fs.use-tar
-\ (lib/fs-tar.frt) at the tar alone. fs.use-boot picks at power-up (the
-\ pico2 turnkey, before fs.boot): the FAT alone if it holds boot.frt, else
-\ the tar. Under tar + FAT a walk goes through the tar entries, then the
-\ FAT entries; fs.find takes the last match, so a FAT file hides a tar
-\ file of the same name; fs.dir lists both through fat+dir. fat.dir lists
-\ the FAT alone (size, date, time, name; names starting with . hidden; the
-\ files, bytes, bytes free and directory entries free), tar.dir the tar.
+\ (lib/fs-tar.frt) at the tar alone. fs.use-boot, at power-up (the pico2
+\ turnkey, before fs.boot): the FAT alone (F9 step 4: make uf2, fs-flash and
+\ pico2w-fs.frt all fill the FAT). Under tar + FAT a walk goes through the
+\ tar entries, then the FAT entries; fs.find takes the last match, so a FAT
+\ file hides a tar file of the same name; fs.dir lists both through fat+dir.
+\ fat.dir lists the FAT alone (size, date, time, name; names starting with .
+\ hidden; the files, bytes, bytes free and directory entries free), tar.dir
+\ the tar.
 \
 \ The FAT area holds standard FAT12 in sectors of one flash.page (mtools
-\ reads and writes it: make fat-img / fat-flash / fat-get); its size comes
+\ reads and writes it: make fs-img / fs-flash / fat-get, make uf2); its size comes
 \ from fat.start .. fat.end (n sectors; 512K of 4K: n = 128):
 \   sector 0 boot sector, 1 journal, 2 journal flag (3 reserved sectors),
 \   3 the FAT, 4 the root directory (one sector: 128 entries of 32 bytes
@@ -565,10 +566,11 @@ fat.mapn buffer: fat.map           \ fat.mark: 1 for each cluster in use
 
 \ --- the boot ---
 
-\ fs.use-boot, in the pico2 turnkey before fs.boot: the FAT alone if it
-\ holds boot.frt, else the tar (whose boot.frt ends with fs.fat-boot).
+\ fs.use-boot, in the pico2 turnkey before fs.boot: finish or drop a cut
+\ write, then the FAT alone. No boot.frt (or no valid FAT): fs.boot does
+\ nothing, the prompt at once; refill with lib/pico2w-fs.frt or make uf2.
 : fs.use-boot ( -- )
-  fat.mend s" boot.frt" fat.find if fs.use-fat else fs.use-tar then ;
+  fat.mend fs.use-fat ;
 
 \ The tar boot.frt ends with fs.fat-boot: the FAT files join the fs words
 \ and the FAT boot.frt, if there is one, runs (caught). fs.included finds
