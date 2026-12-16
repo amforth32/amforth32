@@ -22,7 +22,7 @@
      op 0 erase the 4K sector at offset, 1 program bytes of value (LE)
      at offset, 2 return the JEDEC id, 3 program a3 bytes from the RAM
      address a2 at offset. Returns a0 = id, 0 done, -1 offset refused
-     (erase / program only in [first_boot, fs.end); op 3: the whole range,
+     (erase / program only in [first_boot, fat.end); op 3: the whole range,
      a source outside the XIP window, fewer than 4M bytes), -2 a ROM
      function was not found. Called from code words in
      words/flash-prims.s. Uses a0-a7, t0-t6 and the hardware stack (sp).
@@ -106,14 +106,14 @@ pico_flash_op:
 	sw a2, FL_F_VAL(sp)
 	sw a3, FL_F_N(sp)
 
-	/* erase / program only in [first_boot, fs.end) */
+	/* erase / program only in [first_boot, fat.end) */
 	li t0, 2
 	beq a0, t0, 1f
 	lui t0, %hi(first_boot - FL_XIP_BASE)
 	addi t0, t0, %lo(first_boot - FL_XIP_BASE)
 	bltu a1, t0, 8f
-	lui t0, %hi(fs.end - FL_XIP_BASE)
-	addi t0, t0, %lo(fs.end - FL_XIP_BASE)
+	lui t0, %hi(fat.end - FL_XIP_BASE)
+	addi t0, t0, %lo(fat.end - FL_XIP_BASE)
 	bgeu a1, t0, 8f
 	li t1, 3                        /* op 3: the whole range, a RAM source */
 	bne a0, t1, 1f

@@ -19,9 +19,9 @@
    flash.cell (1, 2 or 4; config.inc), so only config.inc changes to try
    another; ~c!i only works with flash.cell 1, else EUNSUP.
 
-   Erase and write only in [dp0.flash, fs.end): user dictionary and file
-   system, never the core image (EFWADDR). The RAM routine refuses
-   outside [first_boot, fs.end) as well.
+   Erase and write only in [dp0.flash, fat.end): user dictionary, pvalue
+   arenas and the FAT, never the core image (EFWADDR). The RAM routine refuses
+   outside [first_boot, fat.end) as well.
 
    PVFLASH (pvalue arenas) is flash too, written the same way (stage W3).
 
@@ -44,8 +44,8 @@ COLON "callot" , CALLOT /* ( u -- ) FLASH: allot u bytes in flash.cache */
 	.word XT_EXIT
 END CALLOT
 
-NOCOLON "(flash.range)", FLASH_RANGE /* ( addr -- addr ) throw EFWADDR unless dp0.flash <= addr < fs.end */
-	.word XT_DUP, XT_DP0_FLASH, XT_FS_END, XT_WITHIN
+NOCOLON "(flash.range)", FLASH_RANGE /* ( addr -- addr ) throw EFWADDR unless dp0.flash <= addr < fat.end */
+	.word XT_DUP, XT_DP0_FLASH, XT_FAT_END, XT_WITHIN
 	.word XT_DOCONDBRANCH, 1f
 	.word XT_EXIT
 1:	.word XT_DOLITERAL, EFWADDR, XT_THROW

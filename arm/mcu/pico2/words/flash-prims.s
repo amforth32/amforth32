@@ -3,7 +3,7 @@
    Pico 2 (RP2350), Arm: raw flash primitives, calling the RAM routine
    pico_flash_op (words/flash.k, section amres). No checks here beyond
    the RAM routine's range check (erase / program only in
-   [first_boot, fs.end)); the framework words in words/flash.s guard.
+   [first_boot, fat.end)); the framework words in words/flash.s guard.
    RISC-V versions in rv/mcu/pico2/words/flash-prims.s.
 */
 

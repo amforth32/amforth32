@@ -76,53 +76,26 @@ tests-mcu-ram:
 	awk -f $(AMFORTH)/tests/results-mcu.awk ./build/tests-mcu-ram.log
 
 # --- file system (common/fat.md) ---
-# The Pico 2 file system is the FAT (FATFLASH below): make fs-img builds an
-# image of the default contents, make fs-flash writes it over the probe,
-# make uf2 carries it. The tar area above it is kept until F9 step 5 (the
-# changeover: fs.use-boot falls back to it), with tar-img / tar-flash.
-# The archive lives in the top 512K of the QSPI flash (FS_ORIGIN / FS_SIZE in
-# pico2.ld), above the FAT area, and is written from the host over SWD.
-# FSFLASH_ADDR, not FS_ADDR: FS_ADDR would pull in core/dev/fs.mk, whose rules
-# are for QEMU.
-FSFLASH_ADDR := 0x10380000
-FSFLASH_SIZE := 0x80000
-# The FAT area (FAT_ORIGIN / FAT_SIZE in pico2.ld, common/fat.md): the 512K
-# below the archive, written at run time by the FAT words.
+# The Pico 2 file system is the FAT, the top 1M of the QSPI flash (FAT_ORIGIN
+# / FAT_SIZE in pico2.ld): make fs-img builds an image of the default
+# contents, make fs-flash writes it over the probe, make uf2 carries it.
+# No tar area (F9 step 5). FATFLASH_ADDR, not FS_ADDR: FS_ADDR would pull in
+# core/dev/fs.mk, whose rules are for QEMU.
 FATFLASH_ADDR := 0x10300000
-FATFLASH_SIZE := 0x80000
-FS_TAR ?= build/fs.tar
-# Default contents (FS_FILES not given): the CYW43439 firmware files and their
-# licence (from CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt,
-# lib/pico2-gpio.frt as gpio.frt,
-# lib/pico2-adc.frt as adc.frt, examples/pico2w-temp.frt as temp.frt,
-# lib/pio.frt as pio.frt, lib/pico2-dma.frt as dma.frt, lib/cyw-pio.frt as
-# cyw-pio.frt (the PIO libraries: not loaded at boot),
+FATFLASH_SIZE := 0x100000
+# Default contents: the CYW43439 firmware files and their licence (from
+# CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt, lib/pico2-gpio.frt as
+# gpio.frt, lib/pico2-adc.frt as adc.frt, examples/pico2w-temp.frt as
+# temp.frt, lib/pio.frt as pio.frt, lib/pico2-dma.frt as dma.frt,
+# lib/cyw-pio.frt as cyw-pio.frt (the PIO libraries: not loaded at boot),
 # DEMO_SRC as demo.frt (what the board does at power-up; default
-# lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at power-up), assembled in FS_ROOT by fs-root. Other contents: FS_FILES
-# relative to FS_DIR, e.g.
-#   make tar-img FS_DIR=../../../examples FS_FILES="ascii.frt co.frt"
-# (the FAT: FAT_DIR, below)
+# lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at
+# power-up), assembled in FS_ROOT by fs-root. Other contents: FAT_DIR, below.
 CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
 CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin \
 	LICENSE-permissive-binary-license-1.0.txt
 FS_ROOT := build/fsroot
 DEMO_SRC ?= $(AMFORTH)/lib/pico2w-demo.frt
-ifeq ($(strip $(FS_FILES)),)
-FS_DIR := $(FS_ROOT)
-FS_FILES := $(CYW_FW_FILES) cyw.frt gpio.frt adc.frt temp.frt pio.frt dma.frt \
-	cyw-pio.frt demo.frt boot.frt
-FS_PREP := fs-root
-else
-FS_DIR ?= .
-endif
-# Plain ustar, 512-byte records, no macOS metadata, neutral owner: as core/dev/fs.mk
-FS_TAROPTS := --format ustar -b 1
-ifeq ($(shell uname),Darwin)
-FS_TARENV := COPYFILE_DISABLE=1
-FS_TAROPTS += --no-mac-metadata --no-xattrs --uid 0 --gid 0 --uname root --gname root
-else
-FS_TAROPTS += --owner=0 --group=0
-endif
 
 ## Assemble the default file system contents in $(FS_ROOT)
 fs-root:
@@ -139,38 +112,9 @@ fs-root:
 	cp $(DEMO_SRC) $(FS_ROOT)/demo.frt
 	cp $(AMFORTH)/lib/pico2w-boot.frt $(FS_ROOT)/boot.frt
 
-## Changeover: build the tar archive $(FS_TAR) (default contents, or FS_FILES in FS_DIR)
-tar-img: $(FS_PREP)
-	mkdir -p $(dir $(FS_TAR))
-	$(FS_TARENV) tar $(FS_TAROPTS) -C $(FS_DIR) -cf $(FS_TAR) $(FS_FILES)
-	tar -tvf $(FS_TAR)
-	@n=$$(wc -c < $(FS_TAR)); [ $$n -le $$(($(FSFLASH_SIZE))) ] || \
-	  { echo "$(FS_TAR) ($$n bytes) is larger than the area ($(FSFLASH_SIZE))"; exit 1; }
-
-# Erases the whole area first (also old data the archive does not cover:
-# the last 256 bytes of the chip held 0xEF, newpico2.md RF1), writes and
-# verifies the archive, then resets. Run it from the target whose image is
-# running, with that target's make ocd (GDB is only the transport).
-## Changeover: erase the tar area and write $(FS_TAR) to it (needs make ocd running)
-tar-flash:
-	@test -f $(FS_TAR) || { echo "no $(FS_TAR): run make tar-img first"; exit 1; }
-	@s=$$($(NM) build/amforth.elf | awk '$$3=="fs.start"{print $$1}'); \
-	  [ -n "$$s" ] && [ $$((0x$$s)) -eq $$(($(FSFLASH_ADDR))) ] || \
-	  { echo "fs.start (0x$$s) in build/amforth.elf differs from FSFLASH_ADDR ($(FSFLASH_ADDR))"; exit 1; }
-	@e=$$($(NM) build/amforth.elf | awk '$$3=="fs.end"{print $$1}'); \
-	  [ -n "$$e" ] && [ $$((0x$$e)) -eq $$(($(FSFLASH_ADDR) + $(FSFLASH_SIZE))) ] || \
-	  { echo "fs.end (0x$$e) in build/amforth.elf differs from FSFLASH_ADDR + FSFLASH_SIZE"; exit 1; }
-	$(GDB) -batch \
-		-ex 'target extended-remote :$(GDB_PORT)' \
-		-ex 'monitor reset halt' \
-		-ex 'monitor flash erase_address $(FSFLASH_ADDR) $(FSFLASH_SIZE)' \
-		-ex 'monitor flash write_image $(abspath $(FS_TAR)) $(FSFLASH_ADDR) bin' \
-		-ex 'monitor verify_image $(abspath $(FS_TAR)) $(FSFLASH_ADDR) bin' \
-		-ex 'monitor reset run' -ex 'disconnect'
-
 # --- the FAT area (common/fat.md) ---
 # FAT12 in 4K sectors: boot sector, journal, journal flag (3 reserved), one
-# FAT, the root directory (128 entries), 123 data clusters. Images are made
+# FAT, the root directory (128 entries), then the data clusters (1M: 251). Images are made
 # and read on the host with mtools (MTOOLS: the directory holding mformat,
 # mcopy ...; empty: on PATH). fat-img (fs-img): an image of the files in
 # FAT_DIR (not given: the default contents, fs-root; FAT_DIR= empty: an
@@ -253,9 +197,9 @@ fat-get:
 # UF2 for drag and drop onto the BOOTSEL drive: the image, 0xFF over the page
 # after first_boot (FB_NEXT, as make flash erases it) and the FAT area
 # (FAT_IMG, the default contents: a board boots from the FAT), all with family
-# UF2_rp2350-arm-s, joined by picotool. The tar area is not written. No
-# RP2350-E10 absolute block: its default address 0x10ffff00 wraps on the 4 MB
-# flash to the last page of the flash (the tar area).
+# UF2_rp2350-arm-s, joined by picotool. No RP2350-E10 absolute
+# block: its default address 0x10ffff00 wraps on the 4 MB flash to the last
+# page of the flash (the FAT area).
 UF2 ?= build/pico2w-arm.uf2
 UF2_rp2350-arm-s := rp2350-arm-s
 
@@ -272,4 +216,4 @@ uf2: fat-img
 	$(PICOTOOL) uf2 combine build/uf2-tmp.uf2 build/uf2-fs.uf2 $(UF2)
 	@ls -l $(UF2)
 
-.PHONY: fs-root tar-img tar-flash fat-erase fat-img fat-flash fat-get fs-img fs-flash uf2
+.PHONY: fs-root fat-erase fat-img fat-flash fat-get fs-img fs-flash uf2
