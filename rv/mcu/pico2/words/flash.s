@@ -6,7 +6,8 @@
 
    The QSPI NOR flash is written by the RAM routine pico_flash_op
    (words/flash.k) through the code words (n!i) and (flash.erase)
-   (words/flash-prims.s). A byte can be programmed once after an erase
+   (words/flash-prims.s); flash.program writes a RAM buffer in one call
+   of the routine ((flash.program), op 3), for whole pages (fs-fat.frt). A byte can be programmed once after an erase
    (bits only go 1 -> 0), so as on the CH32V307 only erased cells are
    written; every write is read back and throws EROWRT on a mismatch.
 
@@ -93,6 +94,22 @@ COLON "~c!i", TILDECSTORE_I /* ( c addr -- ) write c at addr in flash (only with
 	.word XT_DOLITERAL, EUNSUP, XT_THROW
 .endif
 END TILDECSTORE_I
+
+COLON "flash.program", FLASHDOTPROGRAM /* ( src dst len -- ) FLASH: program len bytes from RAM src at dst (erased), read back, EROWRT on mismatch */
+	.word XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f
+	.word XT_DROP, XT_2DROP, XT_EXIT
+1:	.word XT_OVER, XT_FLASH_RANGE, XT_DROP
+	.word XT_2DUP, XT_PLUS, XT_1MINUS, XT_FLASH_RANGE, XT_DROP
+	.word XT_TO_R, XT_2DUP, XT_R_FETCH, XT_PDOFLASH_PROGRAM
+	.word XT_R_FROM, XT_ZERO, XT_DODO
+2:	.word XT_OVER, XT_I, XT_PLUS, XT_CFETCH
+	.word XT_OVER, XT_I, XT_PLUS, XT_CFETCH
+	.word XT_NOTEQUAL, XT_DOCONDBRANCH, 3f
+	.word XT_DOLITERAL, EROWRT, XT_THROW
+3:	.word XT_DOLOOP, 2b
+	.word XT_2DROP
+	.word XT_EXIT
+END FLASHDOTPROGRAM
 
 COLON "~flash.erase", TILDEFLASH_ERASE /* ( addr -- ) erase the 4K flash page at addr, EROWRT if not erased */
 	.word XT_FLASH_RANGE

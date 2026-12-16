@@ -16,12 +16,15 @@
      sector erase, poll 05h until not busy; or 9Fh JEDEC id);
      ROM flash_flush_cache; restore the saved registers (quad XIP again).
    The ROM program call only takes 256-byte pages, so program is our own
-   02h command for 1..4 bytes (decision 74).
+   02h command for 1..4 bytes (decision 74), and for a RAM buffer (op 3:
+   one 02h per 256-byte chip page it touches, XIP left once a call).
 
    pico_flash_op ( r0 = op, r1 = flash offset, r2 = value, r3 = bytes )
      op 0 erase the 4K sector at offset, 1 program bytes of value (LE)
-     at offset, 2 return the JEDEC id. Returns r0 = id, 0 done, -1 offset
-     refused (erase / program only in [first_boot, fs.end)), -2 a ROM
+     at offset, 2 return the JEDEC id, 3 program r3 bytes from the RAM
+     address r2 at offset. Returns r0 = id, 0 done, -1 offset refused
+     (erase / program only in [first_boot, fs.end); op 3: the whole range,
+     a source outside the XIP window, fewer than 4M bytes), -2 a ROM
      function was not found. Called from code words in
      words/flash-prims.s. AAPCS: clobbers r0-r3, r12, lr; keeps r4-r11.
    Same structure as rv/mcu/pico2/words/flash.k.
@@ -114,6 +117,16 @@ pico_flash_op:
 	ldr r4, =fs.end - FL_XIP_BASE
 	cmp r1, r4
 	bhs 8f
+	cmp r0, #3                      /* op 3: the whole range, a RAM source */
+	bne 1f
+	lsrs r5, r3, #22
+	bne 8f
+	adds r5, r1, r3
+	cmp r5, r4
+	bhi 8f
+	lsrs r5, r2, #28
+	cmp r5, #1
+	beq 8f
 1:
 	/* ROM lookups while everything is still normal */
 	FL_LOOKUP 0x4649, FL_F_IF       /* 'I','F' connect_internal_flash */
@@ -169,6 +182,8 @@ pico_flash_op:
 	beq 3f
 	cmp r0, #1
 	beq 4f
+	cmp r0, #3
+	beq 10f
 
 	/* op 2: 9Fh JEDEC id, 3 bytes */
 	FL_CMD 0x9f
@@ -198,6 +213,40 @@ pico_flash_op:
 	bl fl_xfer
 	FL_WAIT
 	movs r0, #0
+	b 5f
+
+10:	/* op 3: 02h page program from RAM, a chunk per 256-byte chip page;
+	   OFFS, VAL (source) and N (bytes left) move on, RES holds the chunk */
+	ldr r0, [sp, #FL_F_N]
+	cmp r0, #0
+	beq 12f
+	ldr r1, [sp, #FL_F_OFFS]
+	uxtb r5, r1
+	rsb r5, r5, #256                /* room left in this chip page */
+	cmp r5, r0
+	bls 11f
+	mov r5, r0
+11:	str r5, [sp, #FL_F_RES]
+	FL_WREN
+	movs r0, #0x02
+	ldr r1, [sp, #FL_F_OFFS]
+	bl fl_cmd_addr
+	ldr r0, [sp, #FL_F_RES]
+	ldr r1, [sp, #FL_F_VAL]
+	bl fl_send
+	FL_WAIT
+	ldr r5, [sp, #FL_F_RES]
+	ldr r0, [sp, #FL_F_OFFS]
+	add r0, r0, r5
+	str r0, [sp, #FL_F_OFFS]
+	ldr r0, [sp, #FL_F_VAL]
+	add r0, r0, r5
+	str r0, [sp, #FL_F_VAL]
+	ldr r0, [sp, #FL_F_N]
+	sub r0, r0, r5
+	str r0, [sp, #FL_F_N]
+	b 10b
+12:	movs r0, #0
 
 5:	str r0, [sp, #FL_F_RES]
 
@@ -302,6 +351,34 @@ fl_xfer:
 	str r3, [r2, #FL_DCSR]
 	mov r0, r4
 	pop {r4, r5, r6}
+	bx lr
+
+/* assert CS0 and run what is queued, then send r0 bytes from the RAM
+   address r1 (no RX entries); deassert. For op 3. */
+.thumb_func
+fl_send:
+	ldr r2, =FL_QMI
+	ldr r3, [r2, #FL_DCSR]
+	orr r3, r3, #FL_DCSR_EN | FL_DCSR_CS0
+	str r3, [r2, #FL_DCSR]
+	ldr r12, =FL_DTX_NOPUSH
+1:	cmp r0, #0
+	beq 2f
+	ldr r3, [r2, #FL_DCSR]
+	tst r3, #FL_DCSR_TXFULL
+	bne 1b
+	ldrb r3, [r1], #1
+	orr r3, r3, r12
+	str r3, [r2, #FL_DTX]
+	subs r0, r0, #1
+	b 1b
+2:	ldr r3, [r2, #FL_DCSR]          /* until shifted out */
+	tst r3, #FL_DCSR_BUSY
+	bne 2b
+	tst r3, #FL_DCSR_TXEMPTY
+	beq 2b
+	bic r3, r3, #FL_DCSR_EN | FL_DCSR_CS0
+	str r3, [r2, #FL_DCSR]
 	bx lr
 
 .ltorg

@@ -32,6 +32,20 @@ CODEWORD "(flash.erase)", PDOFLASH_ERASE /* ( addr -- ) FLASH: raw, erase the 4K
 	NEXT
 END PDOFLASH_ERASE
 
+CODEWORD "(flash.program)", PDOFLASH_PROGRAM /* ( src dst len -- ) FLASH: raw, program len bytes from RAM src at dst */
+	movs r0, #3
+	ldr r1, [DSP]
+	sub r1, r1, #0x10000000
+	ldr r2, [DSP, #4]
+	mov r3, TOS
+	ldr r4, =pico_flash_op
+	orr r4, r4, #1
+	blx r4
+	ldr TOS, [DSP, #8]
+	add DSP, DSP, #12
+	NEXT
+END PDOFLASH_PROGRAM
+
 CODEWORD "flash.id", FLASH_ID /* ( -- n ) FLASH: JEDEC id of the QSPI flash (9Fh), manufacturer in the low byte */
 	savetos
 	movs r0, #2
