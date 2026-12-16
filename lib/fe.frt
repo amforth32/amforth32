@@ -9,10 +9,13 @@
 \ ESC, then the key.
 \   arrows, C-f C-b C-n C-p     move          C-a C-e   start / end of line
 \   C-z C-v PgDn                page down     C-q M-v PgUp    page up
-\   C-x < or M-<                file start    C-x > or M->    file end
+\   C-x C-a, C-x < or M-<       file start    C-x C-e, C-x > or M->   file end
 \   Backspace (C-h), DEL $7F    delete back   C-d Delete      delete here
 \   Return  new line            C-x o C-o     open a line
-\   C-x C-s save                C-x C-c quit  C-l redraw
+\   C-x C-s save                C-x w         save under another name
+\   C-x C-c quit                C-l redraw
+\ A question in the status line: Return answers it, C-g cancels. The code
+\ of a key that does nothing is shown there (fe.key).
 \
 \ The text is in one buffer of fe.size bytes with a gap at the cursor:
 \ fe.b .. fe.g is the text before the cursor, fe.e .. fe.z the text from
@@ -42,6 +45,8 @@ variable fe.ma                    \ message in the status line: address
 variable fe.mu                    \ and length
 #256 buffer: fe.nm                \ the file name
 variable fe.nu                    \ and its length
+#256 buffer: fe.in                \ the answer to a question
+variable fe.bad                   \ a key that does nothing, or 0
 
 : fe.say ( c-addr u -- ) fe.mu ! fe.ma ! ;
 : fe.all ( -- ) 2 fe.rd ! ;
@@ -106,6 +111,7 @@ variable fe.nu                    \ and its length
   fe.nm fe.nu @ #30 min type fe.chg @ if ."  *" then
   ."   line " fe.ln @ 1+ 0 u.r ."  col " fe.col 1+ 0 u.r
   ."   " fe.len 0 u.r ."  bytes"
+  fe.bad @ if ."   no key $" base @ hex fe.bad @ 0 u.r base ! then
   fe.mu @ if ."   " fe.ma @ fe.mu @ type then
   fe.clr fe.csi ." 0m" ;
 : fe.scroll ( -- )                \ keep the cursor on the screen
@@ -149,18 +155,37 @@ variable fe.nu                    \ and its length
 : fe.open ( -- ) fe.cr fe.left ;
 : fe.redraw ( -- ) fe.csi ." 2J" fe.all ;
 : fe.tail ( -- n ) fe.z @ fe.e @ - ;
-: fe.write ( -- )                 \ fs.add wants the text in one piece
-  fe.b @ fe.len fe.nm fe.nu @ fs.add ;
-: fe.save ( -- )                  \ close the gap, write, open it again
-  fe.e @ fe.g @ fe.tail move
-  ['] fe.write catch
-  fe.g @ fe.e @ fe.tail move
-  if s" NOT saved" else false fe.chg ! s" saved" then fe.say
+: fe.write ( c-addr u -- )        \ fs.add wants the text in one piece
+  >r >r fe.b @ fe.len r> r> fs.add ;
+: fe.put ( c-addr u -- f )        \ write the text to file c-addr u; true: done
+  fe.e @ fe.g @ fe.tail move      \ close the gap
+  ['] fe.write catch dup if nip nip then
+  fe.g @ fe.e @ fe.tail move      \ and open it again
+  0= dup if false fe.chg ! s" saved" else s" NOT saved" then fe.say
   fe.redraw ;
+: fe.save ( -- ) fe.nm fe.nu @ fe.put drop ;
+: fe.yes? ( c-addr u -- f )       \ a question, y or n
+  fe.say fe.status key dup [char] y = swap [char] Y = or s" " fe.say ;
+: fe.ask ( c-addr u -- u' )       \ a question; the answer in fe.in, 0: cancelled
+  0 fe.rows fe.xy fe.clr type
+  0 begin key dup $0D <> while
+    dup $07 = if 2drop 0 exit then
+    dup $08 = over $7F = or if
+      drop dup if 1- 8 emit space 8 emit then
+    else
+      2dup bl $7F within swap fe.w #20 - < and
+      if dup emit over fe.in + c! 1+ else drop then
+    then
+  repeat drop ;
+: fe.saveas ( -- )                \ the text goes on under the new name
+  s" write to file: " fe.ask dup 0= if drop exit then
+  fe.in over fs.file? if
+    2drop s" file exists: replace it? y/n" fe.yes? 0= if drop exit then
+  then
+  fe.in over fe.put if fe.in fe.nm 2 pick move fe.nu ! else drop then ;
 : fe.quit ( -- )
   fe.chg @ if
-    s" changed: quit without saving? y/n" fe.say fe.status
-    key dup [char] y = swap [char] Y = or 0= if s" " fe.say exit then
+    s" changed: quit without saving? y/n" fe.yes? 0= if exit then
   then true fe.done ! ;
 
 \ --- keys ---
@@ -212,10 +237,14 @@ $304 , ' fe.eol ,                 \ End: ESC [ 4 ~
 $303 , ' fe.del ,                 \ Delete
 $305 , ' fe.pgup ,
 $306 , ' fe.pgdn ,
+$401 , ' fe.home ,                \ C-x C-a
+$405 , ' fe.end ,                 \ C-x C-e
 $43C , ' fe.home ,                \ C-x <
 $43E , ' fe.end ,                 \ C-x >
 $46F , ' fe.open ,                \ C-x o
 $413 , ' fe.save ,                \ C-x C-s
+$477 , ' fe.saveas ,              \ C-x w
+$417 , ' fe.saveas ,              \ C-x C-w
 $403 , ' fe.quit ,                \ C-x C-c
 0 , 0 ,
 
@@ -227,9 +256,9 @@ $403 , ' fe.quit ,                \ C-x C-c
   dup bl $7F within over #9 = or swap $80 $100 within or ;
 : fe.do ( k -- )
   dup fe.find ?dup if nip execute exit then
-  dup fe.text? if fe.ins else drop then ;
+  dup fe.text? if fe.ins else fe.bad ! then ;
 : fe.step ( k -- )                \ one key, and what is left to redraw
-  s" " fe.say false fe.vert ! fe.ln @ >r
+  s" " fe.say 0 fe.bad ! false fe.vert ! fe.ln @ >r
   fe.do
   fe.vert @ 0= if fe.col fe.goal ! then
   r> fe.ln @ <> fe.rd @ 1 = and if fe.all then ;
@@ -249,7 +278,7 @@ $403 , ' fe.quit ,                \ C-x C-c
 : edit ( "name" -- )              \ edit a file of the file system
   parse-name dup 1 #256 within 0= abort" edit: name?"
   dup fe.nu ! fe.nm swap move
-  0 fe.ln ! 0 fe.tl ! 0 fe.lf ! 0 fe.goal ! 0 fe.mu !
+  0 fe.ln ! 0 fe.tl ! 0 fe.lf ! 0 fe.goal ! 0 fe.mu ! 0 fe.bad !
   false fe.chg ! false fe.done !
   fe.load fe.redraw
   ['] fe.loop catch
