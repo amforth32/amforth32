@@ -6,15 +6,20 @@
 \ format hooks: fs.use-fat points them at tar + FAT, fs.use-tar back at the
 \ tar alone. A walk goes through the tar entries, then the FAT entries;
 \ fs.find takes the last match, so a FAT file hides a tar file of the same
-\ name. fs.include, fs.cat, fs.dir and fs.boot see both.
+\ name. fs.include, fs.cat, fs.dir and fs.boot see both. fs.dir is made a
+\ defer here (the core word is not; common/snag.md 42); fat.dir lists the
+\ FAT alone (size, date, time, name), tar.dir the tar alone.
 \
 \ The FAT area holds standard FAT12 in 4K sectors (mtools reads and writes
 \ it: make fat-img / fat-flash / fat-get):
 \   sector 0 boot sector, 1 journal, 2 journal flag (3 reserved sectors),
 \   3 the FAT, 4 the root directory (128 entries), 5-127 clusters 2-124.
-\ 8.3 names, no subdirectories; long-name entries are skipped. A file is
-\ used only if its clusters are contiguous, so it is an addr len in flash
-\ like a tar file; files the board writes always are.
+\ No subdirectories. Long names (VFAT): read, matched and written, up to
+\ 255 characters, printable ASCII; the 8.3 alias is not matched. A name
+\ that fits 8.3 is written as a plain entry; any other gets long-name
+\ entries and the alias ~nnnnnnn.ext (n: its slot number). A file is used
+\ only if its clusters are contiguous, so it is an addr len in flash like
+\ a tar file; files the board writes always are.
 \
 \ Writing (fat.save, fat.delete; fs.add under fs.use-fat): the data goes to
 \ a free run of clusters first, then the new directory page is committed:
@@ -76,7 +81,7 @@ flash.page constant fat.sec        \ bytes a sector: one flash page
 : fat.next ( h -- h' | 0 ) fat.esz + fat.scan ;
 : fat.data ( h -- addr len ) dup fat.clu fat.cl swap fat.size ;
 
-#12 buffer: fat.nb                 \ fat.name: "name.ext"
+#260 buffer: fat.nb                \ fat.name: the name (20 long-name parts at most)
 0 value fat.nl
 0 value fat.lo                     \ fat.part: lower case?
 : fat.nc ( c -- ) fat.nb fat.nl + c! fat.nl 1+ to fat.nl ;
@@ -86,7 +91,47 @@ flash.page constant fat.sec        \ bytes a sector: one flash page
       fat.lo if dup [char] A [char] Z 1+ within if bl or then then fat.nc
     then
   loop drop ;
-: fat.name ( h -- c-addr u )      \ lower case where the entry says so (byte 12)
+
+\ long names: parts before the 8.3 entry, the last part first; each holds
+\ 13 characters (UTF-16) and the checksum of the 8.3 name
+0 value fat.ck                     \ checksum the parts must carry
+: fat.sum83 ( addr -- c )         \ checksum of the 11-byte 8.3 name at addr
+  0 swap #11 bounds do dup 1 and 7 lshift swap 1 rshift + i c@ + $FF and loop ;
+: fat.co ( k -- off )             \ offset of character k (0-12) in a part
+  dup 5 < if 2* 1+ exit then
+  dup #11 < if 5 - 2* #14 + exit then
+  #11 - 2* #28 + ;
+: fat.part? ( e k -- f )          \ e is part k of the name with checksum fat.ck
+  over #11 + c@ $0F = >r over #13 + c@ fat.ck = r> and >r
+  swap c@ dup $E5 <> swap $3F and rot = and r> and ;
+: fat.parts ( h base -- n )       \ long-name parts of entry h (from base); 0: none
+  over fat.sum83 to fat.ck
+  #21 1 do
+    over i fat.esz * - 2dup > if drop 2drop 0 unloop exit then
+    dup i fat.part? 0= if drop 2drop 0 unloop exit then
+    c@ $40 and if 2drop i unloop exit then
+  loop 2drop 0 ;
+: fat.lchars ( e -- )             \ the characters of part e into fat.nb
+  #13 0 do
+    dup i fat.co + fat.w@ dup 0= if 2drop unloop exit then
+    dup bl $7F within 0= if drop [char] ? then fat.nc
+  loop drop ;
+: fat.lfn ( h -- c-addr u true | false ) \ the long name of entry h in flash
+  dup fat.root fat.parts ?dup 0= if drop false exit then
+  0 to fat.nl
+  0 do dup i 1+ fat.esz * - fat.lchars loop
+  drop fat.nb fat.nl true ;
+: fat.held? ( e base -- f )       \ long-name entry e belongs to an 8.3 entry
+  >r dup
+  begin
+    fat.esz + dup r@ fat.sec + u< 0= if 2drop r> drop false exit then
+    dup #11 + c@ $0F <>
+  until
+  dup c@ dup 0= swap $E5 = or if 2drop r> drop false exit then
+  tuck swap - fat.esz / swap r> fat.parts swap < 0= ;
+
+: fat.name ( h -- c-addr u )      \ the long name, else the 8.3 name (case bits)
+  dup fat.lfn if rot drop exit then
   0 to fat.nl
   dup 8 2 pick #12 + c@ 8 and fat.part
   dup 8 + c@ bl <> if
@@ -108,7 +153,18 @@ flash.page buffer: fat.buf         \ a sector in RAM: directory, FAT or boot sec
 $31544146 constant fat.magic       \ "FAT1": the journal flag is set
 0 value fat.stop                   \ tests: stop a write after step n (fat.step)
 : fat.step ( n -- ) fat.stop = abort" fat: stopped (test)" ;
-: fat.put ( src dst -- ) dup flash.erase fat.sec fs.program ;   \ a whole sector
+[undefined] flash.program [if]     \ an image without it: one !i a cell (slow)
+: flash.program ( src dst len -- ) fs.program ;
+[then]
+#256 buffer: fat.bb                \ fat.prog: a source in flash, a chunk at a time
+: fat.prog ( src dst len -- )     \ flash.program, a source in the XIP window via fat.bb
+  2 pick $F0000000 and $10000000 <> if flash.program exit then
+  begin dup while
+    >r over fat.bb r@ #256 min move
+    fat.bb over r@ #256 min flash.program
+    swap #256 + swap #256 + r> #256 - 0 max
+  repeat drop 2drop ;
+: fat.put ( src dst -- ) dup flash.erase fat.sec fat.prog ;   \ a whole sector
 : fat.same? ( a1 a2 -- f )        \ two sectors alike (compare ignores case here)
   fat.sec 0 do
     over i + @ over i + @ <> if 2drop false unloop exit then
@@ -144,13 +200,13 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   repeat drop true ;
 : fat.fix ( -- )                  \ the FAT rebuilt, written if it differs
   fat.mkfat fat.buf fat.fat fat.same? 0= if
-    fat.fat flash.erase 5 fat.step fat.buf fat.fat fat.sec fs.program 6 fat.step
+    fat.fat flash.erase 5 fat.step fat.buf fat.fat fat.sec fat.prog 6 fat.step
   then ;
 : fat.flag ( -- )                 \ the journal (sector 1) is complete
   2 fat.s flash.erase fat.magic 2 fat.s !i 1 fat.s fat.sum 2 fat.s cell+ !i ;
 : fat.commit ( -- )               \ fat.buf, the new directory page, by the journal
   fat.buf 1 fat.s fat.put 1 fat.step fat.flag 2 fat.step
-  fat.root flash.erase 3 fat.step fat.buf fat.root fat.sec fs.program 4 fat.step
+  fat.root flash.erase 3 fat.step fat.buf fat.root fat.sec fat.prog 4 fat.step
   fat.fix 2 fat.s flash.erase 7 fat.step ;
 : fat.mend ( -- )                 \ finish a commit a power cut stopped
   fat.valid? 0= if exit then
@@ -186,39 +242,87 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
     i fat.map + c@ if drop 0 else 1+ then tuck max swap
   loop drop fat.sec * ;
 
-#11 buffer: fat.n83                \ fat.8.3: the name as in a directory entry
+#11 buffer: fat.n83                \ fat.8.3?: the name as in a directory entry
 0 value fat.case                   \ ... its case bits (entry byte 12)
 0 value fat.o                      \ fat.part!: offset of the part in fat.n83
 0 value fat.lc                     \ ... lower case letters in the part
 0 value fat.uc                     \ ... upper case letters in the part
-: fat.bad ( f -- ) abort" fat: not an 8.3 name (keep it in tar)" ;
+0 value fat.x                      \ ... the name does not fit 8.3
 : fat.ok-c? ( c -- f )            \ allowed in an 8.3 name
   dup [char] 0 [char] 9 1+ within
   over [char] A [char] Z 1+ within or
   over [char] a [char] z 1+ within or if drop true exit then
   >r s" !#$%&'()-@^_`{}~" 2dup r> cscan nip swap < nip ;
 : fat.part! ( c-addr u max bit off -- ) \ one part of the name, upper case
-  to fat.o >r over < fat.bad dup 0= fat.bad
+  to fat.o >r over < over 0= or if 2drop r> drop true to fat.x exit then
   0 to fat.lc 0 to fat.uc
   0 ?do
-    dup i + c@ dup fat.ok-c? 0= fat.bad
+    dup i + c@ dup fat.ok-c? 0= if true to fat.x then
     dup [char] A [char] Z 1+ within if true to fat.uc then
     dup [char] a [char] z 1+ within if true to fat.lc bl xor then
     fat.n83 fat.o + i + c!
   loop drop
+  fat.lc fat.uc and if true to fat.x then
   r> fat.lc fat.uc 0= and if fat.case or to fat.case else drop then ;
-: fat.8.3 ( c-addr u -- )         \ "name.ext" into fat.n83 and fat.case, or abort
-  fat.n83 #11 bl fill 0 to fat.case
+: fat.8.3? ( c-addr u -- f )      \ "name.ext" fits 8.3: into fat.n83 and fat.case
+  fat.n83 #11 bl fill 0 to fat.case false to fat.x
   2dup [char] . cscan nip
-  2dup = if drop 8 8 0 fat.part! exit then
+  2dup = if drop 8 8 0 fat.part! fat.x 0= exit then
   >r over r@ 8 8 0 fat.part!
-  r> 1+ /string 3 #16 8 fat.part! ;
+  r> 1+ /string 3 #16 8 fat.part! fat.x 0= ;
+: fat.lok-c? ( c -- f )           \ allowed in a long name
+  dup bl $7F within 0= if drop false exit then
+  dup [char] " = over $5C = or if drop false exit then
+  >r s" */:<>?|" 2dup r> cscan nip swap < nip 0= ;
+: fat.lname? ( c-addr u -- f )    \ a name the FAT can hold
+  dup 1 #256 within 0= if 2drop false exit then
+  bounds ?do i c@ fat.lok-c? 0= if unloop false exit then loop true ;
+: fat.ext ( c-addr u -- c-addr2 u2 ) \ the text after the last ".", or empty
+  2dup + >r 0 -rot bounds ?do i c@ [char] . = if drop i 1+ then loop
+  ?dup if r> over - else r> 0 then ;
+: fat.ext! ( c-addr u -- )        \ an alias extension: 1-3 8.3 characters, upper case
+  dup 1 4 within 0= if 2drop exit then
+  2dup bounds ?do i c@ fat.ok-c? 0= if 2drop unloop exit then loop
+  0 do
+    dup i + c@ dup [char] a [char] z 1+ within if bl xor then fat.n83 8 + i + c!
+  loop drop ;
+: fat.alias ( c-addr u slot -- )  \ fat.n83: ~nnnnnnn and the long name's extension
+  fat.n83 #11 bl fill 0 to fat.case [char] ~ fat.n83 c!
+  7 0 do #10 /mod swap [char] 0 + fat.n83 7 + i - c! loop drop
+  fat.ext fat.ext! ;
 
-: fat.slot ( c-addr u -- off )    \ the entry for the name: its own, or a free one
-  fat.find ?dup if fat.root - exit then
+\ in fat.buf, the new directory page
+: fat.taken? ( -- f )             \ fat.n83 is the 8.3 name of an entry
   fat.ents 0 do
-    i fat.esz * fat.root + c@ dup 0= swap $E5 = or if i fat.esz * unloop exit then
-  loop true abort" fat: directory full" ;
+    i fat.esz * fat.buf + dup c@ dup 0<> swap $E5 <> and over #11 + c@ $0F <> and if
+      #11 fat.n83 #11 compare 0= if true unloop exit then
+    else drop then
+  loop false ;
+: fat.run? ( n -- off )           \ the first n free entries in a row
+  0 fat.ents 0 do
+    i fat.esz * fat.buf + c@ dup 0= swap $E5 = or if 1+ else drop 0 then
+    2dup = if drop i 1+ swap - fat.esz * unloop exit then
+  loop 2drop true abort" fat: directory full" ;
+: fat.drop ( h base -- )          \ entry h and its long-name parts deleted
+  over swap fat.parts 1+ 0 do $E5 over c! fat.esz - loop drop ;
+: fat.tidy ( -- )                 \ long-name entries of no 8.3 entry deleted
+  fat.ents 0 do
+    i fat.esz * fat.buf +
+    dup #11 + c@ $0F = over c@ dup 0<> swap $E5 <> and and if
+      dup fat.buf fat.held? 0= if $E5 over c! then
+    then drop
+  loop ;
+0 value fat.e                      \ fat.lpart: the entry
+0 value fat.k                      \ ... the part number, from 1
+: fat.lpart ( c-addr u k e -- )   \ part k of the long name c-addr u into entry e
+  to fat.e to fat.k
+  fat.e fat.esz 0 fill $0F fat.e #11 + c! fat.ck fat.e #13 + c!
+  fat.k over #12 + #13 / = if $40 else 0 then fat.k or fat.e c!
+  #13 0 do
+    fat.k 1- #13 * i +
+    2dup > if 2 pick + c@ else over = if 0 else $FFFF then then
+    i fat.co fat.e + fat.w!
+  loop 2drop ;
 : fat.entry ( c n off -- )        \ fat.buf: the entry at off, fat.n83, start c, size n
   fat.buf + >r
   r@ fat.esz 0 fill fat.n83 r@ #11 move
@@ -229,7 +333,7 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   fat.cl swap
   begin dup while
     over flash.erase
-    >r 2dup r@ fat.sec min fs.program
+    >r 2dup r@ fat.sec min fat.prog
     fat.sec + swap fat.sec + swap r> fat.sec - 0 max
   repeat drop 2drop ;
 : fat.write? ( -- )               \ abort unless the FAT can be written
@@ -237,17 +341,33 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   fat.mend
   fat.clean? 0= abort" fat: a file is not contiguous (fat.check; mend it on the PC)" ;
 
+0 value fat.nm                     \ fat.save: the name
+0 value fat.nu                     \ ... its length
+0 value fat.old                    \ ... offset of the old entry, -1 for none
+0 value fat.np                     \ ... long-name parts, 0 for an 8.3 name
 : fat.save ( addr len c-addr u -- ) \ write or replace the FAT file c-addr u
-  fat.write? 2dup fat.8.3 fat.slot >r
+  fat.write? 2dup fat.lname? 0= abort" fat: bad name"
+  2dup to fat.nu to fat.nm
+  fat.find ?dup if fat.root - else -1 then to fat.old
   dup fat.ncl fat.run
   over 0<> over 0= and abort" fat: no room"
   >r 2dup r@ fat.data! #10 fat.step
-  nip r> swap r>
-  fat.root fat.buf fat.sec move fat.entry fat.commit ;
+  nip r> swap
+  fat.root fat.buf fat.sec move
+  fat.old 0< 0= if fat.old fat.buf + fat.buf fat.drop then
+  fat.nm fat.nu fat.8.3? if 0 else fat.nu #12 + #13 / then to fat.np
+  fat.np 1+ fat.run? fat.np fat.esz * +
+  fat.np if
+    fat.nm fat.nu 2 pick fat.esz / fat.alias
+    fat.taken? abort" fat: alias in use"
+    fat.n83 fat.sum83 to fat.ck
+    fat.np 0 do fat.nm fat.nu i 1+ 3 pick i 1+ fat.esz * - fat.buf + fat.lpart loop
+  then
+  fat.entry fat.tidy fat.commit ;
 : fat.delete ( c-addr u -- )      \ delete the FAT file c-addr u
   fat.write? fat.find ?dup 0= if #-38 throw then
   fat.root fat.buf fat.sec move
-  fat.root - fat.buf + $E5 swap c! fat.commit ;
+  fat.root - fat.buf + fat.buf fat.drop fat.tidy fat.commit ;
 : fat.format ( -- )               \ an empty FAT in the area (its files are lost)
   1 fat.s flash.erase 2 fat.s flash.erase
   fat.buf fat.sec 0 fill fat.buf fat.root fat.put
@@ -264,15 +384,39 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   $AA55 fat.buf #510 + fat.w!
   fat.buf fat.boot fat.put ;
 
+0 value fat.nf                     \ fat.check: files
+0 value fat.nx                     \ ... not contiguous
+0 value fat.nn                     \ ... with a long name
+0 value fat.no                     \ ... long-name entries of no file
+: fat.count ( h -- )              \ fat.check: entry h counted
+  dup fat.used? if
+    dup fat.ok? if fat.nf 1+ to fat.nf else fat.nx 1+ to fat.nx then
+    dup fat.root fat.parts if fat.nn 1+ to fat.nn then
+  then
+  dup #11 + c@ $0F = over c@ $E5 <> and if
+    dup fat.root fat.held? 0= if fat.no 1+ to fat.no then
+  then drop ;
 : fat.check ( -- )                \ report on the FAT area
   fat.valid? 0= if ." FAT: none (fat.format)" cr exit then
-  0 0 fat.root
-  begin dup fat.end? 0= while
-    dup fat.used? if dup fat.ok? if rot 1+ -rot else swap 1+ swap then then
-    fat.esz +
-  repeat drop
-  ." FAT: " swap u. ." files" ?dup if ." , " u. ." not contiguous (unused)" then
+  0 to fat.nf 0 to fat.nx 0 to fat.nn 0 to fat.no
+  fat.root begin dup fat.end? 0= while dup fat.count fat.esz + repeat drop
+  ." FAT: " fat.nf u. ." files, " fat.nn u. ." long names"
+  fat.nx ?dup if ." , " u. ." not contiguous (unused)" then
+  fat.no ?dup if ." , " u. ." orphan long-name entries" then
   ." , " fat.total u. ." bytes free, largest run " fat.free u. cr ;
+
+: fat.2 ( n -- ) 0 <# # # #> type ;
+: fat.when ( h -- )               \ write date and time: yyyy-mm-dd hh:mm
+  dup #24 + fat.w@
+  dup 9 rshift #1980 + 0 <# # # # # #> type [char] - emit
+  dup 5 rshift $F and fat.2 [char] - emit $1F and fat.2 space
+  #22 + fat.w@ dup #11 rshift fat.2 [char] : emit 5 rshift $3F and fat.2 ;
+: fat.dir ( -- )                  \ the FAT files: size, date, time, name
+  base @ >r decimal
+  fat.first
+  begin ?dup while
+    dup fat.size #8 u.r space dup fat.when space dup fat.name type cr fat.next
+  repeat r> base ! ;
 
 \ --- tar + FAT under the fs hooks ---
 
@@ -289,8 +433,26 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
     tar.add exit
   then then fat.save ;
 
+\ fs.dir as a defer, masking the core word (snag 42); fs.use-tar masked too,
+\ as the core one does not know the defer
+' fs.dir constant fat.dir0         \ the core fs.dir: tar, or tar + FAT by the hooks
+' fs.use-tar constant fat.tar0     \ the core fs.use-tar
+defer fs.dir
+fat.dir0 is fs.dir
+#260 buffer: fat.lb                \ fat+dir: the name, out of fat.nb's way
+: fat+dir ( -- )                  \ fs.dir on tar + FAT: the core one passes fs.name
+  fs.first                        \ to fs.find, which overwrites fat.nb (snag 42)
+  begin ?dup while
+    dup fs.name dup >r fat.lb swap move
+    fat.lb c@ [char] . <> if
+      fat.lb r@ fs.find over = if dup fs.data nip #8 u.r space fat.lb r@ type cr then
+    then r> drop
+    fs.next
+  repeat ;
+: fs.use-tar ( -- ) fat.tar0 execute fat.dir0 is fs.dir ;
 : fs.use-fat ( -- )               \ the fs words on tar + FAT (fs.use-tar: tar alone)
   fat.mend
+  ['] fat+dir is fs.dir
   ['] tar.valid? is fs.valid?
   ['] fat+first is fs.first
   ['] fat+next is fs.next
@@ -301,6 +463,8 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   ['] fat.free is fs.free
   ['] tar.bad? is fs.bad
   ['] fat+check is fs.check ;
+: tar.dir ( -- )                  \ the tar files alone
+  ['] fs.first defer@ ['] fat+first = fs.use-tar fs.dir if fs.use-fat then ;
 
 \ --- the second boot stage ---
 
