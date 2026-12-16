@@ -7,6 +7,7 @@
 .include "words/fs.s"          # core: fs.start, fs.end (FSFLASH in pico2.ld)
 .include "words/fat.s"         # fat.start, fat.end (FATFLASH in pico2.ld)
 .include "words/fslib.s"       # core: fs. words, transpiled from lib/fs.frt
+.include "words/fatlib.s"      # FAT beside the tar: fs.use-fat fat. words, from lib/fs-fat.frt
 .include "words/usb-rp2350.s"  # core: USB console (RP2350 only), from lib/pico2-usb.frt
 .include "words/fs-boot.s"     # fs.boot: boot.frt at power-up (turnkey)
 .include "words/flash-prims.s" # (n!i) (flash.erase) flash.id: RAM routine words/flash.k
