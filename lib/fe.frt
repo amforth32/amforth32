@@ -24,7 +24,7 @@
 \
 \ The text is in one buffer of fe.size bytes with a gap at the cursor:
 \ fe.b .. fe.g is the text before the cursor, fe.e .. fe.z the text from
-\ it on. It and the kill buffer, as large, are in the free RAM above the
+\ it on. It and the kill buffer (fe.ksize) are in the free RAM above the
 \ RAM dictionary while edit runs; nothing is compiled meanwhile, and
 \ nothing is held afterwards.
 \ A tab shows as one blank, any other control or non-ASCII byte as a dot;
@@ -33,6 +33,7 @@
 \ --- state ---
 
 #65536 constant fe.size           \ the text buffer, bytes
+#8192 constant fe.ksize           \ the kill buffer
 #80 value fe.w                    \ the terminal: columns
 #24 value fe.h                    \ and rows, the last one for the status
 variable fe.b                     \ buffer start
@@ -177,7 +178,11 @@ variable fe.sr                    \ searching
 : fe.kill ( -- )
   fe.e @ fe.z @ = if exit then
   fe.kc @ 0= if 0 fe.kn ! then
-  fe.rest ?dup 0= if 1 fe.all then \ at the line end: the LF
+  fe.rest 1 max                   \ at the line end: the LF
+  dup fe.kn @ + fe.ksize u> if
+    drop true fe.kl ! s" kill buffer full" fe.say exit
+  then
+  fe.next #10 = if fe.all then
   fe.e @ fe.kb @ fe.kn @ + 2 pick move
   dup fe.kn +! fe.e +! fe.touch true fe.kl ! ;
 : fe.yank ( -- )
@@ -361,7 +366,7 @@ $403 , ' fe.quit ,                \ C-x C-c
 : fe.free ( -- addr )             \ free RAM above the RAM dictionary and pad
   memmode if dp.ram else dp then #1024 + aligned ;
 : fe.ram ( -- )                   \ the text buffer, then the kill buffer
-  fe.free dup fe.b ! fe.size + dup fe.z ! dup fe.kb ! fe.size +
+  fe.free dup fe.b ! fe.size + dup fe.z ! dup fe.kb ! fe.ksize +
   dp.ram.max u> abort" edit: not enough RAM" ;
 : edit ( "name" -- )              \ edit a file of the file system
   parse-name dup 1 #256 within 0= abort" edit: name?"
