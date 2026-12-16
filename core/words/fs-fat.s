@@ -1,10 +1,11 @@
-# transpiling lib/fs-fat.frt on 2026/12/16 09:07:59
+# transpiling lib/fs-fat.frt on 2026/12/16 10:11:36
 # Hand edits after transpiling (redo them after any new transpile; the
 # transpiler wrote none of these):
-# - the six buffer: words: VARIABLE -> NVARIABLE with the cell count
+# - the eight buffer: words: VARIABLE -> NVARIABLE with the cell count
 #   (snag.md 19 kind: the size was dropped, one cell left):
 #   fat.nb 65 (#260 bytes), fat.buf 1024 (flash.page, 4096 bytes),
-#   fat.bb 64 (#256), fat.map 32 (#128), fat.n83 3 (#11), fat.lb 65 (#260)
+#   fat.bb 64 (#256), fat.map 32 (#128), fat.n83 3 (#11), fat.sb 64 (#256),
+#   fat.sname 65 (#260), fat.lb 65 (#260)
 # Pico 2 only (fat.start, flash.program): included by rv and arm
 # mcu/pico2/dict_mcu.inc after fslib.s, fs-tar.s and fat.s.
 
@@ -12,15 +13,16 @@
 # Needs the file system words of the core (fs.* tar.*) and fat.start /
 # fat.end (words/fat.s, FATFLASH in pico2.ld).
 # 
-# The FAT is a backend under the fs words, through fs.frt's eleven format
-# hooks: fs.use-fat points them at the FAT alone, fs.use-tar+fat at tar +
-# FAT, fs.use-tar (lib/fs-tar.frt) at the tar alone. fs.use-boot picks at
-# power-up (the pico2 turnkey, before fs.boot): the FAT alone if it holds
-# boot.frt, else the tar. Under tar + FAT a walk goes through the tar
-# entries, then the FAT entries; fs.find takes the last match, so a FAT
-# file hides a tar file of the same name; fs.dir lists both through
-# fat+dir. fat.dir lists the FAT alone (size, date, time, name), tar.dir
-# the tar alone.
+# The FAT is a backend under the fs words, through fs.frt's format hooks:
+# fs.use-fat points them at the FAT alone, fs.use-tar+fat at tar + FAT
+# (writes, and files streamed in with fs.open, go to the FAT), fs.use-tar
+# (lib/fs-tar.frt) at the tar alone. fs.use-boot picks at power-up (the
+# pico2 turnkey, before fs.boot): the FAT alone if it holds boot.frt, else
+# the tar. Under tar + FAT a walk goes through the tar entries, then the
+# FAT entries; fs.find takes the last match, so a FAT file hides a tar
+# file of the same name; fs.dir lists both through fat+dir. fat.dir lists
+# the FAT alone (size, date, time, name; names starting with . hidden; the
+# files, bytes, bytes free and directory entries free), tar.dir the tar.
 # 
 # The FAT area holds standard FAT12 in 4K sectors (mtools reads and writes
 # it: make fat-img / fat-flash / fat-get):
@@ -1074,42 +1076,48 @@ END FATDOTOLD
 VALUE "fat.np", FATDOTNP, 0x0
 END FATDOTNP
 # ================================================================================
-# : fat.save ( addr len c-addr u -- ) \ write or replace the FAT file c-addr u
+# : fat.name! ( c-addr u -- )       \ fat.save, fat.close: the name, its old entry
 # ================================================================================
-COLON "fat.save", FATDOTSAVE /* ( addr len c-addr u -- ) write or replace the FAT file c-addr u */
+COLON "fat.name!", FATDOTNAMEBANG /* ( c-addr u -- ) fat.save, fat.close: the name, its old entry */
     # fat.write? 2dup fat.lname? 0= abort" fat: bad name"
     .word XT_FATDOTWRITEQ, XT_2DUP, XT_FATDOTLNAMEQ, XT_ZEROEQUAL
     STRING "fat: bad name"
     .word XT_QABORT
     # 2dup to fat.nu to fat.nm
     .word XT_2DUP, XT_DOTO, XT_FATDOTNU, XT_DOTO, XT_FATDOTNM
-    # fat.find ?dup if fat.root - else -1 then to fat.old
+    # fat.find ?dup if fat.root - else -1 then to fat.old ;
     .word XT_FATDOTFIND, XT_QDUP, XT_DOCONDBRANCH, 1f, XT_FATDOTROOT, XT_MINUS, XT_DOBRANCH, 2f
 1:  .word XT_MINUSONE
-2:  .word XT_DOTO, XT_FATDOTOLD
+2:  .word XT_DOTO, XT_FATDOTOLD, XT_EXIT
+END FATDOTNAMEBANG
+# ================================================================================
+# : fat.place ( len -- c )          \ a free run for len bytes; 0 for len 0
+# ================================================================================
+COLON "fat.place", FATDOTPLACE /* ( len -- c ) a free run for len bytes; 0 for len 0 */
     # dup fat.ncl fat.run
     .word XT_DUP, XT_FATDOTNCL, XT_FATDOTRUN
-    # over 0<> over 0= and abort" fat: no room"
-    .word XT_OVER, XT_NOTZEROEQUAL, XT_OVER, XT_ZEROEQUAL, XT_AND
+    # swap 0<> over 0= and abort" fat: no room" ;
+    .word XT_SWAP, XT_NOTZEROEQUAL, XT_OVER, XT_ZEROEQUAL, XT_AND
     STRING "fat: no room"
-    .word XT_QABORT
-    # >r 2dup r@ fat.data! #10 fat.step
-    .word XT_TO_R, XT_2DUP, XT_R_FETCH, XT_FATDOTDATABANG, XT_DOLITERAL, 0xA, XT_FATDOTSTEP
-    # nip r> swap
-    .word XT_NIP, XT_R_FROM, XT_SWAP
+    .word XT_QABORT, XT_EXIT
+END FATDOTPLACE
+# =====================================================================================
+# : fat.dirent ( c len -- )         \ the entry of fat.name!'s name: start c, len bytes
+# =====================================================================================
+COLON "fat.dirent", FATDOTDIRENT /* ( c len -- ) the entry of fat.name!'s name: start c, len bytes */
     # fat.root fat.buf fat.sec move
     .word XT_FATDOTROOT, XT_FATDOTBUF, XT_FATDOTSEC, XT_MOVE
     # fat.old 0< 0= if fat.old fat.buf + fat.buf fat.drop then
-    .word XT_FATDOTOLD, XT_ZEROLESS, XT_ZEROEQUAL, XT_DOCONDBRANCH, 3f, XT_FATDOTOLD, XT_FATDOTBUF, XT_PLUS, XT_FATDOTBUF, XT_FATDOTDROP
-3: 
+    .word XT_FATDOTOLD, XT_ZEROLESS, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_FATDOTOLD, XT_FATDOTBUF, XT_PLUS, XT_FATDOTBUF, XT_FATDOTDROP
+1: 
     # fat.nm fat.nu fat.8.3? if 0 else fat.nu #12 + #13 / then to fat.np
-    .word XT_FATDOTNM, XT_FATDOTNU, XT_FATDOT8DOT3Q, XT_DOCONDBRANCH, 4f, XT_ZERO, XT_DOBRANCH, 5f
-4:  .word XT_FATDOTNU, XT_DOLITERAL, 0xC, XT_PLUS, XT_DOLITERAL, 0xD, XT_SLASH
-5:  .word XT_DOTO, XT_FATDOTNP
+    .word XT_FATDOTNM, XT_FATDOTNU, XT_FATDOT8DOT3Q, XT_DOCONDBRANCH, 2f, XT_ZERO, XT_DOBRANCH, 3f
+2:  .word XT_FATDOTNU, XT_DOLITERAL, 0xC, XT_PLUS, XT_DOLITERAL, 0xD, XT_SLASH
+3:  .word XT_DOTO, XT_FATDOTNP
     # fat.np 1+ fat.run? fat.np fat.esz * +
     .word XT_FATDOTNP, XT_1PLUS, XT_FATDOTRUNQ, XT_FATDOTNP, XT_FATDOTESZ, XT_STAR, XT_PLUS
     # fat.np if
-    .word XT_FATDOTNP, XT_DOCONDBRANCH, 6f
+    .word XT_FATDOTNP, XT_DOCONDBRANCH, 4f
     # fat.nm fat.nu 2 pick fat.esz / fat.alias
     .word XT_FATDOTNM, XT_FATDOTNU, XT_TWO, XT_PICK, XT_FATDOTESZ, XT_SLASH, XT_FATDOTALIAS
     # fat.taken? abort" fat: alias in use"
@@ -1120,10 +1128,21 @@ COLON "fat.save", FATDOTSAVE /* ( addr len c-addr u -- ) write or replace the FA
     .word XT_FATDOTN83, XT_FATDOTSUM83, XT_DOTO, XT_FATDOTCK
     # fat.np 0 do fat.nm fat.nu i 1+ 3 pick i 1+ fat.esz * - fat.buf + fat.lpart loop
     .word XT_FATDOTNP, XT_ZERO, XT_DODO
-7:  .word XT_FATDOTNM, XT_FATDOTNU, XT_I, XT_1PLUS, XT_DOLITERAL, 0x3, XT_PICK, XT_I, XT_1PLUS, XT_FATDOTESZ, XT_STAR, XT_MINUS, XT_FATDOTBUF, XT_PLUS, XT_FATDOTLPART, XT_DOLOOP, 7b
+5:  .word XT_FATDOTNM, XT_FATDOTNU, XT_I, XT_1PLUS, XT_DOLITERAL, 0x3, XT_PICK, XT_I, XT_1PLUS, XT_FATDOTESZ, XT_STAR, XT_MINUS, XT_FATDOTBUF, XT_PLUS, XT_FATDOTLPART, XT_DOLOOP, 5b
     # then
-6:  # fat.entry fat.tidy fat.commit ;
+4:  # fat.entry fat.tidy fat.commit ;
     .word XT_FATDOTENTRY, XT_FATDOTTIDY, XT_FATDOTCOMMIT, XT_EXIT
+END FATDOTDIRENT
+# ================================================================================
+# : fat.save ( addr len c-addr u -- ) \ write or replace the FAT file c-addr u
+# ================================================================================
+COLON "fat.save", FATDOTSAVE /* ( addr len c-addr u -- ) write or replace the FAT file c-addr u */
+    # fat.name! dup fat.place
+    .word XT_FATDOTNAMEBANG, XT_DUP, XT_FATDOTPLACE
+    # >r 2dup r@ fat.data! #10 fat.step
+    .word XT_TO_R, XT_2DUP, XT_R_FETCH, XT_FATDOTDATABANG, XT_DOLITERAL, 0xA, XT_FATDOTSTEP
+    # nip r> swap fat.dirent ;
+    .word XT_NIP, XT_R_FROM, XT_SWAP, XT_FATDOTDIRENT, XT_EXIT
 END FATDOTSAVE
 # ================================================================================
 # : fat.delete ( c-addr u -- )      \ delete the FAT file c-addr u
@@ -1281,21 +1300,225 @@ COLON "fat.when", FATDOTWHEN /* ( h -- ) write date and time: yyyy-mm-dd hh:mm *
     .word XT_DOLITERAL, 0x16, XT_PLUS, XT_FATDOTWAT, XT_DUP, XT_DOLITERAL, 0xB, XT_RSHIFT, XT_FATDOT2, XT_DOLITERAL, 0x3A, XT_EMIT, XT_DOLITERAL, 0x5, XT_RSHIFT, XT_DOLITERAL, 0x3F, XT_AND, XT_FATDOT2, XT_EXIT
 END FATDOTWHEN
 # ================================================================================
-# : fat.dir ( -- )                  \ the FAT files: size, date, time, name
+# : fat.slots ( -- n )              \ root directory entries free
 # ================================================================================
-COLON "fat.dir", FATDOTDIR /* ( -- ) the FAT files: size, date, time, name */
-    # base @ >r decimal
-    .word XT_BASE, XT_FETCH, XT_TO_R, XT_DECIMAL
+COLON "fat.slots", FATDOTSLOTS /* ( -- n ) root directory entries free */
+    # fat.valid? 0= if 0 exit then
+    .word XT_FATDOTVALIDQ, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_ZERO, XT_FINISH
+1: 
+    # 0 fat.ents 0 do fat.root i fat.esz * + c@ dup 0= swap $E5 = or if 1+ then loop ;
+    .word XT_ZERO, XT_FATDOTENTS, XT_ZERO, XT_DODO
+2:  .word XT_FATDOTROOT, XT_I, XT_FATDOTESZ, XT_STAR, XT_PLUS, XT_CFETCH, XT_DUP, XT_ZEROEQUAL, XT_SWAP, XT_DOLITERAL, 0xE5, XT_EQUAL, XT_OR, XT_DOCONDBRANCH, 3f, XT_1PLUS
+3:  .word XT_DOLOOP, 2b, XT_EXIT
+END FATDOTSLOTS
+# ================================================================================
+# 0 value fat.dn                     \ fat.dir: files listed
+# ================================================================================
+VALUE "fat.dn", FATDOTDN, 0x0
+END FATDOTDN
+# ================================================================================
+# 0 value fat.db                     \ ... their bytes
+# ================================================================================
+VALUE "fat.db", FATDOTDB, 0x0
+END FATDOTDB
+# ====================================================================================
+# : fat.dir ( -- )                  \ the FAT files: size, date, time, name; a summary
+# ====================================================================================
+COLON "fat.dir", FATDOTDIR /* ( -- ) the FAT files: size, date, time, name; a summary */
+    # base @ >r decimal 0 to fat.dn 0 to fat.db
+    .word XT_BASE, XT_FETCH, XT_TO_R, XT_DECIMAL, XT_ZERO, XT_DOTO, XT_FATDOTDN, XT_ZERO, XT_DOTO, XT_FATDOTDB
     # fat.first
     .word XT_FATDOTFIRST
     # begin ?dup while
 1:  .word XT_QDUP, XT_DOCONDBRANCH, 2f
-    # dup fat.size #8 u.r space dup fat.when space dup fat.name type cr fat.next
-    .word XT_DUP, XT_FATDOTSIZE, XT_DOLITERAL, 0x8, XT_UDOTR, XT_SPACE, XT_DUP, XT_FATDOTWHEN, XT_SPACE, XT_DUP, XT_FATDOTNAME, XT_TYPE, XT_CR, XT_FATDOTNEXT
-    # repeat r> base ! ;
+    # dup fat.name drop c@ [char] . <> if          \ names starting with . hidden
+    .word XT_DUP, XT_FATDOTNAME, XT_DROP, XT_CFETCH, XT_DOLITERAL, 0x2E, XT_NOTEQUAL, XT_DOCONDBRANCH, 3f
+      # dup fat.size dup #8 u.r space fat.db + to fat.db fat.dn 1+ to fat.dn
+      .word XT_DUP, XT_FATDOTSIZE, XT_DUP, XT_DOLITERAL, 0x8, XT_UDOTR, XT_SPACE, XT_FATDOTDB, XT_PLUS, XT_DOTO, XT_FATDOTDB, XT_FATDOTDN, XT_1PLUS, XT_DOTO, XT_FATDOTDN
+      # dup fat.when space dup fat.name type cr
+      .word XT_DUP, XT_FATDOTWHEN, XT_SPACE, XT_DUP, XT_FATDOTNAME, XT_TYPE, XT_CR
+    # then fat.next
+3:  .word XT_FATDOTNEXT
+    # repeat cr
     .word XT_DOBRANCH, 1b
-2:  .word XT_R_FROM, XT_BASE, XT_STORE, XT_EXIT
+2:  .word XT_CR
+    # fat.dn #8 u.r ."  files " fat.db #12 u.r ."  bytes" cr
+    .word XT_FATDOTDN, XT_DOLITERAL, 0x8, XT_UDOTR
+    STRING " files "
+    .word XT_TYPE, XT_FATDOTDB, XT_DOLITERAL, 0xC, XT_UDOTR
+    STRING " bytes"
+    .word XT_TYPE, XT_CR
+    # fat.total #8 u.r ."  bytes free, largest run " fat.free 0 u.r cr
+    .word XT_FATDOTTOTAL, XT_DOLITERAL, 0x8, XT_UDOTR
+    STRING " bytes free, largest run "
+    .word XT_TYPE, XT_FATDOTFREE, XT_ZERO, XT_UDOTR, XT_CR
+    # fat.slots #8 u.r ."  directory entries free of " fat.ents 0 u.r cr
+    .word XT_FATDOTSLOTS, XT_DOLITERAL, 0x8, XT_UDOTR
+    STRING " directory entries free of "
+    .word XT_TYPE, XT_FATDOTENTS, XT_ZERO, XT_UDOTR, XT_CR
+    # r> base ! ;
+    .word XT_R_FROM, XT_BASE, XT_STORE, XT_EXIT
 END FATDOTDIR
+
+# --- streamed in over the console (#fsappend: fs.open fs.h, fs.close) ---
+
+# ================================================================================
+# #256 buffer: fat.sb                \ the bytes not yet programmed
+# ================================================================================
+NVARIABLE "fat.sb", FATDOTSB, 64
+/*
+   len s" name" fat.open, then fat.h, <hex> per line, then fat.close. The
+   data goes to a free run, erased at fat.open, through a 256-byte RAM
+   buffer (one flash.program each); the directory entry comes last, in one
+   journaled commit (old file of the name replaced), so a cut or a
+   fat.recover leaves the directory as it was and the run free.
+*/
+END FATDOTSB
+# ================================================================================
+# #260 buffer: fat.sname             \ the name (s" at the prompt is not kept)
+# ================================================================================
+NVARIABLE "fat.sname", FATDOTSNAME, 65
+END FATDOTSNAME
+# ================================================================================
+# 0 value fat.snu                    \ ... its length
+# ================================================================================
+VALUE "fat.snu", FATDOTSNU, 0x0
+END FATDOTSNU
+# ================================================================================
+# 0 value fat.son                    \ a file is open
+# ================================================================================
+VALUE "fat.son", FATDOTSON, 0x0
+END FATDOTSON
+# ================================================================================
+# 0 value fat.sc                     \ ... its first cluster
+# ================================================================================
+VALUE "fat.sc", FATDOTSC, 0x0
+END FATDOTSC
+# ================================================================================
+# 0 value fat.slen                   \ ... its length
+# ================================================================================
+VALUE "fat.slen", FATDOTSLEN, 0x0
+END FATDOTSLEN
+# ================================================================================
+# 0 value fat.sleft                  \ ... bytes still to come
+# ================================================================================
+VALUE "fat.sleft", FATDOTSLEFT, 0x0
+END FATDOTSLEFT
+# ================================================================================
+# 0 value fat.sdst                   \ ... where fat.sb goes
+# ================================================================================
+VALUE "fat.sdst", FATDOTSDST, 0x0
+END FATDOTSDST
+# ================================================================================
+# 0 value fat.sbn                    \ ... bytes in fat.sb
+# ================================================================================
+VALUE "fat.sbn", FATDOTSBN, 0x0
+END FATDOTSBN
+# ================================================================================
+# : fat.hex ( c -- n )              \ value of the hex digit c
+# ================================================================================
+COLON "fat.hex", FATDOTHEX /* ( c -- n ) value of the hex digit c */
+    # base @ >r hex digit? r> base ! 0= abort" fat: bad hex digit" ;
+    .word XT_BASE, XT_FETCH, XT_TO_R, XT_HEX, XT_DIGITQ, XT_R_FROM, XT_BASE, XT_STORE, XT_ZEROEQUAL
+    STRING "fat: bad hex digit"
+    .word XT_QABORT, XT_EXIT
+END FATDOTHEX
+# ================================================================================
+# : fat.sflush ( -- )               \ fat.sb to flash
+# ================================================================================
+COLON "fat.sflush", FATDOTSFLUSH /* ( -- ) fat.sb to flash */
+    # fat.sbn if
+    .word XT_FATDOTSBN, XT_DOCONDBRANCH, 1f
+    # fat.sb fat.sdst fat.sbn flash.program
+    .word XT_FATDOTSB, XT_FATDOTSDST, XT_FATDOTSBN, XT_FLASHDOTPROGRAM
+    # fat.sdst fat.sbn + to fat.sdst 0 to fat.sbn
+    .word XT_FATDOTSDST, XT_FATDOTSBN, XT_PLUS, XT_DOTO, XT_FATDOTSDST, XT_ZERO, XT_DOTO, XT_FATDOTSBN
+    # then ;
+1:  .word XT_EXIT
+END FATDOTSFLUSH
+# ================================================================================
+# : fat.sput ( c -- )               \ one byte into fat.sb
+# ================================================================================
+COLON "fat.sput", FATDOTSPUT /* ( c -- ) one byte into fat.sb */
+    # fat.sb fat.sbn + c! fat.sbn 1+ to fat.sbn
+    .word XT_FATDOTSB, XT_FATDOTSBN, XT_PLUS, XT_CSTORE, XT_FATDOTSBN, XT_1PLUS, XT_DOTO, XT_FATDOTSBN
+    # fat.sbn #256 = if fat.sflush then ;
+    .word XT_FATDOTSBN, XT_DOLITERAL, 0x100, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_FATDOTSFLUSH
+1:  .word XT_EXIT
+END FATDOTSPUT
+# ================================================================================
+# : fat.open ( len c-addr u -- )    \ start the FAT file c-addr u of len bytes
+# ================================================================================
+COLON "fat.open", FATDOTOPEN /* ( len c-addr u -- ) start the FAT file c-addr u of len bytes */
+    # fat.son abort" fat: append already open"
+    .word XT_FATDOTSON
+    STRING "fat: append already open"
+    .word XT_QABORT
+    # fat.write? 2dup fat.lname? 0= abort" fat: bad name"
+    .word XT_FATDOTWRITEQ, XT_2DUP, XT_FATDOTLNAMEQ, XT_ZEROEQUAL
+    STRING "fat: bad name"
+    .word XT_QABORT
+    # dup to fat.snu fat.sname swap move
+    .word XT_DUP, XT_DOTO, XT_FATDOTSNU, XT_FATDOTSNAME, XT_SWAP, XT_MOVE
+    # dup fat.place dup to fat.sc fat.cl to fat.sdst
+    .word XT_DUP, XT_FATDOTPLACE, XT_DUP, XT_DOTO, XT_FATDOTSC, XT_FATDOTCL, XT_DOTO, XT_FATDOTSDST
+    # dup to fat.slen to fat.sleft 0 to fat.sbn
+    .word XT_DUP, XT_DOTO, XT_FATDOTSLEN, XT_DOTO, XT_FATDOTSLEFT, XT_ZERO, XT_DOTO, XT_FATDOTSBN
+    # fat.slen fat.ncl 0 ?do fat.sc i + fat.cl flash.erase loop
+    .word XT_FATDOTSLEN, XT_FATDOTNCL, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2:  .word XT_FATDOTSC, XT_I, XT_PLUS, XT_FATDOTCL, XT_FLASH_ERASE, XT_DOLOOP, 2b
+1: 
+    # true to fat.son ;
+    .word XT_TRUE, XT_DOTO, XT_FATDOTSON, XT_EXIT
+END FATDOTOPEN
+# ================================================================================
+# : fat.h, ( "hex" -- )             \ the next bytes, as hex digits (2 a byte)
+# ================================================================================
+COLON "fat.h,", FATDOTHCOMMA /* ( "hex" -- ) the next bytes, as hex digits (2 a byte) */
+    # fat.son 0= abort" fat: no append open"
+    .word XT_FATDOTSON, XT_ZEROEQUAL
+    STRING "fat: no append open"
+    .word XT_QABORT
+    # parse-name dup 1 and abort" fat: odd number of hex digits"
+    .word XT_PARSENAME, XT_DUP, XT_ONE, XT_AND
+    STRING "fat: odd number of hex digits"
+    .word XT_QABORT
+    # 2/ dup fat.sleft u> abort" fat: more data than announced"
+    .word XT_2SLASH, XT_DUP, XT_FATDOTSLEFT, XT_UGREATER
+    STRING "fat: more data than announced"
+    .word XT_QABORT
+    # dup fat.sleft swap - to fat.sleft
+    .word XT_DUP, XT_FATDOTSLEFT, XT_SWAP, XT_MINUS, XT_DOTO, XT_FATDOTSLEFT
+    # 0 ?do dup i 2* + c@ fat.hex 4 lshift over i 2* + 1+ c@ fat.hex or fat.sput loop
+    .word XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2:  .word XT_DUP, XT_I, XT_2STAR, XT_PLUS, XT_CFETCH, XT_FATDOTHEX, XT_FOUR, XT_LSHIFT, XT_OVER, XT_I, XT_2STAR, XT_PLUS, XT_1PLUS, XT_CFETCH, XT_FATDOTHEX, XT_OR, XT_FATDOTSPUT, XT_DOLOOP, 2b
+1: 
+    # drop ;
+    .word XT_DROP, XT_EXIT
+END FATDOTHCOMMA
+# ================================================================================
+# : fat.close ( -- )                \ the rest to flash, then the directory entry
+# ================================================================================
+COLON "fat.close", FATDOTCLOSE /* ( -- ) the rest to flash, then the directory entry */
+    # fat.son 0= abort" fat: no append open"
+    .word XT_FATDOTSON, XT_ZEROEQUAL
+    STRING "fat: no append open"
+    .word XT_QABORT
+    # fat.sleft abort" fat: data missing"
+    .word XT_FATDOTSLEFT
+    STRING "fat: data missing"
+    .word XT_QABORT
+    # fat.sflush false to fat.son
+    .word XT_FATDOTSFLUSH, XT_FALSE, XT_DOTO, XT_FATDOTSON
+    # fat.sname fat.snu fat.name! fat.sc fat.slen fat.dirent ;
+    .word XT_FATDOTSNAME, XT_FATDOTSNU, XT_FATDOTNAMEBANG, XT_FATDOTSC, XT_FATDOTSLEN, XT_FATDOTDIRENT, XT_EXIT
+END FATDOTCLOSE
+# ================================================================================
+# : fat.recover ( -- ) false to fat.son 0 to fat.sbn ;   \ forget the open file
+# ================================================================================
+COLON "fat.recover", FATDOTRECOVER
+.word XT_FALSE, XT_DOTO, XT_FATDOTSON, XT_ZERO, XT_DOTO, XT_FATDOTSBN, XT_EXIT
+END FATDOTRECOVER
 
 # --- tar + FAT under the fs hooks ---
 
@@ -1412,8 +1635,16 @@ COLON "fs.use-tar+fat", FSDOTUSEMINUSTARPLUSFAT /* ( -- ) the fs words on tar + 
     .word XT_DOXLITERAL, XT_FATDOTFREE, XT_DOXLITERAL, XT_FSDOTFREE, XT_DEFER_STORE
     # ['] tar.bad? is fs.bad
     .word XT_DOXLITERAL, XT_TARDOTBADQ, XT_DOXLITERAL, XT_FSDOTBAD, XT_DEFER_STORE
-    # ['] fat+check is fs.check ;
-    .word XT_DOXLITERAL, XT_FATPLUSCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE, XT_EXIT
+    # ['] fat+check is fs.check
+    .word XT_DOXLITERAL, XT_FATPLUSCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE
+    # ['] fat.open is fs.open
+    .word XT_DOXLITERAL, XT_FATDOTOPEN, XT_DOXLITERAL, XT_FSDOTOPEN, XT_DEFER_STORE
+    # ['] fat.h, is fs.h,
+    .word XT_DOXLITERAL, XT_FATDOTHCOMMA, XT_DOXLITERAL, XT_FSDOTHCOMMA, XT_DEFER_STORE
+    # ['] fat.close is fs.close
+    .word XT_DOXLITERAL, XT_FATDOTCLOSE, XT_DOXLITERAL, XT_FSDOTCLOSE, XT_DEFER_STORE
+    # ['] fat.recover is fs.recover ;
+    .word XT_DOXLITERAL, XT_FATDOTRECOVER, XT_DOXLITERAL, XT_FSDOTRECOVER, XT_DEFER_STORE, XT_EXIT
 END FSDOTUSEMINUSTARPLUSFAT
 
 # --- the FAT alone under the fs hooks ---
@@ -1463,8 +1694,16 @@ COLON "fs.use-fat", FSDOTUSEMINUSFAT /* ( -- ) the fs words on the FAT alone */
     .word XT_DOXLITERAL, XT_FATDOTFREE, XT_DOXLITERAL, XT_FSDOTFREE, XT_DEFER_STORE
     # ['] fat.bad? is fs.bad
     .word XT_DOXLITERAL, XT_FATDOTBADQ, XT_DOXLITERAL, XT_FSDOTBAD, XT_DEFER_STORE
-    # ['] fat.check is fs.check ;
-    .word XT_DOXLITERAL, XT_FATDOTCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE, XT_EXIT
+    # ['] fat.check is fs.check
+    .word XT_DOXLITERAL, XT_FATDOTCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE
+    # ['] fat.open is fs.open
+    .word XT_DOXLITERAL, XT_FATDOTOPEN, XT_DOXLITERAL, XT_FSDOTOPEN, XT_DEFER_STORE
+    # ['] fat.h, is fs.h,
+    .word XT_DOXLITERAL, XT_FATDOTHCOMMA, XT_DOXLITERAL, XT_FSDOTHCOMMA, XT_DEFER_STORE
+    # ['] fat.close is fs.close
+    .word XT_DOXLITERAL, XT_FATDOTCLOSE, XT_DOXLITERAL, XT_FSDOTCLOSE, XT_DEFER_STORE
+    # ['] fat.recover is fs.recover ;
+    .word XT_DOXLITERAL, XT_FATDOTRECOVER, XT_DOXLITERAL, XT_FSDOTRECOVER, XT_DEFER_STORE, XT_EXIT
 END FSDOTUSEMINUSFAT
 # ====================================================================================
 # : tar.dir ( -- )                  \ the tar files alone, then the hooks as they were

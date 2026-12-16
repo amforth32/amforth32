@@ -13,6 +13,7 @@
 \                   fs.add fs.format fs.free                     (write)
 \                   fs.bad fs.check                              (damage)
 \                   fs.dir                     (listing: fs.list for tar)
+\                   fs.open fs.h, fs.close fs.recover   (streamed in: #fsappend)
 \       |  ustar implementation: tar.*  (fs.use-tar, lib/fs-tar.frt)
 \   flash layer     !i flash.erase flash.page flash.erased      (core/target)
 \
@@ -36,6 +37,10 @@ defer fs.free     ( -- u )                    \ largest file fs.add can still ta
 defer fs.bad      ( -- addr | 0 )             \ damaged block the last walk stopped at, 0 if none
 defer fs.check    ( -- )                      \ report on the archive (entries, end, free space)
 defer fs.dir      ( -- )                      \ list the files (fs.list for tar)
+defer fs.open     ( len c-addr u -- )         \ start file c-addr u of len bytes
+defer fs.h,       ( "hex" -- )                \ its next bytes, hex digits
+defer fs.close    ( -- )                      \ end it: all data there
+defer fs.recover  ( -- )                      \ after a failed or cut fs.open .. fs.close
 \ ---------------------------------------------------------------------
 \ generic words
 
@@ -54,6 +59,9 @@ defer fs.dir      ( -- )                      \ list the files (fs.list for tar)
       2 pick i + !i
    cell +loop
    drop 2drop ;
+
+\ byte sum of addr u (#fsappend checks a file with it)
+: fs.bsum ( addr u -- n ) 0 -rot bounds ?do i c@ + loop ;
 
 : fs.wh ( -- c-addr u ) s" .wh." ;
 

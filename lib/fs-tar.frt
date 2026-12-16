@@ -160,7 +160,8 @@ variable tar.sleft                         \ bytes still to come
    tar.hbuf r> tar.blk fs.program ;           \ header last
 
 \ ---------------------------------------------------------------------
-\ streaming append, for files sent over the console (#fsappend):
+\ streaming append, for files sent over the console (#fsappend, through
+\ the hooks fs.open fs.h, fs.close fs.recover):
 \   len s" name" tar.open   then   tar.h, <hex>   per line   then   tar.close
 \ Each line is programmed at once (fs.program): every line but the last
 \ carries whole cells. As in tar.add the header is programmed last, so an
@@ -232,6 +233,10 @@ variable tar.sleft                         \ bytes still to come
    ['] tar.free   is fs.free
    ['] tar.bad?   is fs.bad
    ['] tar.check  is fs.check
-   ['] fs.list    is fs.dir ;
+   ['] fs.list    is fs.dir
+   ['] tar.open   is fs.open
+   ['] tar.h,     is fs.h,
+   ['] tar.close  is fs.close
+   ['] tar.recover is fs.recover ;
 
 fs.use-tar

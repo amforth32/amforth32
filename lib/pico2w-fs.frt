@@ -7,10 +7,12 @@
 \ drivers, demo.frt and boot.frt. #fsformat erases everything first. Paths
 \ are relative to lib/ (the shell works in this file's directory). About
 \ 290K: a minute and a half over USB, two over the UART.
-\ To keep other files, leave #fsformat out: #fsappend adds a newer entry of
-\ each name (the newest wins), as long as there is room (fs.free).
-\ Formatting (the #fsformat below) erases the file system area only
-\ (fs.start .. fs.end), not the FAT area below it (common/fat.md).
+\ The files go to the file system in use (the fs hooks, lib/fs.frt): the
+\ FAT when the board booted from it (fs.use-boot), else the tar. To keep
+\ other files, leave #fsformat out: #fsappend replaces a file of the same
+\ name (tar: a newer entry, the newest wins), as long as there is room
+\ (fs.free). #fsformat erases that file system only: the FAT area, or the
+\ tar area (fs.start .. fs.end) (common/fat.md, F9).
 #fsformat
 #fsappend ../toolchain/cyw43-firmware/43439A0.bin
 #fsappend ../toolchain/cyw43-firmware/43439A0_btfw.bin

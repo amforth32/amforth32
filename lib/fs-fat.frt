@@ -2,15 +2,16 @@
 \ Needs the file system words of the core (fs.* tar.*) and fat.start /
 \ fat.end (words/fat.s, FATFLASH in pico2.ld).
 \
-\ The FAT is a backend under the fs words, through fs.frt's eleven format
-\ hooks: fs.use-fat points them at the FAT alone, fs.use-tar+fat at tar +
-\ FAT, fs.use-tar (lib/fs-tar.frt) at the tar alone. fs.use-boot picks at
-\ power-up (the pico2 turnkey, before fs.boot): the FAT alone if it holds
-\ boot.frt, else the tar. Under tar + FAT a walk goes through the tar
-\ entries, then the FAT entries; fs.find takes the last match, so a FAT
-\ file hides a tar file of the same name; fs.dir lists both through
-\ fat+dir. fat.dir lists the FAT alone (size, date, time, name), tar.dir
-\ the tar alone.
+\ The FAT is a backend under the fs words, through fs.frt's format hooks:
+\ fs.use-fat points them at the FAT alone, fs.use-tar+fat at tar + FAT
+\ (writes, and files streamed in with fs.open, go to the FAT), fs.use-tar
+\ (lib/fs-tar.frt) at the tar alone. fs.use-boot picks at power-up (the
+\ pico2 turnkey, before fs.boot): the FAT alone if it holds boot.frt, else
+\ the tar. Under tar + FAT a walk goes through the tar entries, then the
+\ FAT entries; fs.find takes the last match, so a FAT file hides a tar
+\ file of the same name; fs.dir lists both through fat+dir. fat.dir lists
+\ the FAT alone (size, date, time, name; names starting with . hidden; the
+\ files, bytes, bytes free and directory entries free), tar.dir the tar.
 \
 \ The FAT area holds standard FAT12 in 4K sectors (mtools reads and writes
 \ it: make fat-img / fat-flash / fat-get):
@@ -348,14 +349,14 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
 0 value fat.nu                     \ ... its length
 0 value fat.old                    \ ... offset of the old entry, -1 for none
 0 value fat.np                     \ ... long-name parts, 0 for an 8.3 name
-: fat.save ( addr len c-addr u -- ) \ write or replace the FAT file c-addr u
+: fat.name! ( c-addr u -- )       \ fat.save, fat.close: the name, its old entry
   fat.write? 2dup fat.lname? 0= abort" fat: bad name"
   2dup to fat.nu to fat.nm
-  fat.find ?dup if fat.root - else -1 then to fat.old
+  fat.find ?dup if fat.root - else -1 then to fat.old ;
+: fat.place ( len -- c )          \ a free run for len bytes; 0 for len 0
   dup fat.ncl fat.run
-  over 0<> over 0= and abort" fat: no room"
-  >r 2dup r@ fat.data! #10 fat.step
-  nip r> swap
+  swap 0<> over 0= and abort" fat: no room" ;
+: fat.dirent ( c len -- )         \ the entry of fat.name!'s name: start c, len bytes
   fat.root fat.buf fat.sec move
   fat.old 0< 0= if fat.old fat.buf + fat.buf fat.drop then
   fat.nm fat.nu fat.8.3? if 0 else fat.nu #12 + #13 / then to fat.np
@@ -367,6 +368,10 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
     fat.np 0 do fat.nm fat.nu i 1+ 3 pick i 1+ fat.esz * - fat.buf + fat.lpart loop
   then
   fat.entry fat.tidy fat.commit ;
+: fat.save ( addr len c-addr u -- ) \ write or replace the FAT file c-addr u
+  fat.name! dup fat.place
+  >r 2dup r@ fat.data! #10 fat.step
+  nip r> swap fat.dirent ;
 : fat.delete ( c-addr u -- )      \ delete the FAT file c-addr u
   fat.write? fat.find ?dup 0= if #-38 throw then
   fat.root fat.buf fat.sec move
@@ -414,12 +419,72 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   dup 9 rshift #1980 + 0 <# # # # # #> type [char] - emit
   dup 5 rshift $F and fat.2 [char] - emit $1F and fat.2 space
   #22 + fat.w@ dup #11 rshift fat.2 [char] : emit 5 rshift $3F and fat.2 ;
-: fat.dir ( -- )                  \ the FAT files: size, date, time, name
-  base @ >r decimal
+: fat.slots ( -- n )              \ root directory entries free
+  fat.valid? 0= if 0 exit then
+  0 fat.ents 0 do fat.root i fat.esz * + c@ dup 0= swap $E5 = or if 1+ then loop ;
+0 value fat.dn                     \ fat.dir: files listed
+0 value fat.db                     \ ... their bytes
+: fat.dir ( -- )                  \ the FAT files: size, date, time, name; a summary
+  base @ >r decimal 0 to fat.dn 0 to fat.db
   fat.first
   begin ?dup while
-    dup fat.size #8 u.r space dup fat.when space dup fat.name type cr fat.next
-  repeat r> base ! ;
+    dup fat.name drop c@ [char] . <> if          \ names starting with . hidden
+      dup fat.size dup #8 u.r space fat.db + to fat.db fat.dn 1+ to fat.dn
+      dup fat.when space dup fat.name type cr
+    then fat.next
+  repeat cr
+  fat.dn #8 u.r ."  files " fat.db #12 u.r ."  bytes" cr
+  fat.total #8 u.r ."  bytes free, largest run " fat.free 0 u.r cr
+  fat.slots #8 u.r ."  directory entries free of " fat.ents 0 u.r cr
+  r> base ! ;
+
+\ --- streamed in over the console (#fsappend: fs.open fs.h, fs.close) ---
+
+\ len s" name" fat.open, then fat.h, <hex> per line, then fat.close. The
+\ data goes to a free run, erased at fat.open, through a 256-byte RAM
+\ buffer (one flash.program each); the directory entry comes last, in one
+\ journaled commit (old file of the name replaced), so a cut or a
+\ fat.recover leaves the directory as it was and the run free.
+#256 buffer: fat.sb                \ the bytes not yet programmed
+#260 buffer: fat.sname             \ the name (s" at the prompt is not kept)
+0 value fat.snu                    \ ... its length
+0 value fat.son                    \ a file is open
+0 value fat.sc                     \ ... its first cluster
+0 value fat.slen                   \ ... its length
+0 value fat.sleft                  \ ... bytes still to come
+0 value fat.sdst                   \ ... where fat.sb goes
+0 value fat.sbn                    \ ... bytes in fat.sb
+: fat.hex ( c -- n )              \ value of the hex digit c
+  base @ >r hex digit? r> base ! 0= abort" fat: bad hex digit" ;
+: fat.sflush ( -- )               \ fat.sb to flash
+  fat.sbn if
+    fat.sb fat.sdst fat.sbn flash.program
+    fat.sdst fat.sbn + to fat.sdst 0 to fat.sbn
+  then ;
+: fat.sput ( c -- )               \ one byte into fat.sb
+  fat.sb fat.sbn + c! fat.sbn 1+ to fat.sbn
+  fat.sbn #256 = if fat.sflush then ;
+: fat.open ( len c-addr u -- )    \ start the FAT file c-addr u of len bytes
+  fat.son abort" fat: append already open"
+  fat.write? 2dup fat.lname? 0= abort" fat: bad name"
+  dup to fat.snu fat.sname swap move
+  dup fat.place dup to fat.sc fat.cl to fat.sdst
+  dup to fat.slen to fat.sleft 0 to fat.sbn
+  fat.slen fat.ncl 0 ?do fat.sc i + fat.cl flash.erase loop
+  true to fat.son ;
+: fat.h, ( "hex" -- )             \ the next bytes, as hex digits (2 a byte)
+  fat.son 0= abort" fat: no append open"
+  parse-name dup 1 and abort" fat: odd number of hex digits"
+  2/ dup fat.sleft u> abort" fat: more data than announced"
+  dup fat.sleft swap - to fat.sleft
+  0 ?do dup i 2* + c@ fat.hex 4 lshift over i 2* + 1+ c@ fat.hex or fat.sput loop
+  drop ;
+: fat.close ( -- )                \ the rest to flash, then the directory entry
+  fat.son 0= abort" fat: no append open"
+  fat.sleft abort" fat: data missing"
+  fat.sflush false to fat.son
+  fat.sname fat.snu fat.name! fat.sc fat.slen fat.dirent ;
+: fat.recover ( -- ) false to fat.son 0 to fat.sbn ;   \ forget the open file
 
 \ --- tar + FAT under the fs hooks ---
 
@@ -458,7 +523,11 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   ['] tar.format is fs.format
   ['] fat.free is fs.free
   ['] tar.bad? is fs.bad
-  ['] fat+check is fs.check ;
+  ['] fat+check is fs.check
+  ['] fat.open is fs.open
+  ['] fat.h, is fs.h,
+  ['] fat.close is fs.close
+  ['] fat.recover is fs.recover ;
 
 \ --- the FAT alone under the fs hooks ---
 
@@ -479,7 +548,11 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   ['] fat.format is fs.format
   ['] fat.free is fs.free
   ['] fat.bad? is fs.bad
-  ['] fat.check is fs.check ;
+  ['] fat.check is fs.check
+  ['] fat.open is fs.open
+  ['] fat.h, is fs.h,
+  ['] fat.close is fs.close
+  ['] fat.recover is fs.recover ;
 : tar.dir ( -- )                  \ the tar files alone, then the hooks as they were
   ['] fs.first defer@ fs.use-tar fs.dir
   dup ['] fat+first = if fs.use-tar+fat then

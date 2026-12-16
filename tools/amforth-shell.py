@@ -113,17 +113,21 @@
 #   #fsappend <file> [name]
 #       Append <file> (any file, binary too) to the target's file system
 #       as [name] (default: the file's base name, without its directory),
-#       with tar.open, tar.h, (44 bytes of hex per line) and tar.close.
-#       Checks the free space first and the byte sum (tar.bsum) after; on
-#       an error sends tar.recover. <file> is found as for #include: a path
-#       is used as given, a bare name through the search path (AMFORTH_LIB),
+#       with fs.open, fs.h, (44 bytes of hex per line) and fs.close: the
+#       file system hooks (lib/fs.frt), so whichever backend is in use
+#       (tar, FAT) takes it. Checks the free space first and the byte sum
+#       (fs.bsum) after; on an error sends fs.recover. A target without
+#       fs.open (older images) gets tar.open, tar.h, tar.close, tar.recover
+#       and tar.bsum instead. <file> is found as for #include: a path is
+#       used as given, a bare name through the search path (AMFORTH_LIB),
 #       which skips build/ and toolchain/. Needs the fs words in the target.
 #
 #   #fsformat
 #       Empty the target's file system (fs.format), without asking; then
-#       fs.check must report 0 entries. With #fsappend lines after it, an
-#       upload file rebuilds the file system over the console (e.g.
-#       lib/pico2w-fs.frt).
+#       it must hold no file (fs.first gives 0; older images: fs.check
+#       reports 0 entries) and fs.check must not say NOT erased. With
+#       #fsappend lines after it, an upload file rebuilds the file system
+#       over the console (e.g. lib/pico2w-fs.frt).
 #
 #   #cd <dir>
 #       Change the current local directory to the location specified.
@@ -1025,12 +1029,18 @@ additional definitions (e.g. register names)
             raise AMForthException("fsappend: '%s': %s" % (line, response))
         return response[:-2].strip()
 
+    def _fs_hooks(self):
+        """True if the target has the stream hooks fs.open fs.h, fs.close
+        fs.recover and fs.bsum (lib/fs.frt); else the tar. words."""
+        return self._fs_command("[defined] fs.open .").split()[0] != "0"
+
     def fs_append(self, arg):
         """#fsappend <file> [name]: append a host file to the target's file
-        system with tar.open / tar.h, / tar.close (lib/fs.frt).
+        system with fs.open / fs.h, / fs.close (lib/fs.frt), the backend in
+        use; tar.open / tar.h, / tar.close on targets without them.
 
-        The free space is checked first and the byte sum (tar.bsum) after;
-        on an error tar.recover is sent, so appending can go on.
+        The free space is checked first and the byte sum (fs.bsum) after;
+        on an error fs.recover is sent, so appending can go on.
         """
         args = arg.split()
         if not 1 <= len(args) <= 2:
@@ -1038,33 +1048,36 @@ additional definitions (e.g. register names)
         self._update_files()
         fpath = self.resolve_file_path(args[0].strip('"'))
         name = args[1] if len(args) == 2 else os.path.basename(fpath)
-        if not 1 <= len(name) <= 99 or '"' in name:
-            raise AMForthException(
-                "fsappend: name must be 1..99 characters, no \"")
         with open(fpath, "rb") as f:
             data = f.read()
         self.find_prompt()
+        w = "fs" if self._fs_hooks() else "tar"
+        # the backend refuses a name it cannot hold (tar: 99 characters)
+        most = 255 if w == "fs" else 99
+        if not 1 <= len(name) <= most or '"' in name:
+            raise AMForthException(
+                "fsappend: name must be 1..%d characters, no \"" % most)
         free = int(self._fs_command("fs.free .").split()[0])
         if len(data) > free:
             raise AMForthException("fsappend: %s is %d bytes, %d free"
                                    % (name, len(data), free))
         start = datetime.now()
-        self._fs_command('#%d s" %s" tar.open' % (len(data), name))
+        self._fs_command('#%d s" %s" %s.open' % (len(data), name, w))
         try:
             for i in range(0, len(data), 44):
-                self._fs_command("tar.h, " + data[i:i+44].hex())
+                self._fs_command(w + ".h, " + data[i:i+44].hex())
                 if i % (44 * 500) == 0:
                     self.progress_callback("Information", None,
                         "%s: %d of %d bytes" % (name, i, len(data)))
-            self._fs_command("tar.close")
+            self._fs_command(w + ".close")
         except AMForthException:
             try:
-                self._fs_command("tar.recover")
+                self._fs_command(w + ".recover")
             except AMForthException:
                 pass
             raise
-        board = int(self._fs_command('s" %s" fs.file? drop tar.bsum .'
-                                     % name).split()[0])
+        board = int(self._fs_command('s" %s" fs.file? drop %s.bsum .'
+                                     % (name, w)).split()[0])
         if board != sum(data):
             raise AMForthException("fsappend: %s byte sum target %d, host %d"
                                    % (name, board, sum(data)))
@@ -1075,8 +1088,9 @@ additional definitions (e.g. register names)
         """#fsformat: empty the target's file system (fs.format, lib/fs.frt).
 
         No confirmation. fs.format takes seconds (5 s for 1M on the Pico 2
-        W), so the read timeout is at least 30 s for it; fs.check must
-        then report 0 entries with the free space erased.
+        W), so the read timeout is at least 30 s for it; then no file may
+        be left (fs.first gives 0, any backend; older images: fs.check
+        reports 0 entries) and fs.check must not say NOT erased (tar).
         """
         if arg.strip():
             raise AMForthException("usage: #fsformat")
@@ -1089,7 +1103,11 @@ additional definitions (e.g. register names)
         finally:
             self._serialconn.timeout = timeout
         check = self._fs_command("fs.check")
-        if not check.startswith("0 entries") or "NOT erased" in check:
+        if self._fs_hooks():
+            empty = self._fs_command("fs.first .").split()[0] == "0"
+        else:
+            empty = check.startswith("0 entries")
+        if not empty or "NOT erased" in check:
             raise AMForthException("fsformat: fs.check says: " + check)
         self.progress_callback("Information", None,
             "file system formatted in %.1f s"

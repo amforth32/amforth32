@@ -4,6 +4,9 @@
 # - default XTs added to the 11 DEFERs, taken from the fs.use-tar pairs
 #   (snag.md 17; as in the 9 Dec 2026 edit; fs.dir, the eleventh, added
 #   16 Dec 2026: default XT_FSDOTLIST, snag.md 42)
+# - by hand, not transpiled (16 Dec 2026, F9 step 3; lib/fs.frt has them):
+#   the four stream hooks fs.open fs.h, fs.close fs.recover (DEFERs 12-15,
+#   defaults the tar. words in fs-tar.s) and fs.bsum (as tar.bsum)
 # - the ustar words (tar.*, fs.use-tar) moved out to core/words/fs-tar.s
 #   on 16 Dec 2026, with their hand edits (lib/fs.frt split likewise into
 #   lib/fs-tar.frt); the DEFER defaults here name XT_TAR... words there
@@ -23,6 +26,7 @@
 # fs.add fs.format fs.free                     (write)
 # fs.bad fs.check                              (damage)
 # fs.dir                     (listing: fs.list for tar)
+# fs.open fs.h, fs.close fs.recover   (streamed in: #fsappend)
 # |  ustar implementation: tar.*  (fs.use-tar, lib/fs-tar.frt)
 # flash layer     !i flash.erase flash.page flash.erased      (core/target)
 # 
@@ -92,6 +96,26 @@ END FSDOTCHECK
 # ================================================================================================
 DEFER "fs.dir", FSDOTDIR, XT_FSDOTLIST /* ( -- ) list the files (fs.list for tar; a backend may set its own) */
 END FSDOTDIR
+# ================================================================================================
+# defer fs.open    ( len c-addr u -- )        \ start file c-addr u of len bytes
+# ================================================================================================
+DEFER "fs.open", FSDOTOPEN, XT_TARDOTOPEN /* ( len c-addr u -- ) start file c-addr u of len bytes */
+END FSDOTOPEN
+# ================================================================================================
+# defer fs.h,      ( "hex" -- )               \ its next bytes, hex digits
+# ================================================================================================
+DEFER "fs.h,", FSDOTHCOMMA, XT_TARDOTHCOMMA /* ( "hex" -- ) its next bytes, hex digits */
+END FSDOTHCOMMA
+# ================================================================================================
+# defer fs.close   ( -- )                     \ end it: all data there
+# ================================================================================================
+DEFER "fs.close", FSDOTCLOSE, XT_TARDOTCLOSE /* ( -- ) end it: all data there */
+END FSDOTCLOSE
+# ================================================================================================
+# defer fs.recover ( -- )                     \ after a failed or cut fs.open .. fs.close
+# ================================================================================================
+DEFER "fs.recover", FSDOTRECOVER, XT_TARDOTRECOVER /* ( -- ) after a failed or cut fs.open .. fs.close */
+END FSDOTRECOVER
 
 # ---------------------------------------------------------------------
 # generic words
@@ -140,6 +164,18 @@ COLON "fs.program", FSDOTPROGRAM
     # drop 2drop ;
     .word XT_DROP, XT_2DROP, XT_EXIT
 END FSDOTPROGRAM
+
+# ================================================================================
+# : fs.bsum ( addr u -- n ) 0 -rot bounds ?do i c@ + loop ;
+# ================================================================================
+COLON "fs.bsum", FSDOTBSUM
+/*
+   byte sum of addr u (#fsappend checks a file with it)
+*/
+.word XT_ZERO, XT_MROT, XT_BOUNDS, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2: .word XT_I, XT_CFETCH, XT_PLUS, XT_DOLOOP, 2b
+1: .word XT_EXIT
+END FSDOTBSUM
 
 # ================================================================================
 # : fs.wh ( -- c-addr u ) s" .wh." ;

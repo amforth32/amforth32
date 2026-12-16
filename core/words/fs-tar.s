@@ -10,6 +10,9 @@
 # - tar.format: 0 tar.shdr ! added by hand (13 Dec 2026), not transpiled;
 #   lib/fs-tar.frt has it, with the streaming state variables moved above
 #   tar.format (here they stay further down: labels resolve forward)
+# - fs.use-tar: the four stream hook pairs (fs.open fs.h, fs.close
+#   fs.recover) added by hand, 16 Dec 2026 (F9 step 3; lib/fs-tar.frt has
+#   them)
 
 # SPDX-License-Identifier: GPL-3.0-only
 # lib/fs-tar.frt: the ustar backend of the fs words (filesys.md section 4)
@@ -640,6 +643,14 @@ COLON "fs.use-tar", FSDOTUSEMINUSTAR
     .word XT_DOXLITERAL, XT_TARDOTBADQ, XT_DOXLITERAL, XT_FSDOTBAD, XT_DEFER_STORE
     # ['] tar.check  is fs.check
     .word XT_DOXLITERAL, XT_TARDOTCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE
-    # ['] fs.list    is fs.dir ;
-    .word XT_DOXLITERAL, XT_FSDOTLIST, XT_DOXLITERAL, XT_FSDOTDIR, XT_DEFER_STORE, XT_EXIT
+    # ['] fs.list    is fs.dir
+    .word XT_DOXLITERAL, XT_FSDOTLIST, XT_DOXLITERAL, XT_FSDOTDIR, XT_DEFER_STORE
+    # ['] tar.open   is fs.open
+    .word XT_DOXLITERAL, XT_TARDOTOPEN, XT_DOXLITERAL, XT_FSDOTOPEN, XT_DEFER_STORE
+    # ['] tar.h,     is fs.h,
+    .word XT_DOXLITERAL, XT_TARDOTHCOMMA, XT_DOXLITERAL, XT_FSDOTHCOMMA, XT_DEFER_STORE
+    # ['] tar.close  is fs.close
+    .word XT_DOXLITERAL, XT_TARDOTCLOSE, XT_DOXLITERAL, XT_FSDOTCLOSE, XT_DEFER_STORE
+    # ['] tar.recover is fs.recover ;
+    .word XT_DOXLITERAL, XT_TARDOTRECOVER, XT_DOXLITERAL, XT_FSDOTRECOVER, XT_DEFER_STORE, XT_EXIT
 END FSDOTUSEMINUSTAR
