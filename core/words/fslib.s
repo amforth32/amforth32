@@ -1,8 +1,9 @@
 # transpiling lib/fs.frt on 2026/12/13 13:37:21
 # Hand edits after transpiling (redo them after any new transpile; the
 # transpiler wrote none of these):
-# - default XTs added to the 10 DEFERs, taken from the fs.use-tar pairs
-#   (snag.md 17; as in the 9 Dec 2026 edit)
+# - default XTs added to the 11 DEFERs, taken from the fs.use-tar pairs
+#   (snag.md 17; as in the 9 Dec 2026 edit; fs.dir, the eleventh, added
+#   16 Dec 2026: default XT_FSDOTLIST, snag.md 42)
 # - tar.hbuf: VARIABLE -> NVARIABLE "tar.hbuf", TARDOTHBUF, 128 (snag.md 19:
 #   lib/fs.frt has #128 nvariable tar.hbuf, the count was dropped)
 # - tar.sline: VARIABLE -> NVARIABLE "tar.sline", TARDOTSLINE, 16 (lib/fs.frt
@@ -19,12 +20,13 @@
 # flash layer (!i, flash.erase, flash.page, flash.erased), which each target
 # already provides (on QEMU: plain RAM stores):
 # 
-# generic words   fs.dir fs.file? fs.file fs.cat fs.dump fs.find
+# generic words   fs.list fs.file? fs.file fs.cat fs.dump fs.find
 # fs.included fs.include ...
 # |  use only the format hooks
 # format hooks    fs.valid? fs.first fs.next fs.name fs.data   (read)
 # fs.add fs.format fs.free                     (write)
 # fs.bad fs.check                              (damage)
+# fs.dir                     (listing: fs.list for tar)
 # |  ustar implementation: tar.*  (fs.use-tar)
 # flash layer     !i flash.erase flash.page flash.erased      (core/target)
 # 
@@ -89,6 +91,11 @@ END FSDOTBAD
 # ================================================================================================
 DEFER "fs.check", FSDOTCHECK, XT_TARDOTCHECK /* ( -- ) report on the archive (entries, end, free space) */
 END FSDOTCHECK
+# ================================================================================================
+# defer fs.dir      ( -- )                      \ list the files (fs.list for tar)
+# ================================================================================================
+DEFER "fs.dir", FSDOTDIR, XT_FSDOTLIST /* ( -- ) list the files (fs.list for tar; a backend may set its own) */
+END FSDOTDIR
 
 # ---------------------------------------------------------------------
 # generic words
@@ -318,11 +325,14 @@ COLON "fs.live?", FSDOTLIVEQ
 END FSDOTLIVEQ
 
 # ================================================================================
-# : fs.dir ( -- )
+# : fs.list ( -- )
 # ================================================================================
-COLON "fs.dir", FSDOTDIR
+COLON "fs.list", FSDOTLIST
 /*
    list the files: size and name; names starting with . are hidden
+   (the generic listing, fs.dir under fs.use-tar; fs.live? hands fs.name's
+   string to fs.find, so a backend that builds names in a buffer needs its
+   own listing: snag 42)
 */
     # fs.first
     .word XT_FSDOTFIRST
@@ -346,7 +356,7 @@ COLON "fs.dir", FSDOTDIR
     STRING "fs: damaged entry at "
     .word XT_TYPE, XT_HEXDOT, XT_CR
 4:  .word XT_EXIT
-END FSDOTDIR
+END FSDOTLIST
 
 # ================================================================================
 # : fs.delete ( c-addr u -- )
@@ -1166,6 +1176,8 @@ COLON "fs.use-tar", FSDOTUSEMINUSTAR
     .word XT_DOXLITERAL, XT_TARDOTFREE, XT_DOXLITERAL, XT_FSDOTFREE, XT_DEFER_STORE
     # ['] tar.bad?   is fs.bad
     .word XT_DOXLITERAL, XT_TARDOTBADQ, XT_DOXLITERAL, XT_FSDOTBAD, XT_DEFER_STORE
-    # ['] tar.check  is fs.check ;
-    .word XT_DOXLITERAL, XT_TARDOTCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE, XT_EXIT
+    # ['] tar.check  is fs.check
+    .word XT_DOXLITERAL, XT_TARDOTCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE
+    # ['] fs.list    is fs.dir ;
+    .word XT_DOXLITERAL, XT_FSDOTLIST, XT_DOXLITERAL, XT_FSDOTDIR, XT_DEFER_STORE, XT_EXIT
 END FSDOTUSEMINUSTAR

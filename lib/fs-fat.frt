@@ -2,13 +2,13 @@
 \ Needs the file system words of the core (fs.* tar.*) and fat.start /
 \ fat.end (words/fat.s, FATFLASH in pico2.ld).
 \
-\ The FAT is a second backend under the fs words, through fs.frt's ten
+\ The FAT is a second backend under the fs words, through fs.frt's eleven
 \ format hooks: fs.use-fat points them at tar + FAT, fs.use-tar back at the
 \ tar alone. A walk goes through the tar entries, then the FAT entries;
 \ fs.find takes the last match, so a FAT file hides a tar file of the same
-\ name. fs.include, fs.cat, fs.dir and fs.boot see both. fs.dir is made a
-\ defer here (the core word is not; common/snag.md 42); fat.dir lists the
-\ FAT alone (size, date, time, name), tar.dir the tar alone.
+\ name. fs.include, fs.cat, fs.dir and fs.boot see both. fs.dir (the
+\ eleventh hook) lists both through fat+dir; fat.dir lists the FAT alone
+\ (size, date, time, name), tar.dir the tar alone.
 \
 \ The FAT area holds standard FAT12 in 4K sectors (mtools reads and writes
 \ it: make fat-img / fat-flash / fat-get):
@@ -433,14 +433,8 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
     tar.add exit
   then then fat.save ;
 
-\ fs.dir as a defer, masking the core word (snag 42); fs.use-tar masked too,
-\ as the core one does not know the defer
-' fs.dir constant fat.dir0         \ the core fs.dir: tar, or tar + FAT by the hooks
-' fs.use-tar constant fat.tar0     \ the core fs.use-tar
-defer fs.dir
-fat.dir0 is fs.dir
 #260 buffer: fat.lb                \ fat+dir: the name, out of fat.nb's way
-: fat+dir ( -- )                  \ fs.dir on tar + FAT: the core one passes fs.name
+: fat+dir ( -- )                  \ fs.dir on tar + FAT: fs.list passes fs.name
   fs.first                        \ to fs.find, which overwrites fat.nb (snag 42)
   begin ?dup while
     dup fs.name dup >r fat.lb swap move
@@ -449,7 +443,6 @@ fat.dir0 is fs.dir
     then r> drop
     fs.next
   repeat ;
-: fs.use-tar ( -- ) fat.tar0 execute fat.dir0 is fs.dir ;
 : fs.use-fat ( -- )               \ the fs words on tar + FAT (fs.use-tar: tar alone)
   fat.mend
   ['] fat+dir is fs.dir

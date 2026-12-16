@@ -6,12 +6,13 @@
 \ flash layer (!i, flash.erase, flash.page, flash.erased), which each target
 \ already provides (on QEMU: plain RAM stores):
 \
-\   generic words   fs.dir fs.file? fs.file fs.cat fs.dump fs.find
+\   generic words   fs.list fs.file? fs.file fs.cat fs.dump fs.find
 \                   fs.included fs.include ...
 \       |  use only the format hooks
 \   format hooks    fs.valid? fs.first fs.next fs.name fs.data   (read)
 \                   fs.add fs.format fs.free                     (write)
 \                   fs.bad fs.check                              (damage)
+\                   fs.dir                     (listing: fs.list for tar)
 \       |  ustar implementation: tar.*  (fs.use-tar)
 \   flash layer     !i flash.erase flash.page flash.erased      (core/target)
 \
@@ -34,7 +35,7 @@ defer fs.format   ( -- )                      \ empty the area
 defer fs.free     ( -- u )                    \ largest file fs.add can still take
 defer fs.bad      ( -- addr | 0 )             \ damaged block the last walk stopped at, 0 if none
 defer fs.check    ( -- )                      \ report on the archive (entries, end, free space)
-
+defer fs.dir      ( -- )                      \ list the files (fs.list for tar)
 \ ---------------------------------------------------------------------
 \ generic words
 
@@ -114,7 +115,10 @@ defer fs.check    ( -- )                      \ report on the archive (entries, 
 : fs.live? ( h -- f ) dup fs.name fs.find = ;
 
 \ list the files: size and name; names starting with . are hidden
-: fs.dir ( -- )
+\ (the generic listing, fs.dir under fs.use-tar; fs.live? hands fs.name's
+\ string to fs.find, so a backend that builds names in a buffer needs its
+\ own listing: snag 42)
+: fs.list ( -- )
    fs.first
    begin ?dup while
       dup fs.name drop c@ [char] . <> if
@@ -424,6 +428,7 @@ variable tar.sleft                         \ bytes still to come
    ['] tar.format is fs.format
    ['] tar.free   is fs.free
    ['] tar.bad?   is fs.bad
-   ['] tar.check  is fs.check ;
+   ['] tar.check  is fs.check
+   ['] fs.list    is fs.dir ;
 
 fs.use-tar
