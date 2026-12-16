@@ -12,15 +12,21 @@
 \   C-x C-a, C-x < or M-<       file start    C-x C-e, C-x > or M->   file end
 \   Backspace (C-h), DEL $7F    delete back   C-d Delete      delete here
 \   Return  new line            C-x o C-o     open a line
+\   C-k  kill to the end of the line, or the line end itself; more C-k in
+\        a row add to the same kill        C-y  put the last kill back
+\   C-s  search as you type, case ignored: C-s next (after "not found"
+\        from the top), Backspace shorter, C-g back, Return or any other
+\        key ends it; C-s C-s the last search again
 \   C-x C-s save                C-x w         save under another name
-\   C-x C-c quit                C-l redraw
+\   C-x C-f open another file   C-x C-c quit  C-l redraw
 \ A question in the status line: Return answers it, C-g cancels. The code
 \ of a key that does nothing is shown there (fe.key).
 \
 \ The text is in one buffer of fe.size bytes with a gap at the cursor:
 \ fe.b .. fe.g is the text before the cursor, fe.e .. fe.z the text from
-\ it on. The buffer is the free RAM above the RAM dictionary while edit
-\ runs; nothing is compiled meanwhile, and nothing is held afterwards.
+\ it on. It and the kill buffer, as large, are in the free RAM above the
+\ RAM dictionary while edit runs; nothing is compiled meanwhile, and
+\ nothing is held afterwards.
 \ A tab shows as one blank, any other control or non-ASCII byte as a dot;
 \ the bytes themselves are kept. Saving goes through fs.add.
 
@@ -47,6 +53,16 @@ variable fe.mu                    \ and length
 variable fe.nu                    \ and its length
 #256 buffer: fe.in                \ the answer to a question
 variable fe.bad                   \ a key that does nothing, or 0
+variable fe.kb                    \ the kill buffer
+variable fe.kn                    \ and the length of the kill in it
+variable fe.kl                    \ this key killed
+variable fe.kc                    \ the key before it killed
+#64 buffer: fe.pt                 \ the search pattern
+variable fe.pn                    \ and its length
+variable fe.po                    \ the length of the last one
+variable fe.so                    \ where the search began
+variable fe.nf                    \ not found
+variable fe.sr                    \ searching
 
 : fe.say ( c-addr u -- ) fe.mu ! fe.ma ! ;
 : fe.all ( -- ) 2 fe.rd ! ;
@@ -112,6 +128,7 @@ variable fe.bad                   \ a key that does nothing, or 0
   ."   line " fe.ln @ 1+ 0 u.r ."  col " fe.col 1+ 0 u.r
   ."   " fe.len 0 u.r ."  bytes"
   fe.bad @ if ."   no key $" base @ hex fe.bad @ 0 u.r base ! then
+  fe.sr @ if ."   search: " fe.pt fe.pn @ type then
   fe.mu @ if ."   " fe.ma @ fe.mu @ type then
   fe.clr fe.csi ." 0m" ;
 : fe.scroll ( -- )                \ keep the cursor on the screen
@@ -153,6 +170,19 @@ variable fe.bad                   \ a key that does nothing, or 0
   fe.bwd if fe.del then ;
 : fe.cr ( -- ) #10 fe.ins ;
 : fe.open ( -- ) fe.cr fe.left ;
+: fe.rest ( -- n )                \ characters from the cursor to the line end
+  fe.e @ begin
+    dup fe.z @ = if fe.e @ - exit then dup c@ #10 <>
+  while 1+ repeat fe.e @ - ;
+: fe.kill ( -- )
+  fe.e @ fe.z @ = if exit then
+  fe.kc @ 0= if 0 fe.kn ! then
+  fe.rest ?dup 0= if 1 fe.all then \ at the line end: the LF
+  fe.e @ fe.kb @ fe.kn @ + 2 pick move
+  dup fe.kn +! fe.e +! fe.touch true fe.kl ! ;
+: fe.yank ( -- )
+  fe.kn @ fe.e @ fe.g @ - u> if s" buffer full" fe.say exit then
+  fe.kn @ 0 ?do fe.kb @ i + c@ fe.ins loop ;
 : fe.redraw ( -- ) fe.csi ." 2J" fe.all ;
 : fe.tail ( -- n ) fe.z @ fe.e @ - ;
 : fe.write ( c-addr u -- )        \ fs.add wants the text in one piece
@@ -183,10 +213,51 @@ variable fe.bad                   \ a key that does nothing, or 0
     2drop s" file exists: replace it? y/n" fe.yes? 0= if drop exit then
   then
   fe.in over fe.put if fe.in fe.nm 2 pick move fe.nu ! else drop then ;
-: fe.quit ( -- )
-  fe.chg @ if
-    s" changed: quit without saving? y/n" fe.yes? 0= if exit then
-  then true fe.done ! ;
+: fe.lose? ( -- f )               \ no changes, or they may go
+  fe.chg @ 0= if true exit then s" changed: go without saving? y/n" fe.yes? ;
+: fe.quit ( -- ) fe.lose? if true fe.done ! then ;
+: fe.fits? ( c-addr u -- f )      \ a new file, or one the buffer can hold
+  fs.file? if nip fe.size u> 0= else true then ;
+: fe.load ( -- )                  \ the file fe.nm, at the end of the buffer
+  fe.b @ fe.g ! fe.z @ fe.e !
+  0 fe.ln ! 0 fe.tl ! 0 fe.lf ! 0 fe.goal ! false fe.chg ! fe.redraw
+  fe.nm fe.nu @ fs.file? 0= if s" new file" fe.say exit then
+  fe.z @ over - dup fe.e ! swap move ;
+: fe.visit ( -- )                 \ another file; the kill stays
+  fe.lose? 0= if exit then
+  s" open file: " fe.ask dup 0= if drop exit then
+  fe.in over fe.fits? 0= if drop s" file too large" fe.say exit then
+  fe.in fe.nm 2 pick move fe.nu ! fe.load ;
+: fe.nop ( -- ) ;
+
+\ --- search ---
+
+: fe.pos ( -- n ) fe.g @ fe.b @ - ;
+: fe.goto ( n -- )
+  begin dup fe.pos < while fe.left repeat
+  begin dup fe.pos > while fe.right repeat drop ;
+: fe.lc ( c -- c' ) dup [char] A - #26 u< if $20 or then ;
+: fe.same? ( a -- f )             \ the pattern at a, case ignored
+  fe.pn @ 0 ?do
+    dup i + c@ fe.lc fe.pt i + c@ fe.lc <> if drop false unloop exit then
+  loop drop true ;
+: fe.seek ( n -- )                \ to the next match, n or more characters on
+  fe.e @ + begin dup fe.pn @ + fe.z @ u> 0= while
+    dup fe.same? if
+      fe.e @ - 0 ?do fe.right loop false fe.nf ! exit
+    then 1+
+  repeat drop true fe.nf ! s" not found" fe.say ;
+: fe.again ( -- )                 \ C-s in a search
+  fe.pn @ 0= if fe.po @ fe.pn ! 0 fe.seek exit then
+  fe.nf @ if fe.home 0 else 1 then fe.seek ;
+: fe.more ( c -- )                \ the pattern one longer
+  fe.pn @ #40 < 0= if drop exit then
+  fe.pt fe.pn @ + c! 1 fe.pn +! 0 fe.seek ;
+: fe.less ( -- )                  \ one shorter, from where the search began
+  fe.pn @ 1- 0 max fe.pn ! fe.so @ fe.goto false fe.nf !
+  fe.pn @ if 0 fe.seek then ;
+
+defer fe.look ( -- )              \ C-s: fe.search, after fe.do
 
 \ --- keys ---
 \ A key is one number: the character itself, or with a prefix added:
@@ -223,6 +294,10 @@ $0D , ' fe.cr ,
 $0A , ' fe.cr ,
 $0F , ' fe.open ,
 $0C , ' fe.redraw ,
+$0B , ' fe.kill ,
+$19 , ' fe.yank ,
+$13 , ' fe.look ,
+$07 , ' fe.nop ,
 $176 , ' fe.pgup ,                \ M-v
 $13C , ' fe.home ,                \ M-<
 $13E , ' fe.end ,                 \ M->
@@ -245,6 +320,7 @@ $46F , ' fe.open ,                \ C-x o
 $413 , ' fe.save ,                \ C-x C-s
 $477 , ' fe.saveas ,              \ C-x w
 $417 , ' fe.saveas ,              \ C-x C-w
+$406 , ' fe.visit ,               \ C-x C-f
 $403 , ' fe.quit ,                \ C-x C-c
 0 , 0 ,
 
@@ -257,8 +333,23 @@ $403 , ' fe.quit ,                \ C-x C-c
 : fe.do ( k -- )
   dup fe.find ?dup if nip execute exit then
   dup fe.text? if fe.ins else fe.bad ! then ;
+: fe.search ( -- )
+  fe.rd @ if fe.all then
+  fe.pos fe.so ! 0 fe.pn ! false fe.nf ! true fe.sr !
+  begin
+    key? 0= if fe.draw then fe.key s" " fe.say
+    dup $13 = if drop fe.again true else
+    dup $08 = over $7F = or if drop fe.less true else
+    dup bl $7F within if fe.more true else false then then then
+  while repeat
+  false fe.sr ! fe.pn @ ?dup if fe.po ! then
+  fe.col fe.goal !
+  dup $07 = if fe.so @ fe.goto then
+  dup $07 = over $0D = or if drop else fe.do then ;
+' fe.search is fe.look
 : fe.step ( k -- )                \ one key, and what is left to redraw
-  s" " fe.say 0 fe.bad ! false fe.vert ! fe.ln @ >r
+  s" " fe.say 0 fe.bad ! false fe.vert !
+  fe.kl @ fe.kc ! false fe.kl ! fe.ln @ >r
   fe.do
   fe.vert @ 0= if fe.col fe.goal ! then
   r> fe.ln @ <> fe.rd @ 1 = and if fe.all then ;
@@ -269,17 +360,15 @@ $403 , ' fe.quit ,                \ C-x C-c
 
 : fe.free ( -- addr )             \ free RAM above the RAM dictionary and pad
   memmode if dp.ram else dp then #1024 + aligned ;
-: fe.load ( -- )                  \ the file at the end of the buffer
-  fe.free dup fe.b ! dup fe.g ! fe.size + dup fe.z ! fe.e !
-  fe.z @ dp.ram.max u> abort" edit: not enough RAM"
-  fe.nm fe.nu @ fs.file? 0= if s" new file" fe.say exit then
-  dup fe.size u> abort" edit: file too large"
-  fe.z @ over - dup fe.e ! swap move ;
+: fe.ram ( -- )                   \ the text buffer, then the kill buffer
+  fe.free dup fe.b ! fe.size + dup fe.z ! dup fe.kb ! fe.size +
+  dp.ram.max u> abort" edit: not enough RAM" ;
 : edit ( "name" -- )              \ edit a file of the file system
   parse-name dup 1 #256 within 0= abort" edit: name?"
+  2dup fe.fits? 0= abort" edit: file too large"
   dup fe.nu ! fe.nm swap move
-  0 fe.ln ! 0 fe.tl ! 0 fe.lf ! 0 fe.goal ! 0 fe.mu ! 0 fe.bad !
-  false fe.chg ! false fe.done !
-  fe.load fe.redraw
+  fe.ram 0 fe.kn ! false fe.kl ! 0 fe.pn ! 0 fe.po ! false fe.sr !
+  0 fe.mu ! 0 fe.bad ! false fe.done !
+  fe.load
   ['] fe.loop catch
   0 fe.rows fe.xy fe.clr throw ;
