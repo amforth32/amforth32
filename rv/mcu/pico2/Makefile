@@ -220,4 +220,32 @@ uf2: fat-img
 	$(PICOTOOL) uf2 combine build/uf2-tmp.uf2 build/uf2-fs.uf2 $(UF2)
 	@ls -l $(UF2)
 
-.PHONY: fs-root fat-erase fat-img fat-flash fat-get fs-img fs-flash uf2
+# UF2 read back from a board (after boot>flash, say), so another board starts
+# as this one does: the board's image, first-boot page and flash dictionary
+# (to the last page in use, then one erased page), the pvalue arenas
+# (PVFLASH_ORIGIN in build/amforth.elf, 8K) and the FAT area, each range
+# whole (tools/uf2-board.py). The flash dictionary holds RAM addresses: the
+# UF2 belongs to the image running on that board. Resets the board.
+UF2_BOARD ?= build/pico2w-rv-board.uf2
+PV_ADDR = $(shell printf '0x%x' 0x$$($(NM) build/amforth.elf | awk '$$3=="PVFLASH_ORIGIN"{print $$1}'))
+BOARD_LEN = $(shell printf '0x%x' $$(($(FATFLASH_ADDR) + $(FATFLASH_SIZE) - 0x10000000)))
+
+## Read the board back into $(UF2_BOARD): image, flash dictionary, pvalues, FAT (needs make ocd running)
+uf2-board:
+	$(FAT_CHECK)
+	mkdir -p build/uf2-board
+	$(GDB) -batch \
+		-ex 'target extended-remote :$(GDB_PORT)' \
+		-ex 'monitor reset halt' \
+		-ex 'monitor flash read_bank 0 $(abspath build/uf2-board/board.bin) 0 $(BOARD_LEN)' \
+		-ex 'monitor reset run' -ex 'disconnect'
+	python3 $(AMFORTH)/tools/uf2-board.py build/uf2-board/board.bin \
+		$$(($(PV_ADDR) - 0x10000000)) $$(($(FATFLASH_ADDR) - 0x10000000)) build/uf2-board
+	$(PICOTOOL) uf2 convert build/uf2-board/core.bin -t bin build/uf2-board/core.uf2 -o 0x10000000 --family $(UF2_rp2350-riscv)
+	$(PICOTOOL) uf2 convert build/uf2-board/pv.bin -t bin build/uf2-board/pv.uf2 -o $(PV_ADDR) --family $(UF2_rp2350-riscv)
+	$(PICOTOOL) uf2 convert build/uf2-board/fat.bin -t bin build/uf2-board/fat.uf2 -o $(FATFLASH_ADDR) --family $(UF2_rp2350-riscv)
+	$(PICOTOOL) uf2 combine build/uf2-board/core.uf2 build/uf2-board/pv.uf2 build/uf2-board/tmp.uf2
+	$(PICOTOOL) uf2 combine build/uf2-board/tmp.uf2 build/uf2-board/fat.uf2 $(UF2_BOARD)
+	@ls -l $(UF2_BOARD)
+
+.PHONY: fs-root fat-erase fat-img fat-flash fat-get fs-img fs-flash uf2 uf2-board
