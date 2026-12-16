@@ -1,0 +1,256 @@
+\ fe.frt: a small full-screen editor for files in the file system, for a
+\ VT100 terminal (minicom, picocom) over USB or the UART. amforth-shell is
+\ line based: it will not do. Plan and key codes: common/fat.md, F6.
+\
+\   fs.include fe.frt
+\   edit name          edit the file, or start a new one
+\
+\ No modes: a printable key goes in at the cursor. C- is control, M- is
+\ ESC, then the key.
+\   arrows, C-f C-b C-n C-p     move          C-a C-e   start / end of line
+\   C-z C-v PgDn                page down     C-q M-v PgUp    page up
+\   C-x < or M-<                file start    C-x > or M->    file end
+\   Backspace (C-h), DEL $7F    delete back   C-d Delete      delete here
+\   Return  new line            C-x o C-o     open a line
+\   C-x C-s save                C-x C-c quit  C-l redraw
+\
+\ The text is in one buffer of fe.size bytes with a gap at the cursor:
+\ fe.b .. fe.g is the text before the cursor, fe.e .. fe.z the text from
+\ it on. The buffer is the free RAM above the RAM dictionary while edit
+\ runs; nothing is compiled meanwhile, and nothing is held afterwards.
+\ A tab shows as one blank, any other control or non-ASCII byte as a dot;
+\ the bytes themselves are kept. Saving goes through fs.add.
+
+\ --- state ---
+
+#65536 constant fe.size           \ the text buffer, bytes
+#80 value fe.w                    \ the terminal: columns
+#24 value fe.h                    \ and rows, the last one for the status
+variable fe.b                     \ buffer start
+variable fe.g                     \ gap start: the cursor
+variable fe.e                     \ gap end: the character at the cursor
+variable fe.z                     \ buffer end
+variable fe.ln                    \ the cursor's line, from 0
+variable fe.tl                    \ the top line on the screen
+variable fe.lf                    \ the leftmost column on the screen
+variable fe.goal                  \ the column up and down aim for
+variable fe.vert                  \ the last key moved up or down
+variable fe.chg                   \ changed since the last save
+variable fe.done                  \ leave the editor
+variable fe.rd                    \ to redraw: 0 nothing, 1 the line, 2 all
+variable fe.ma                    \ message in the status line: address
+variable fe.mu                    \ and length
+#256 buffer: fe.nm                \ the file name
+variable fe.nu                    \ and its length
+
+: fe.say ( c-addr u -- ) fe.mu ! fe.ma ! ;
+: fe.all ( -- ) 2 fe.rd ! ;
+: fe.touch ( -- ) true fe.chg ! fe.rd @ 1 max fe.rd ! ;
+
+\ --- the text ---
+
+: fe.len ( -- n ) fe.g @ fe.b @ - fe.z @ fe.e @ - + ;
+: fe.prev ( -- c )                \ the character before the cursor; LF at the start
+  fe.g @ dup fe.b @ = if drop #10 else 1- c@ then ;
+: fe.next ( -- c )                \ the character at the cursor; LF at the end
+  fe.e @ dup fe.z @ = if drop #10 else c@ then ;
+: fe.fwd ( -- f )                 \ one character right; false at the end
+  fe.e @ fe.z @ = if false exit then
+  fe.e @ c@ dup fe.g @ c! 1 fe.e +! 1 fe.g +!
+  #10 = if 1 fe.ln +! then true ;
+: fe.bwd ( -- f )                 \ one character left; false at the start
+  fe.g @ fe.b @ = if false exit then
+  -1 fe.g +! -1 fe.e +! fe.g @ c@ dup fe.e @ c!
+  #10 = if -1 fe.ln +! then true ;
+: fe.ins ( c -- )                 \ insert c before the cursor
+  fe.g @ fe.e @ = if drop s" buffer full" fe.say exit then
+  dup fe.g @ c! 1 fe.g +! fe.touch
+  #10 = if 1 fe.ln +! fe.all then ;
+: fe.col ( -- n )                 \ the cursor's column, from 0
+  fe.g @ begin dup fe.b @ u> while
+    dup 1- c@ #10 = if fe.g @ swap - exit then 1-
+  repeat fe.g @ swap - ;
+
+\ --- screen ---
+
+: fe.csi ( -- ) #27 emit [char] [ emit ;
+: fe.xy ( col row -- )            \ cursor to col, row, from 0
+  fe.csi 1+ 0 u.r [char] ; emit 1+ 0 u.r [char] H emit ;
+: fe.clr ( -- ) fe.csi [char] K emit ;
+: fe.rows ( -- n ) fe.h 1- ;      \ rows of text
+: fe.show ( c -- )
+  dup #9 = if drop bl then
+  dup bl $7F within 0= if drop [char] . then emit ;
+: fe.norm ( a -- a' )             \ over the gap
+  dup fe.g @ = if drop fe.e @ then ;
+: fe.line ( a -- a' | 0 )         \ draw the line at a; the next line, 0: none
+  0 begin
+    over fe.z @ = if 2drop fe.clr 0 exit then
+    over c@ dup #10 <> while
+    over fe.lf @ dup fe.w + 1- within if fe.show else drop then
+    1+ swap 1+ fe.norm swap
+  repeat 2drop fe.clr 1+ fe.norm ;
+: fe.up@ ( n -- a )               \ start of the line n lines above the cursor's
+  fe.g @ begin dup fe.b @ u> while
+    dup 1- c@ #10 = if
+      over 0= if nip fe.norm exit then swap 1- swap
+    then 1-
+  repeat nip fe.norm ;
+: fe.row ( -- n ) fe.ln @ fe.tl @ - ;
+: fe.text ( -- )                  \ all rows of text
+  fe.row fe.up@ fe.rows 0 do
+    0 i fe.xy dup if fe.line else fe.clr then
+  loop drop ;
+: fe.status ( -- )
+  0 fe.rows fe.xy fe.csi ." 7m"
+  fe.nm fe.nu @ #30 min type fe.chg @ if ."  *" then
+  ."   line " fe.ln @ 1+ 0 u.r ."  col " fe.col 1+ 0 u.r
+  ."   " fe.len 0 u.r ."  bytes"
+  fe.mu @ if ."   " fe.ma @ fe.mu @ type then
+  fe.clr fe.csi ." 0m" ;
+: fe.scroll ( -- )                \ keep the cursor on the screen
+  fe.row dup 0< swap fe.rows < 0= or if
+    fe.ln @ fe.rows 2/ - 0 max fe.tl ! fe.all
+  then
+  fe.col dup fe.lf @ dup fe.w + 1- within if drop exit then
+  dup fe.w 1- < if drop 0 else fe.w 2/ - then fe.lf ! fe.all ;
+: fe.draw ( -- )
+  fe.scroll
+  fe.rd @ 2 = if fe.text then
+  fe.rd @ 1 = if 0 fe.row fe.xy 0 fe.up@ fe.line drop then
+  0 fe.rd ! fe.status
+  fe.col fe.lf @ - fe.row fe.xy ;
+
+\ --- what the keys do ---
+
+: fe.right ( -- ) fe.fwd drop ;
+: fe.left ( -- ) fe.bwd drop ;
+: fe.bol ( -- ) begin fe.prev #10 <> while fe.left repeat ;
+: fe.eol ( -- ) begin fe.next #10 <> while fe.right repeat ;
+: fe.aim ( -- )                   \ from the line start to the goal column
+  true fe.vert !
+  fe.goal @ 0 ?do fe.next #10 = if leave then fe.right loop ;
+: fe.down ( -- ) fe.eol fe.right fe.bol fe.aim ;
+: fe.up ( -- ) fe.bol fe.left fe.bol fe.aim ;
+: fe.pgdn ( -- )
+  fe.rows 2 - dup 0 do fe.down loop
+  fe.tl @ + fe.ln @ min fe.tl ! fe.all ;
+: fe.pgup ( -- )
+  fe.rows 2 - dup 0 do fe.up loop
+  fe.tl @ swap - 0 max fe.tl ! fe.all ;
+: fe.home ( -- ) begin fe.bwd 0= until ;
+: fe.end ( -- ) begin fe.fwd 0= until ;
+: fe.del ( -- )                   \ delete the character at the cursor
+  fe.e @ fe.z @ = if exit then
+  fe.next 1 fe.e +! fe.touch #10 = if fe.all then ;
+: fe.bs ( -- )                    \ delete the character before the cursor
+  fe.bwd if fe.del then ;
+: fe.cr ( -- ) #10 fe.ins ;
+: fe.open ( -- ) fe.cr fe.left ;
+: fe.redraw ( -- ) fe.csi ." 2J" fe.all ;
+: fe.tail ( -- n ) fe.z @ fe.e @ - ;
+: fe.write ( -- )                 \ fs.add wants the text in one piece
+  fe.b @ fe.len fe.nm fe.nu @ fs.add ;
+: fe.save ( -- )                  \ close the gap, write, open it again
+  fe.e @ fe.g @ fe.tail move
+  ['] fe.write catch
+  fe.g @ fe.e @ fe.tail move
+  if s" NOT saved" else false fe.chg ! s" saved" then fe.say
+  fe.redraw ;
+: fe.quit ( -- )
+  fe.chg @ if
+    s" changed: quit without saving? y/n" fe.say fe.status
+    key dup [char] y = swap [char] Y = or 0= if s" " fe.say exit then
+  then true fe.done ! ;
+
+\ --- keys ---
+\ A key is one number: the character itself, or with a prefix added:
+\ $100 ESC, $200 ESC [ or ESC O (the last character), $300 ESC [ n ~ (n),
+\ $400 C-x.
+
+: fe.param ( c -- n c' )          \ the first number of ESC [ n ; m x, and x
+  0 swap begin dup [char] 0 - dup #10 u< while
+    nip swap #10 * + key
+  repeat drop
+  begin dup $30 $40 within while drop key repeat ;
+: fe.esc ( -- k )                 \ the rest of an ESC sequence
+  key dup [char] O = if drop key $200 + exit then
+  dup [char] [ <> if $100 + exit then
+  drop key fe.param dup [char] ~ = if drop $300 + else nip $200 + then ;
+: fe.key ( -- k )
+  key dup #27 = if drop fe.esc exit then
+  dup $18 = if drop key $400 + then ;
+
+create fe.keys                    \ key, handler; 0 0 ends the table
+$06 , ' fe.right ,
+$02 , ' fe.left ,
+$0E , ' fe.down ,
+$10 , ' fe.up ,
+$01 , ' fe.bol ,
+$05 , ' fe.eol ,
+$1A , ' fe.pgdn ,
+$16 , ' fe.pgdn ,
+$11 , ' fe.pgup ,
+$04 , ' fe.del ,
+$08 , ' fe.bs ,
+$7F , ' fe.bs ,
+$0D , ' fe.cr ,
+$0A , ' fe.cr ,
+$0F , ' fe.open ,
+$0C , ' fe.redraw ,
+$176 , ' fe.pgup ,                \ M-v
+$13C , ' fe.home ,                \ M-<
+$13E , ' fe.end ,                 \ M->
+$241 , ' fe.up ,                  \ ESC [ A
+$242 , ' fe.down ,
+$243 , ' fe.right ,
+$244 , ' fe.left ,
+$248 , ' fe.bol ,                 \ Home: ESC [ H, ESC O H
+$246 , ' fe.eol ,                 \ End: ESC [ F, ESC O F
+$301 , ' fe.bol ,                 \ Home: ESC [ 1 ~
+$304 , ' fe.eol ,                 \ End: ESC [ 4 ~
+$303 , ' fe.del ,                 \ Delete
+$305 , ' fe.pgup ,
+$306 , ' fe.pgdn ,
+$43C , ' fe.home ,                \ C-x <
+$43E , ' fe.end ,                 \ C-x >
+$46F , ' fe.open ,                \ C-x o
+$413 , ' fe.save ,                \ C-x C-s
+$403 , ' fe.quit ,                \ C-x C-c
+0 , 0 ,
+
+: fe.find ( k -- xt | 0 )
+  fe.keys begin dup cell+ @ while
+    2dup @ = if nip cell+ @ exit then 2 cells +
+  repeat 2drop 0 ;
+: fe.text? ( k -- f )             \ a character to insert
+  dup bl $7F within over #9 = or swap $80 $100 within or ;
+: fe.do ( k -- )
+  dup fe.find ?dup if nip execute exit then
+  dup fe.text? if fe.ins else drop then ;
+: fe.step ( k -- )                \ one key, and what is left to redraw
+  s" " fe.say false fe.vert ! fe.ln @ >r
+  fe.do
+  fe.vert @ 0= if fe.col fe.goal ! then
+  r> fe.ln @ <> fe.rd @ 1 = and if fe.all then ;
+: fe.loop ( -- )                  \ no redraw while keys are waiting
+  begin key? 0= if fe.draw then fe.key fe.step fe.done @ until ;
+
+\ --- start ---
+
+: fe.free ( -- addr )             \ free RAM above the RAM dictionary and pad
+  memmode if dp.ram else dp then #1024 + aligned ;
+: fe.load ( -- )                  \ the file at the end of the buffer
+  fe.free dup fe.b ! dup fe.g ! fe.size + dup fe.z ! fe.e !
+  fe.z @ dp.ram.max u> abort" edit: not enough RAM"
+  fe.nm fe.nu @ fs.file? 0= if s" new file" fe.say exit then
+  dup fe.size u> abort" edit: file too large"
+  fe.z @ over - dup fe.e ! swap move ;
+: edit ( "name" -- )              \ edit a file of the file system
+  parse-name dup 1 #256 within 0= abort" edit: name?"
+  dup fe.nu ! fe.nm swap move
+  0 fe.ln ! 0 fe.tl ! 0 fe.lf ! 0 fe.goal ! 0 fe.mu !
+  false fe.chg ! false fe.done !
+  fe.load fe.redraw
+  ['] fe.loop catch
+  0 fe.rows fe.xy fe.clr throw ;

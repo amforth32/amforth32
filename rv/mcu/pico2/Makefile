@@ -92,6 +92,7 @@ FATFLASH_SIZE := 0x100000
 # gpio.frt, lib/pico2-adc.frt as adc.frt, examples/pico2w-temp.frt as
 # temp.frt, lib/pio.frt as pio.frt, lib/pico2-dma.frt as dma.frt,
 # lib/cyw-pio.frt as cyw-pio.frt (the PIO libraries: not loaded at boot),
+# lib/fe.frt as fe.frt (the file editor: not loaded at boot),
 # DEMO_SRC as demo.frt (what the board does at power-up; default
 # lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at
 # power-up), assembled in FS_ROOT by fs-root. Other contents: FAT_DIR, below.
@@ -113,6 +114,7 @@ fs-root:
 	cp $(AMFORTH)/lib/pio.frt $(FS_ROOT)/pio.frt
 	cp $(AMFORTH)/lib/pico2-dma.frt $(FS_ROOT)/dma.frt
 	cp $(AMFORTH)/lib/cyw-pio.frt $(FS_ROOT)/cyw-pio.frt
+	cp $(AMFORTH)/lib/fe.frt $(FS_ROOT)/fe.frt
 	cp $(DEMO_SRC) $(FS_ROOT)/demo.frt
 	cp $(AMFORTH)/lib/pico2w-boot.frt $(FS_ROOT)/boot.frt
 
