@@ -1,11 +1,11 @@
-# transpiling lib/fs-fat.frt on 2026/12/16 10:11:36
+# transpiling lib/fs-fat.frt on 2026/12/16 10:32:29
 # Hand edits after transpiling (redo them after any new transpile; the
 # transpiler wrote none of these):
 # - the eight buffer: words: VARIABLE -> NVARIABLE with the cell count
 #   (snag.md 19 kind: the size was dropped, one cell left):
 #   fat.nb 65 (#260 bytes), fat.buf 1024 (flash.page, 4096 bytes),
-#   fat.bb 64 (#256), fat.map 32 (#128), fat.n83 3 (#11), fat.sb 64 (#256),
-#   fat.sname 65 (#260), fat.lb 65 (#260)
+#   fat.bb 64 (#256), fat.map 256 (fat.mapn, #1024), fat.n83 3 (#11),
+#   fat.sb 64 (#256), fat.sname 65 (#260), fat.lb 65 (#260)
 # Pico 2 only (fat.start, flash.program): included by rv and arm
 # mcu/pico2/dict_mcu.inc after fslib.s, fs-tar.s and fat.s.
 
@@ -24,10 +24,12 @@
 # the FAT alone (size, date, time, name; names starting with . hidden; the
 # files, bytes, bytes free and directory entries free), tar.dir the tar.
 # 
-# The FAT area holds standard FAT12 in 4K sectors (mtools reads and writes
-# it: make fat-img / fat-flash / fat-get):
+# The FAT area holds standard FAT12 in sectors of one flash.page (mtools
+# reads and writes it: make fat-img / fat-flash / fat-get); its size comes
+# from fat.start .. fat.end (n sectors; 512K of 4K: n = 128):
 # sector 0 boot sector, 1 journal, 2 journal flag (3 reserved sectors),
-# 3 the FAT, 4 the root directory (128 entries), 5-127 clusters 2-124.
+# 3 the FAT, 4 the root directory (one sector: 128 entries of 32 bytes
+# at 4K), 5 .. n-1 clusters 2 .. n-4 (one sector a cluster).
 # No subdirectories. Long names (VFAT): read, matched and written, up to
 # 255 characters, printable ASCII; the 8.3 alias is not matched. A name
 # that fits 8.3 is written as a plain entry; any other gets long-name
@@ -53,20 +55,32 @@
 CONSTANT "fat.sec", FATDOTSEC, 0x1000
 END FATDOTSEC
 # ================================================================================
-# #128 constant fat.ents             \ root directory entries
-# ================================================================================
-CONSTANT "fat.ents", FATDOTENTS, 0x80
-END FATDOTENTS
-# ================================================================================
 # #32 constant fat.esz               \ bytes a directory entry
 # ================================================================================
 CONSTANT "fat.esz", FATDOTESZ, 0x20
 END FATDOTESZ
+# ====================================================================================
+# fat.sec fat.esz / constant fat.ents \ root directory entries: the root is one sector
+# ====================================================================================
+CONSTANT "fat.ents", FATDOTENTS, 0x80
+END FATDOTENTS
 # ================================================================================
-# #125 constant fat.top              \ first cluster past the area
+# : fat.n ( -- n ) fat.end fat.start - fat.sec / ;   \ sectors in the area
 # ================================================================================
-CONSTANT "fat.top", FATDOTTOP, 0x7D
+COLON "fat.n", FATDOTN
+.word XT_FAT_END, XT_FAT_START, XT_MINUS, XT_FATDOTSEC, XT_SLASH, XT_EXIT
+END FATDOTN
+# ================================================================================
+# : fat.top ( -- c ) fat.n 3 - ;     \ first cluster past the area
+# ================================================================================
+COLON "fat.top", FATDOTTOP
+.word XT_FATDOTN, XT_DOLITERAL, 0x3, XT_MINUS, XT_EXIT
 END FATDOTTOP
+# =================================================================================
+# #1024 constant fat.mapn            \ clusters fat.map can hold (4M of 4K sectors)
+# =================================================================================
+CONSTANT "fat.mapn", FATDOTMAPN, 0x400
+END FATDOTMAPN
 # ================================================================================
 # : fat.s ( n -- addr ) fat.sec * fat.start + ;   \ sector n of the area
 # ================================================================================
@@ -126,8 +140,10 @@ COLON "fat.valid?", FATDOTVALIDQ /* ( -- f ) the boot sector describes the layou
     .word XT_FATDOTBOOT, XT_DOLITERAL, 0x10, XT_PLUS, XT_CFETCH, XT_ONE, XT_EQUAL, XT_AND
     # fat.boot #17 + fat.w@ fat.ents = and
     .word XT_FATDOTBOOT, XT_DOLITERAL, 0x11, XT_PLUS, XT_FATDOTWAT, XT_FATDOTENTS, XT_EQUAL, XT_AND
-    # fat.boot #19 + fat.w@ #128 = and
-    .word XT_FATDOTBOOT, XT_DOLITERAL, 0x13, XT_PLUS, XT_FATDOTWAT, XT_DOLITERAL, 0x80, XT_EQUAL, XT_AND
+    # fat.boot #19 + fat.w@ fat.n = and
+    .word XT_FATDOTBOOT, XT_DOLITERAL, 0x13, XT_PLUS, XT_FATDOTWAT, XT_FATDOTN, XT_EQUAL, XT_AND
+    # fat.top fat.mapn > 0= and
+    .word XT_FATDOTTOP, XT_FATDOTMAPN, XT_GREATER, XT_ZEROEQUAL, XT_AND
     # fat.boot #22 + fat.w@ 1 = and
     .word XT_FATDOTBOOT, XT_DOLITERAL, 0x16, XT_PLUS, XT_FATDOTWAT, XT_ONE, XT_EQUAL, XT_AND
     # fat.boot #510 + fat.w@ $AA55 = and ;
@@ -652,16 +668,16 @@ END FATDOTMEND
 # --- writing: free space, names, files ---
 
 # ================================================================================
-# #128 buffer: fat.map               \ fat.mark: 1 for each cluster in use
+# fat.mapn buffer: fat.map           \ fat.mark: 1 for each cluster in use
 # ================================================================================
-NVARIABLE "fat.map", FATDOTMAP, 32
+NVARIABLE "fat.map", FATDOTMAP, 256
 END FATDOTMAP
 # ================================================================================
 # : fat.mark ( -- )                 \ fat.map: the clusters of the files
 # ================================================================================
 COLON "fat.mark", FATDOTMARK /* ( -- ) fat.map: the clusters of the files */
-    # fat.map #128 0 fill
-    .word XT_FATDOTMAP, XT_DOLITERAL, 0x80, XT_ZERO, XT_FILL
+    # fat.map fat.top 0 fill
+    .word XT_FATDOTMAP, XT_FATDOTTOP, XT_ZERO, XT_FILL
     # fat.root
     .word XT_FATDOTROOT
     # begin dup fat.end? 0= while
@@ -1176,10 +1192,10 @@ COLON "fat.format", FATDOTFORMAT /* ( -- ) an empty FAT in the area (its files a
     .word XT_FATDOTBUF, XT_DOLITERAL, 0x3, XT_PLUS, XT_SWAP, XT_MOVE
     # fat.sec fat.buf #11 + fat.w! 1 fat.buf #13 + c! 3 fat.buf #14 + fat.w!
     .word XT_FATDOTSEC, XT_FATDOTBUF, XT_DOLITERAL, 0xB, XT_PLUS, XT_FATDOTWBANG, XT_ONE, XT_FATDOTBUF, XT_DOLITERAL, 0xD, XT_PLUS, XT_CSTORE, XT_DOLITERAL, 0x3, XT_FATDOTBUF, XT_DOLITERAL, 0xE, XT_PLUS, XT_FATDOTWBANG
-    # 1 fat.buf #16 + c! fat.ents fat.buf #17 + fat.w! #128 fat.buf #19 + fat.w!
-    .word XT_ONE, XT_FATDOTBUF, XT_DOLITERAL, 0x10, XT_PLUS, XT_CSTORE, XT_FATDOTENTS, XT_FATDOTBUF, XT_DOLITERAL, 0x11, XT_PLUS, XT_FATDOTWBANG, XT_DOLITERAL, 0x80, XT_FATDOTBUF, XT_DOLITERAL, 0x13, XT_PLUS, XT_FATDOTWBANG
-    # $F0 fat.buf #21 + c! 1 fat.buf #22 + fat.w! #128 fat.buf #24 + fat.w!
-    .word XT_DOLITERAL, 0xF0, XT_FATDOTBUF, XT_DOLITERAL, 0x15, XT_PLUS, XT_CSTORE, XT_ONE, XT_FATDOTBUF, XT_DOLITERAL, 0x16, XT_PLUS, XT_FATDOTWBANG, XT_DOLITERAL, 0x80, XT_FATDOTBUF, XT_DOLITERAL, 0x18, XT_PLUS, XT_FATDOTWBANG
+    # 1 fat.buf #16 + c! fat.ents fat.buf #17 + fat.w! fat.n fat.buf #19 + fat.w!
+    .word XT_ONE, XT_FATDOTBUF, XT_DOLITERAL, 0x10, XT_PLUS, XT_CSTORE, XT_FATDOTENTS, XT_FATDOTBUF, XT_DOLITERAL, 0x11, XT_PLUS, XT_FATDOTWBANG, XT_FATDOTN, XT_FATDOTBUF, XT_DOLITERAL, 0x13, XT_PLUS, XT_FATDOTWBANG
+    # $F0 fat.buf #21 + c! 1 fat.buf #22 + fat.w! fat.n fat.buf #24 + fat.w!
+    .word XT_DOLITERAL, 0xF0, XT_FATDOTBUF, XT_DOLITERAL, 0x15, XT_PLUS, XT_CSTORE, XT_ONE, XT_FATDOTBUF, XT_DOLITERAL, 0x16, XT_PLUS, XT_FATDOTWBANG, XT_FATDOTN, XT_FATDOTBUF, XT_DOLITERAL, 0x18, XT_PLUS, XT_FATDOTWBANG
     # 1 fat.buf #26 + fat.w! $29 fat.buf #38 + c!
     .word XT_ONE, XT_FATDOTBUF, XT_DOLITERAL, 0x1A, XT_PLUS, XT_FATDOTWBANG, XT_DOLITERAL, 0x29, XT_FATDOTBUF, XT_DOLITERAL, 0x26, XT_PLUS, XT_CSTORE
     # fat.buf #43 + #19 bl fill               \ label and type, blank padded

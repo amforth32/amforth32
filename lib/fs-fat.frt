@@ -13,10 +13,12 @@
 \ the FAT alone (size, date, time, name; names starting with . hidden; the
 \ files, bytes, bytes free and directory entries free), tar.dir the tar.
 \
-\ The FAT area holds standard FAT12 in 4K sectors (mtools reads and writes
-\ it: make fat-img / fat-flash / fat-get):
+\ The FAT area holds standard FAT12 in sectors of one flash.page (mtools
+\ reads and writes it: make fat-img / fat-flash / fat-get); its size comes
+\ from fat.start .. fat.end (n sectors; 512K of 4K: n = 128):
 \   sector 0 boot sector, 1 journal, 2 journal flag (3 reserved sectors),
-\   3 the FAT, 4 the root directory (128 entries), 5-127 clusters 2-124.
+\   3 the FAT, 4 the root directory (one sector: 128 entries of 32 bytes
+\   at 4K), 5 .. n-1 clusters 2 .. n-4 (one sector a cluster).
 \ No subdirectories. Long names (VFAT): read, matched and written, up to
 \ 255 characters, printable ASCII; the 8.3 alias is not matched. A name
 \ that fits 8.3 is written as a plain entry; any other gets long-name
@@ -37,9 +39,11 @@
 \ --- layout ---
 
 flash.page constant fat.sec        \ bytes a sector: one flash page
-#128 constant fat.ents             \ root directory entries
 #32 constant fat.esz               \ bytes a directory entry
-#125 constant fat.top              \ first cluster past the area
+fat.sec fat.esz / constant fat.ents \ root directory entries: the root is one sector
+: fat.n ( -- n ) fat.end fat.start - fat.sec / ;   \ sectors in the area
+: fat.top ( -- c ) fat.n 3 - ;     \ first cluster past the area
+#1024 constant fat.mapn            \ clusters fat.map can hold (4M of 4K sectors)
 : fat.s ( n -- addr ) fat.sec * fat.start + ;   \ sector n of the area
 : fat.boot ( -- addr ) 0 fat.s ;
 : fat.fat ( -- addr ) 3 fat.s ;
@@ -56,7 +60,8 @@ flash.page constant fat.sec        \ bytes a sector: one flash page
   fat.boot #14 + fat.w@ 3 = and
   fat.boot #16 + c@ 1 = and
   fat.boot #17 + fat.w@ fat.ents = and
-  fat.boot #19 + fat.w@ #128 = and
+  fat.boot #19 + fat.w@ fat.n = and
+  fat.top fat.mapn > 0= and
   fat.boot #22 + fat.w@ 1 = and
   fat.boot #510 + fat.w@ $AA55 = and ;
 : fat.ent ( c -- v )              \ FAT12 entry of cluster c
@@ -222,9 +227,9 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
 
 \ --- writing: free space, names, files ---
 
-#128 buffer: fat.map               \ fat.mark: 1 for each cluster in use
+fat.mapn buffer: fat.map           \ fat.mark: 1 for each cluster in use
 : fat.mark ( -- )                 \ fat.map: the clusters of the files
-  fat.map #128 0 fill
+  fat.map fat.top 0 fill
   fat.root
   begin dup fat.end? 0= while
     dup fat.used? over fat.in? and if
@@ -384,8 +389,8 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   $EB fat.buf c! $3C fat.buf 1+ c! $90 fat.buf 2 + c!
   fat.buf 3 + 8 bl fill s" AMFORTH" fat.buf 3 + swap move
   fat.sec fat.buf #11 + fat.w! 1 fat.buf #13 + c! 3 fat.buf #14 + fat.w!
-  1 fat.buf #16 + c! fat.ents fat.buf #17 + fat.w! #128 fat.buf #19 + fat.w!
-  $F0 fat.buf #21 + c! 1 fat.buf #22 + fat.w! #128 fat.buf #24 + fat.w!
+  1 fat.buf #16 + c! fat.ents fat.buf #17 + fat.w! fat.n fat.buf #19 + fat.w!
+  $F0 fat.buf #21 + c! 1 fat.buf #22 + fat.w! fat.n fat.buf #24 + fat.w!
   1 fat.buf #26 + fat.w! $29 fat.buf #38 + c!
   fat.buf #43 + #19 bl fill               \ label and type, blank padded
   s" NO NAME" fat.buf #43 + swap move s" FAT12" fat.buf #54 + swap move

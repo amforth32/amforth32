@@ -171,7 +171,10 @@ MT = $(if $(strip $(MTOOLS)),$(MTOOLS)/,)
 FAT_IMG ?= build/fat.img
 FAT_GET ?= build/fat-get.img
 FAT_DIR ?=
-FAT_MFORMAT := -C -T 128 -h 1 -s 128 -M 4096 -c 1 -R 3 -d 1 -r 1
+# sectors of 4K (one flash page) in the area; the FAT words derive the
+# same from fat.start .. fat.end
+FAT_SECS := $(shell echo $$(($(FATFLASH_SIZE) / 4096)))
+FAT_MFORMAT := -C -T $(FAT_SECS) -h 1 -s $(FAT_SECS) -M 4096 -c 1 -R 3 -d 1 -r 1
 FAT_OFF := $(shell printf '0x%x' $$(($(FATFLASH_ADDR) - 0x10000000)))
 
 define FAT_CHECK
