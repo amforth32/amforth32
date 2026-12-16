@@ -1,8 +1,8 @@
 \ pico2w-boot.frt: stored in the file system as boot.frt and run at power-up
 \ by the Pico 2 W turnkey (fs.boot) unless a key is pressed within 2 s, on
 \ the UART or USB (the turnkey starts the USB console first: core words,
-\ core/words/usb-rp2350.s). make fs-tar / fs-flash and lib/pico2w-fs.frt put
-\ it there with the CYW43439 files, cyw.frt and demo.frt.
+\ core/words/usb-rp2350.s). lib/pico2w-fs.frt (or make fs-tar / fs-flash)
+\ puts it there with the CYW43439 files, cyw.frt and demo.frt.
 \ cyw.frt and demo.frt (lib/pico2w-demo.frt: what the board does at power-up)
 \ are each loaded into RAM unless already compiled into flash (e.g. >flash
 \ fs.include cyw.frt >ram). Then demo runs, caught.
@@ -12,8 +12,3 @@
 [undefined] cyw.up [if] fs.include cyw.frt  [then]
 [undefined] demo   [if] fs.include demo.frt [then]
 ' demo catch ?dup [if] s" demo failed: " type . cr [then]
-
-\ last: the FAT (common/fat.md; its words are in the core, core/words/fs-fat.s
-\ from lib/fs-fat.frt): its files join the fs words and its boot.frt, if
-\ any, runs
-fs.fat-boot
