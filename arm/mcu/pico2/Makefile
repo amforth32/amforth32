@@ -91,6 +91,8 @@ FS_TAR ?= build/fs.tar
 # licence (from CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt,
 # lib/pico2-gpio.frt as gpio.frt,
 # lib/pico2-adc.frt as adc.frt, examples/pico2w-temp.frt as temp.frt,
+# lib/pio.frt as pio.frt, lib/pico2-dma.frt as dma.frt, lib/cyw-pio.frt as
+# cyw-pio.frt (the PIO libraries: not loaded at boot),
 # DEMO_SRC as demo.frt (what the board does at power-up; default
 # lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at power-up), assembled in FS_ROOT by fs-root. Other contents: FS_FILES
 # relative to FS_DIR, e.g.
@@ -102,7 +104,8 @@ FS_ROOT := build/fsroot
 DEMO_SRC ?= $(AMFORTH)/lib/pico2w-demo.frt
 ifeq ($(strip $(FS_FILES)),)
 FS_DIR := $(FS_ROOT)
-FS_FILES := $(CYW_FW_FILES) cyw.frt gpio.frt adc.frt temp.frt demo.frt boot.frt
+FS_FILES := $(CYW_FW_FILES) cyw.frt gpio.frt adc.frt temp.frt pio.frt dma.frt \
+	cyw-pio.frt demo.frt boot.frt
 FS_PREP := fs-root
 else
 FS_DIR ?= .
@@ -125,6 +128,9 @@ fs-root:
 	cp $(AMFORTH)/lib/pico2-gpio.frt $(FS_ROOT)/gpio.frt
 	cp $(AMFORTH)/lib/pico2-adc.frt $(FS_ROOT)/adc.frt
 	cp $(AMFORTH)/examples/pico2w-temp.frt $(FS_ROOT)/temp.frt
+	cp $(AMFORTH)/lib/pio.frt $(FS_ROOT)/pio.frt
+	cp $(AMFORTH)/lib/pico2-dma.frt $(FS_ROOT)/dma.frt
+	cp $(AMFORTH)/lib/cyw-pio.frt $(FS_ROOT)/cyw-pio.frt
 	cp $(DEMO_SRC) $(FS_ROOT)/demo.frt
 	cp $(AMFORTH)/lib/pico2w-boot.frt $(FS_ROOT)/boot.frt
 
