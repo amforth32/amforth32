@@ -2,13 +2,15 @@
 \ Needs the file system words of the core (fs.* tar.*) and fat.start /
 \ fat.end (words/fat.s, FATFLASH in pico2.ld).
 \
-\ The FAT is a second backend under the fs words, through fs.frt's eleven
-\ format hooks: fs.use-fat points them at tar + FAT, fs.use-tar back at the
-\ tar alone. A walk goes through the tar entries, then the FAT entries;
-\ fs.find takes the last match, so a FAT file hides a tar file of the same
-\ name. fs.include, fs.cat, fs.dir and fs.boot see both. fs.dir (the
-\ eleventh hook) lists both through fat+dir; fat.dir lists the FAT alone
-\ (size, date, time, name), tar.dir the tar alone.
+\ The FAT is a backend under the fs words, through fs.frt's eleven format
+\ hooks: fs.use-fat points them at the FAT alone, fs.use-tar+fat at tar +
+\ FAT, fs.use-tar (lib/fs-tar.frt) at the tar alone. fs.use-boot picks at
+\ power-up (the pico2 turnkey, before fs.boot): the FAT alone if it holds
+\ boot.frt, else the tar. Under tar + FAT a walk goes through the tar
+\ entries, then the FAT entries; fs.find takes the last match, so a FAT
+\ file hides a tar file of the same name; fs.dir lists both through
+\ fat+dir. fat.dir lists the FAT alone (size, date, time, name), tar.dir
+\ the tar alone.
 \
 \ The FAT area holds standard FAT12 in 4K sectors (mtools reads and writes
 \ it: make fat-img / fat-flash / fat-get):
@@ -21,14 +23,15 @@
 \ only if its clusters are contiguous, so it is an addr len in flash like
 \ a tar file; files the board writes always are.
 \
-\ Writing (fat.save, fat.delete; fs.add under fs.use-fat): the data goes to
+\ Writing (fat.save, fat.delete; fs.add on the FAT): the data goes to
 \ a free run of clusters first, then the new directory page is committed:
 \ copied to the journal, the flag set, the directory page rewritten, the FAT
 \ rebuilt from the directory (every file is contiguous, so the FAT follows
 \ from the start clusters and sizes), the flag erased. fat.mend (run by
-\ fs.use-fat) finishes a commit a power cut stopped: flag set, the journal
-\ to the directory, the FAT rebuilt. So a cut leaves the old or the new
-\ state. Writing is refused while a file from the PC is not contiguous.
+\ fs.use-fat and fs.use-tar+fat) finishes a commit a power cut stopped:
+\ flag set, the journal to the directory, the FAT rebuilt. So a cut leaves
+\ the old or the new state. Writing is refused while a file from the PC is
+\ not contiguous.
 
 \ --- layout ---
 
@@ -443,7 +446,7 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
     then r> drop
     fs.next
   repeat ;
-: fs.use-fat ( -- )               \ the fs words on tar + FAT (fs.use-tar: tar alone)
+: fs.use-tar+fat ( -- )           \ the fs words on tar + FAT (fs.use-fat: FAT alone)
   fat.mend
   ['] fat+dir is fs.dir
   ['] tar.valid? is fs.valid?
@@ -456,17 +459,48 @@ $31544146 constant fat.magic       \ "FAT1": the journal flag is set
   ['] fat.free is fs.free
   ['] tar.bad? is fs.bad
   ['] fat+check is fs.check ;
-: tar.dir ( -- )                  \ the tar files alone
-  ['] fs.first defer@ ['] fat+first = fs.use-tar fs.dir if fs.use-fat then ;
 
-\ --- the second boot stage ---
+\ --- the FAT alone under the fs hooks ---
+
+: fat.add ( addr len c-addr u -- ) \ to the FAT; a whiteout deletes the file
+  dup 4 > if over 4 fs.wh compare 0= if
+    4 /string 2dup fat.find if fat.delete else 2drop then 2drop exit
+  then then fat.save ;
+: fat.bad? ( -- 0 ) 0 ;            \ fs.bad: a FAT walk stops at no damaged block
+: fs.use-fat ( -- )               \ the fs words on the FAT alone
+  fat.mend
+  ['] fat.dir is fs.dir
+  ['] fat.valid? is fs.valid?
+  ['] fat.first is fs.first
+  ['] fat.next is fs.next
+  ['] fat.name is fs.name
+  ['] fat.data is fs.data
+  ['] fat.add is fs.add
+  ['] fat.format is fs.format
+  ['] fat.free is fs.free
+  ['] fat.bad? is fs.bad
+  ['] fat.check is fs.check ;
+: tar.dir ( -- )                  \ the tar files alone, then the hooks as they were
+  ['] fs.first defer@ fs.use-tar fs.dir
+  dup ['] fat+first = if fs.use-tar+fat then
+  ['] fat.first = if fs.use-fat then ;
+
+\ --- the boot ---
+
+\ fs.use-boot, in the pico2 turnkey before fs.boot: the FAT alone if it
+\ holds boot.frt, else the tar (whose boot.frt ends with fs.fat-boot).
+: fs.use-boot ( -- )
+  fat.mend s" boot.frt" fat.find if fs.use-fat else fs.use-tar then ;
 
 \ The tar boot.frt ends with fs.fat-boot: the FAT files join the fs words
 \ and the FAT boot.frt, if there is one, runs (caught). fs.included finds
 \ the FAT copy (the last match), so the tar boot.frt is not run again.
+\ Booted from the FAT alone (fs.use-boot), fs.fat-boot does nothing: one
+\ boot.frt serves both.
 0 value fat.booting                \ fs.fat-boot runs once at a time
-: fs.fat-boot ( -- )              \ fs.use-fat, then boot.frt from the FAT
-  fs.use-fat fat.booting if exit then
+: fs.fat-boot ( -- )              \ fs.use-tar+fat, then boot.frt from the FAT
+  ['] fs.first defer@ ['] fat.first = if exit then
+  fs.use-tar+fat fat.booting if exit then
   s" boot.frt" fat.find 0= if exit then
   true to fat.booting
   s" boot.frt" ['] fs.included catch

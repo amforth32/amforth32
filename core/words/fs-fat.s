@@ -1,4 +1,4 @@
-# transpiling lib/fs-fat.frt on 2026/12/16 08:03:35
+# transpiling lib/fs-fat.frt on 2026/12/16 09:07:59
 # Hand edits after transpiling (redo them after any new transpile; the
 # transpiler wrote none of these):
 # - the six buffer: words: VARIABLE -> NVARIABLE with the cell count
@@ -6,19 +6,21 @@
 #   fat.nb 65 (#260 bytes), fat.buf 1024 (flash.page, 4096 bytes),
 #   fat.bb 64 (#256), fat.map 32 (#128), fat.n83 3 (#11), fat.lb 65 (#260)
 # Pico 2 only (fat.start, flash.program): included by rv and arm
-# mcu/pico2/dict_mcu.inc after fslib.s and fat.s.
+# mcu/pico2/dict_mcu.inc after fslib.s, fs-tar.s and fat.s.
 
 # fs-fat.frt: a small FAT beside the tar file system (plan: common/fat.md).
 # Needs the file system words of the core (fs.* tar.*) and fat.start /
 # fat.end (words/fat.s, FATFLASH in pico2.ld).
 # 
-# The FAT is a second backend under the fs words, through fs.frt's eleven
-# format hooks: fs.use-fat points them at tar + FAT, fs.use-tar back at the
-# tar alone. A walk goes through the tar entries, then the FAT entries;
-# fs.find takes the last match, so a FAT file hides a tar file of the same
-# name. fs.include, fs.cat, fs.dir and fs.boot see both. fs.dir (the
-# eleventh hook) lists both through fat+dir; fat.dir lists the FAT alone
-# (size, date, time, name), tar.dir the tar alone.
+# The FAT is a backend under the fs words, through fs.frt's eleven format
+# hooks: fs.use-fat points them at the FAT alone, fs.use-tar+fat at tar +
+# FAT, fs.use-tar (lib/fs-tar.frt) at the tar alone. fs.use-boot picks at
+# power-up (the pico2 turnkey, before fs.boot): the FAT alone if it holds
+# boot.frt, else the tar. Under tar + FAT a walk goes through the tar
+# entries, then the FAT entries; fs.find takes the last match, so a FAT
+# file hides a tar file of the same name; fs.dir lists both through
+# fat+dir. fat.dir lists the FAT alone (size, date, time, name), tar.dir
+# the tar alone.
 # 
 # The FAT area holds standard FAT12 in 4K sectors (mtools reads and writes
 # it: make fat-img / fat-flash / fat-get):
@@ -31,14 +33,15 @@
 # only if its clusters are contiguous, so it is an addr len in flash like
 # a tar file; files the board writes always are.
 # 
-# Writing (fat.save, fat.delete; fs.add under fs.use-fat): the data goes to
+# Writing (fat.save, fat.delete; fs.add on the FAT): the data goes to
 # a free run of clusters first, then the new directory page is committed:
 # copied to the journal, the flag set, the directory page rewritten, the FAT
 # rebuilt from the directory (every file is contiguous, so the FAT follows
 # from the start clusters and sizes), the flag erased. fat.mend (run by
-# fs.use-fat) finishes a commit a power cut stopped: flag set, the journal
-# to the directory, the FAT rebuilt. So a cut leaves the old or the new
-# state. Writing is refused while a file from the PC is not contiguous.
+# fs.use-fat and fs.use-tar+fat) finishes a commit a power cut stopped:
+# flag set, the journal to the directory, the FAT rebuilt. So a cut leaves
+# the old or the new state. Writing is refused while a file from the PC is
+# not contiguous.
 
 # --- layout ---
 
@@ -1384,9 +1387,9 @@ COLON "fat+dir", FATPLUSDIR /* ( -- ) fs.dir on tar + FAT: fs.list passes fs.nam
 2:  .word XT_EXIT
 END FATPLUSDIR
 # =====================================================================================
-# : fs.use-fat ( -- )               \ the fs words on tar + FAT (fs.use-tar: tar alone)
+# : fs.use-tar+fat ( -- )           \ the fs words on tar + FAT (fs.use-fat: FAT alone)
 # =====================================================================================
-COLON "fs.use-fat", FSDOTUSEMINUSFAT /* ( -- ) the fs words on tar + FAT (fs.use-tar: tar alone) */
+COLON "fs.use-tar+fat", FSDOTUSEMINUSTARPLUSFAT /* ( -- ) the fs words on tar + FAT (fs.use-fat: FAT alone) */
     # fat.mend
     .word XT_FATDOTMEND
     # ['] fat+dir is fs.dir
@@ -1411,17 +1414,89 @@ COLON "fs.use-fat", FSDOTUSEMINUSFAT /* ( -- ) the fs words on tar + FAT (fs.use
     .word XT_DOXLITERAL, XT_TARDOTBADQ, XT_DOXLITERAL, XT_FSDOTBAD, XT_DEFER_STORE
     # ['] fat+check is fs.check ;
     .word XT_DOXLITERAL, XT_FATPLUSCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE, XT_EXIT
+END FSDOTUSEMINUSTARPLUSFAT
+
+# --- the FAT alone under the fs hooks ---
+
+# ================================================================================
+# : fat.add ( addr len c-addr u -- ) \ to the FAT; a whiteout deletes the file
+# ================================================================================
+COLON "fat.add", FATDOTADD /* ( addr len c-addr u -- ) to the FAT; a whiteout deletes the file */
+    # dup 4 > if over 4 fs.wh compare 0= if
+    .word XT_DUP, XT_FOUR, XT_GREATER, XT_DOCONDBRANCH, 1f, XT_OVER, XT_FOUR, XT_FSDOTWH, XT_COMPARE, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f
+    # 4 /string 2dup fat.find if fat.delete else 2drop then 2drop exit
+    .word XT_FOUR, XT_SLASHSTRING, XT_2DUP, XT_FATDOTFIND, XT_DOCONDBRANCH, 2f, XT_FATDOTDELETE, XT_DOBRANCH, 3f
+2:  .word XT_2DROP
+3:  .word XT_2DROP, XT_FINISH
+    # then then fat.save ;
+1:  .word XT_FATDOTSAVE, XT_EXIT
+END FATDOTADD
+# =================================================================================
+# : fat.bad? ( -- 0 ) 0 ;            \ fs.bad: a FAT walk stops at no damaged block
+# =================================================================================
+COLON "fat.bad?", FATDOTBADQ
+.word XT_ZERO, XT_EXIT
+END FATDOTBADQ
+# ================================================================================
+# : fs.use-fat ( -- )               \ the fs words on the FAT alone
+# ================================================================================
+COLON "fs.use-fat", FSDOTUSEMINUSFAT /* ( -- ) the fs words on the FAT alone */
+    # fat.mend
+    .word XT_FATDOTMEND
+    # ['] fat.dir is fs.dir
+    .word XT_DOXLITERAL, XT_FATDOTDIR, XT_DOXLITERAL, XT_FSDOTDIR, XT_DEFER_STORE
+    # ['] fat.valid? is fs.valid?
+    .word XT_DOXLITERAL, XT_FATDOTVALIDQ, XT_DOXLITERAL, XT_FSDOTVALIDQ, XT_DEFER_STORE
+    # ['] fat.first is fs.first
+    .word XT_DOXLITERAL, XT_FATDOTFIRST, XT_DOXLITERAL, XT_FSDOTFIRST, XT_DEFER_STORE
+    # ['] fat.next is fs.next
+    .word XT_DOXLITERAL, XT_FATDOTNEXT, XT_DOXLITERAL, XT_FSDOTNEXT, XT_DEFER_STORE
+    # ['] fat.name is fs.name
+    .word XT_DOXLITERAL, XT_FATDOTNAME, XT_DOXLITERAL, XT_FSDOTNAME, XT_DEFER_STORE
+    # ['] fat.data is fs.data
+    .word XT_DOXLITERAL, XT_FATDOTDATA, XT_DOXLITERAL, XT_FSDOTDATA, XT_DEFER_STORE
+    # ['] fat.add is fs.add
+    .word XT_DOXLITERAL, XT_FATDOTADD, XT_DOXLITERAL, XT_FSDOTADD, XT_DEFER_STORE
+    # ['] fat.format is fs.format
+    .word XT_DOXLITERAL, XT_FATDOTFORMAT, XT_DOXLITERAL, XT_FSDOTFORMAT, XT_DEFER_STORE
+    # ['] fat.free is fs.free
+    .word XT_DOXLITERAL, XT_FATDOTFREE, XT_DOXLITERAL, XT_FSDOTFREE, XT_DEFER_STORE
+    # ['] fat.bad? is fs.bad
+    .word XT_DOXLITERAL, XT_FATDOTBADQ, XT_DOXLITERAL, XT_FSDOTBAD, XT_DEFER_STORE
+    # ['] fat.check is fs.check ;
+    .word XT_DOXLITERAL, XT_FATDOTCHECK, XT_DOXLITERAL, XT_FSDOTCHECK, XT_DEFER_STORE, XT_EXIT
 END FSDOTUSEMINUSFAT
-# ================================================================================
-# : tar.dir ( -- )                  \ the tar files alone
-# ================================================================================
-COLON "tar.dir", TARDOTDIR /* ( -- ) the tar files alone */
-    # ['] fs.first defer@ ['] fat+first = fs.use-tar fs.dir if fs.use-fat then ;
-    .word XT_DOXLITERAL, XT_FSDOTFIRST, XT_DEFER_FETCH, XT_DOXLITERAL, XT_FATPLUSFIRST, XT_EQUAL, XT_FSDOTUSEMINUSTAR, XT_FSDOTDIR, XT_DOCONDBRANCH, 1f, XT_FSDOTUSEMINUSFAT
-1:  .word XT_EXIT
+# ====================================================================================
+# : tar.dir ( -- )                  \ the tar files alone, then the hooks as they were
+# ====================================================================================
+COLON "tar.dir", TARDOTDIR /* ( -- ) the tar files alone, then the hooks as they were */
+    # ['] fs.first defer@ fs.use-tar fs.dir
+    .word XT_DOXLITERAL, XT_FSDOTFIRST, XT_DEFER_FETCH, XT_FSDOTUSEMINUSTAR, XT_FSDOTDIR
+    # dup ['] fat+first = if fs.use-tar+fat then
+    .word XT_DUP, XT_DOXLITERAL, XT_FATPLUSFIRST, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_FSDOTUSEMINUSTARPLUSFAT
+1: 
+    # ['] fat.first = if fs.use-fat then ;
+    .word XT_DOXLITERAL, XT_FATDOTFIRST, XT_EQUAL, XT_DOCONDBRANCH, 2f, XT_FSDOTUSEMINUSFAT
+2:  .word XT_EXIT
 END TARDOTDIR
 
-# --- the second boot stage ---
+# --- the boot ---
+
+# ================================================================================
+# : fs.use-boot ( -- )
+# ================================================================================
+COLON "fs.use-boot", FSDOTUSEMINUSBOOT
+/*
+   fs.use-boot, in the pico2 turnkey before fs.boot: the FAT alone if it
+   holds boot.frt, else the tar (whose boot.frt ends with fs.fat-boot).
+*/
+    # fat.mend s" boot.frt" fat.find if fs.use-fat else fs.use-tar then ;
+    .word XT_FATDOTMEND
+    STRING "boot.frt"
+    .word XT_FATDOTFIND, XT_DOCONDBRANCH, 1f, XT_FSDOTUSEMINUSFAT, XT_DOBRANCH, 2f
+1:  .word XT_FSDOTUSEMINUSTAR
+2:  .word XT_EXIT
+END FSDOTUSEMINUSBOOT
 
 # ================================================================================
 # 0 value fat.booting                \ fs.fat-boot runs once at a time
@@ -1431,19 +1506,24 @@ VALUE "fat.booting", FATDOTBOOTING, 0x0
    The tar boot.frt ends with fs.fat-boot: the FAT files join the fs words
    and the FAT boot.frt, if there is one, runs (caught). fs.included finds
    the FAT copy (the last match), so the tar boot.frt is not run again.
+   Booted from the FAT alone (fs.use-boot), fs.fat-boot does nothing: one
+   boot.frt serves both.
 */
 END FATDOTBOOTING
 # ================================================================================
-# : fs.fat-boot ( -- )              \ fs.use-fat, then boot.frt from the FAT
+# : fs.fat-boot ( -- )              \ fs.use-tar+fat, then boot.frt from the FAT
 # ================================================================================
-COLON "fs.fat-boot", FSDOTFATMINUSBOOT /* ( -- ) fs.use-fat, then boot.frt from the FAT */
-    # fs.use-fat fat.booting if exit then
-    .word XT_FSDOTUSEMINUSFAT, XT_FATDOTBOOTING, XT_DOCONDBRANCH, 1f, XT_FINISH
+COLON "fs.fat-boot", FSDOTFATMINUSBOOT /* ( -- ) fs.use-tar+fat, then boot.frt from the FAT */
+    # ['] fs.first defer@ ['] fat.first = if exit then
+    .word XT_DOXLITERAL, XT_FSDOTFIRST, XT_DEFER_FETCH, XT_DOXLITERAL, XT_FATDOTFIRST, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_FINISH
 1: 
+    # fs.use-tar+fat fat.booting if exit then
+    .word XT_FSDOTUSEMINUSTARPLUSFAT, XT_FATDOTBOOTING, XT_DOCONDBRANCH, 2f, XT_FINISH
+2: 
     # s" boot.frt" fat.find 0= if exit then
     STRING "boot.frt"
-    .word XT_FATDOTFIND, XT_ZEROEQUAL, XT_DOCONDBRANCH, 2f, XT_FINISH
-2: 
+    .word XT_FATDOTFIND, XT_ZEROEQUAL, XT_DOCONDBRANCH, 3f, XT_FINISH
+3: 
     # true to fat.booting
     .word XT_TRUE, XT_DOTO, XT_FATDOTBOOTING
     # s" boot.frt" ['] fs.included catch
@@ -1452,8 +1532,8 @@ COLON "fs.fat-boot", FSDOTFATMINUSBOOT /* ( -- ) fs.use-fat, then boot.frt from 
     # false to fat.booting
     .word XT_FALSE, XT_DOTO, XT_FATDOTBOOTING
     # ?dup if ." FAT boot.frt failed: " . cr 2drop then ;
-    .word XT_QDUP, XT_DOCONDBRANCH, 3f
+    .word XT_QDUP, XT_DOCONDBRANCH, 4f
     STRING "FAT boot.frt failed: "
     .word XT_TYPE, XT_DOT, XT_CR, XT_2DROP
-3:  .word XT_EXIT
+4:  .word XT_EXIT
 END FSDOTFATMINUSBOOT

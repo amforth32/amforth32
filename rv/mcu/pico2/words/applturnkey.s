@@ -17,6 +17,10 @@ COLON "applturnkey", APPLTURNKEY /* ( -- ) default turnkey: console init and ban
      key wait below listens on USB too (core/words/usb-rp2350.s) */
   .word XT_USBDOTSTART
 
+  /* the file system for the boot: the FAT alone if it holds boot.frt,
+     else the tar (fs.use-boot, core/words/fs-fat.s) */
+  .word XT_FSDOTUSEMINUSBOOT
+
   /* boot.frt from the file system, unless a key within 2 s (words/fs-boot.s) */
   .word XT_FSDOTBOOT
 
