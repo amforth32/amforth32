@@ -242,6 +242,9 @@ endif
 # `WANT_IGNORECASE=1 make all` should do it.
 # Uses timeout command to terminate QEMU, because there is no way
 # to do it from the inside, i.e. from AmForth running in it.
+# So a run always lasts TIMEOUT, even when the tests are done sooner; keep it
+# well above what they need (the suite: about 11 s on RV, 12 s on ARM).
+# Another value: make test TEST=hld TIMEOUT=5s
 # WARNING: some of the tests can run destructive operations,
 # don't run against real MCUs without reviewing the tests.
 SKIP_OPTS := -w -E --no-line-commands -x assembler-with-cpp -DTARGET_$(TARGET)
@@ -251,7 +254,7 @@ endif
 SKIP := $(PP) $(SKIP_OPTS)
 QEMU_TESTS ?= $(QEMU) -display none -serial stdio
 ## Run standard tests, output failures and summarize the results (QEMU only)
-tests: TIMEOUT ?= 10s
+tests: TIMEOUT ?= 30s
 tests:
 	$(SKIP) -I $(AMFORTH) $(AMFORTH)/tests/tests.frt > build/tests.frt
 	cat build/tests.frt \
@@ -260,7 +263,7 @@ tests:
 	awk -f $(AMFORTH)/tests/results.awk
 
 ## Run test file $(TEST), output failures and summarize the results (QEMU only)
-test: TIMEOUT ?= 1s
+test: TIMEOUT ?= 30s
 test: TESTER ?= $(AMFORTH)/tests/tester.frt
 test:
 	@{ cat $(TESTER); \
