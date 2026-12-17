@@ -7,7 +7,7 @@
 \ machine n, 0-11 (PIO0 SM0-3, PIO1 SM0-3, PIO2 SM0-3):
 \   <pio init <wrap loop wrap> pio> name     name ( -- prog )
 \   name n sm.load   khz n sm.khz!   pin n sm.pins   n sm.go
-\   x n >sm   n sm> ( -- x )   name pio.see   n sm.?
+\   x n >sm   n sm> ( -- x )   pio.see name   n sm.?
 \ Instructions end with a comma, operands first, pioasm order reversed:
 \   1 pins set, #31 delay,   1 x out,   x if, ... else, ... then,
 \ Example, a square wave on GP13 (toggle13 at the end does it slowly):
@@ -360,7 +360,7 @@ $4000 constant join.get           \ RP2350: ... the SM reads (rxput, rxget,)
     7 of dup pio.d.set endof
   endcase
   dup pio.sd pio.dly ?dup if s"  [" pio.o pio.n s" ]" pio.o then ;
-: pio.see ( prog -- )             \ listing: addr word cycles instruction source
+: (pio.see) ( prog -- )           \ listing: addr word cycles instruction source
   dup @ >r dup pio.side to pio.ds
   cr r@ . ." instructions, wrap " dup cell+ @ . ." .. " dup 2 cells + @ .
   pio.ds $FF and if
@@ -379,6 +379,12 @@ $4000 constant join.get           \ RP2350: ... the SM reads (rxput, rxget,)
     dup if dup count type dup c@ 1+ + aligned then
     over 2 cells + @ i = if cr #17 spaces ." wrap>" then
   loop 2drop r> drop ;
+\ The name is not run to find out: words made by pio> have its does> part in
+\ their code field. pio.any is one to compare with.
+<pio nop, pio> pio.any
+: pio.prog? ( xt -- f ) @ ['] pio.any @ = ;
+: pio.see ( "name" -- )           \ list the program name
+  ' dup pio.prog? 0= if drop ." not a PIO program" cr exit then execute (pio.see) ;
 
 \ --- state machine registers ---------------------------------------------
 \ n is 0-11, PIO0 SM0-3, PIO1 SM0-3, PIO2 SM0-3
