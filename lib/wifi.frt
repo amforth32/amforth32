@@ -21,6 +21,8 @@
 \ Joining follows embassy-rs cyw43 control.rs (join, wait_for_join).
 \ Uses task 3 as the access point does: one of the two at a time.
 
+[defined] cyw.wl.up 0= [if] fs.include cyw.frt [then]
+
 \ --- state ---
 
 #36 buffer: wifi.name             \ the network: length, 32 characters
@@ -38,6 +40,7 @@ variable wifi.dropped             \ IPv4 / ARP frames that found the queue full
 #6144 buffer: wifi.fq             \ 4 slots
 variable wifi.fin                 \ frames put in the queue
 variable wifi.fout                \ and taken out
+variable wifi.held                \ turns of the task with the queue full
 variable wifi.sa                  \ the frame to send: address
 variable wifi.sn                  \ and length
 
@@ -127,10 +130,16 @@ variable wifi.sn                  \ and length
   $40 wifi.evb 9 + c!
   wifi.evb #28 s" bsscfg:event_msgs" cyw.wifi.iovar! cyw.wl.ok ;
 
-: (wifi.poll) ( -- )              \ read every frame waiting
-  cyw.up? 0= if exit then begin cyw.wifi.recv while wifi.frame repeat ;
+: wifi.hold? ( -- f )            \ queue full: leave the rest in the chip
+  wifi.fin @ wifi.fout @ - 3 > wifi.held @ #20 < and ;
+\ Read the frames waiting, as long as the queue has room. Nobody takes them
+\ (no ip.frt): after 20 turns read all and drop them, for the events.
+: (wifi.poll) ( -- )
+  cyw.up? 0= if exit then
+  wifi.fin @ wifi.fout @ - 3 > if 1 wifi.held +! else 0 wifi.held ! then
+  begin wifi.hold? if exit then cyw.wifi.recv while wifi.frame repeat ;
 : wifi.task ( -- )                \ task 3, silent
-  begin ['] (wifi.poll) ['] cyw.locked catch if drop then #20 ms again ;
+  begin ['] (wifi.poll) ['] cyw.locked catch if drop then 5 ms again ;
 : wifi.task.on ( -- )
   ['] wifi.frame cyw.wifi.hook ! wifi.fin @ wifi.fout !
   cyw.wl.task# task.active? if exit then

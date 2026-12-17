@@ -1,7 +1,6 @@
 \ ip.frt: an IP address by DHCP, and answers to ping (Pico 2 W).
-\ Needs wifi.frt (and cyw.frt, compiled in or included first).
+\ Needs wifi.frt: loaded from the board's file system if it is not there.
 \
-\   fs.include wifi.frt
 \   fs.include ip.frt
 \   wifi.join
 \   ip.up              asks the router for an address, and keeps it
@@ -12,6 +11,8 @@
 \ If the network is lost the address goes; a new one is asked for after
 \ the next wifi.join. Addresses are one cell, 192.168.0.1 = $C0A80001.
 \ Not done: fragments, and asking if the address given is already in use.
+
+[defined] wifi.join 0= [if] fs.include wifi.frt [then]
 
 5 constant ip.task#
 $400B0028 constant ip.timer       \ TIMER0 of the RP2350, microseconds
@@ -40,6 +41,8 @@ variable ip.bad                   \ packets with a wrong length or checksum
 variable ip.p                     \ next byte in it
 variable ip.ob                    \ DHCP options received: start, end
 variable ip.oe
+variable ip.tcp                   \ xt ( a n -- ) for TCP packets, 0: none (tcp.frt)
+variable ip.poll                  \ xt ( -- ) run by the task at each turn, 0: none
 
 0 constant ip.s.off
 1 constant ip.s.discover
@@ -201,6 +204,10 @@ create ip.all $FF c, $FF c, $FF c, $FF c, $FF c, $FF c, 0 c, 0 c,
       over #30 + cyw.wifi.b@ ip.addr @ = ip.addr @ 0<> and
       if ip.echo else 2drop then
     endof
+    6 of
+      over #30 + cyw.wifi.b@ ip.addr @ = ip.addr @ 0<> and ip.tcp @ 0<> and
+      if ip.tcp @ execute else 2drop then
+    endof
     #17 of ip.udp endof
     >r 2drop r>
   endcase ;
@@ -215,7 +222,7 @@ create ip.all $FF c, $FF c, $FF c, $FF c, $FF c, $FF c, 0 c, 0 c,
   4 0 do
     wifi.recv ?dup 0= if leave then
     ['] ip.frame catch if 2drop then wifi.next
-  loop ip.timers ;
+  loop ip.timers ip.poll @ ?dup if execute then ;
 : ip.task ( -- ) begin ['] ip.step catch drop 5 ms again ; \ silent
 
 \ --- words to type ---
