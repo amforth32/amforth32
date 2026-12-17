@@ -5,9 +5,9 @@
 \ arm/ or rv/mcu/pico2/Makefile): the CYW43439 files and their licence
 \ (from toolchain/cyw43-firmware, git-ignored, as make fs-root takes them), the
 \ drivers, the PIO libraries and the editor (pio.frt, dma.frt, cyw-pio.frt,
-\ fe.frt: not loaded at boot), demo.frt and boot.frt. #fsformat empties the FAT first. Paths
-\ are relative to lib/ (the shell works in this file's directory). About
-\ 340K: a minute and a half over USB.
+\ fe.frt: not loaded at boot), demo.frt and boot.frt. #fsformat empties the
+\ FAT first. Paths are relative to lib/ (the shell works in this file's
+\ directory). About 340K: a minute and a half over USB.
 \ The files go to the FAT (the fs hooks, lib/fs.frt; fs.use-boot points
 \ them at the FAT). To keep other files, leave #fsformat out: #fsappend
 \ replaces a file of the same name, as long as there is room (fs.free).
@@ -25,7 +25,7 @@
 #fsappend ./pico2-dma.frt dma.frt
 #fsappend ./cyw-pio.frt cyw-pio.frt
 #fsappend ./fe.frt fe.frt
-#fsappend ./pico2w-demo.frt demo.frt
+#fsappend ./pico2w-demo-lite.frt demo.frt
 #fsappend ./pico2w-boot.frt boot.frt
 fs.check
 fs.dir

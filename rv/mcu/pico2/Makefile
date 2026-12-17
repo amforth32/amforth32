@@ -94,13 +94,14 @@ FATFLASH_SIZE := 0x100000
 # lib/cyw-pio.frt as cyw-pio.frt (the PIO libraries: not loaded at boot),
 # lib/fe.frt as fe.frt (the file editor: not loaded at boot),
 # DEMO_SRC as demo.frt (what the board does at power-up; default
-# lib/pico2w-demo.frt) and lib/pico2w-boot.frt as boot.frt (run at
+# lib/pico2w-demo-lite.frt, the LED; with Bluetooth, temperature and Wi-Fi:
+# lib/pico2w-demo-full.frt) and lib/pico2w-boot.frt as boot.frt (run at
 # power-up), assembled in FS_ROOT by fs-root. Other contents: FAT_DIR, below.
 CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
 CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin \
 	LICENSE-permissive-binary-license-1.0.txt
 FS_ROOT := build/fsroot
-DEMO_SRC ?= $(AMFORTH)/lib/pico2w-demo.frt
+DEMO_SRC ?= $(AMFORTH)/lib/pico2w-demo-lite.frt
 
 ## Assemble the default file system contents in $(FS_ROOT)
 fs-root:

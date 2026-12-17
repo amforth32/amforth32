@@ -1,6 +1,7 @@
-\ pico2w-demo.frt: what the Pico 2 W does at power-up. make fs-img / uf2
-\ store it as demo.frt; boot.frt loads it and runs demo. Tailor it, or give
-\ another file: make uf2 DEMO_SRC=<file> (it must define demo).
+\ pico2w-demo-full.frt: the full power-up demo of the Pico 2 W (the default
+\ is pico2w-demo-lite.frt, the LED only). Stored as demo.frt by
+\ make uf2 DEMO_SRC=../../../lib/pico2w-demo-full.frt; boot.frt loads it and
+\ runs demo.
 \
 \ Task slots (TASKN 8):
 \   0  operator      the prompt (UART and USB)
