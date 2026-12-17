@@ -66,6 +66,11 @@ variable tcp.last                 \ ip.timer when data was last sent
 variable tcp.stuck                \ true: output dropped, the ring is full
 variable tcp.resent               \ timeouts, all connections
 
+\ another server on other ports (http.frt), 0: none
+variable tcp.more                 \ xt ( -- ), a segment is in tcp.a tcp.d ...
+variable tcp.more-turn            \ xt ( -- ), at each turn of the ip task
+variable tcp.prompt               \ true: the prompt is on port 23
+
 : tcp.min ( n n -- n ) min 0 max ;
 : tcp.free ( -- n ) tcp.size tcp.ri @ tcp.ro @ - - ;
 : tcp.late? ( t us -- f ) ip.timer @ rot - u< ; \ more than us since t
@@ -178,7 +183,10 @@ variable tcp.ak                   \ acknowledge number
 
 : tcp.in ( a n -- )               \ a TCP packet for us
   tcp.parse 0= if 1 ip.bad +! exit then
-  tcp.a @ #36 + cyw.wifi.bh@ tcp.port <> if tcp.refuse exit then
+  tcp.a @ #36 + cyw.wifi.bh@ tcp.port <> if
+    tcp.more @ ?dup if execute else tcp.refuse then exit
+  then
+  tcp.prompt @ 0= if tcp.refuse exit then
   2 tcp.flag? if $14 tcp.flag? 0= if tcp.syn then exit then
   tcp.mine? 0= if tcp.refuse exit then
   4 tcp.flag? if tcp.sq @ tcp.rcv @ = if tcp.close then exit then
@@ -222,6 +230,11 @@ variable tcp.ak                   \ acknowledge number
   tcp.push
   tcp.free tcp.adv @ tcp.rcv @ - - tcp.size 2/ < 0= if true tcp.ackdue ! then
   tcp.ackdue @ if tcp.ack then ;
+: tcp.step ( -- ) tcp.turn tcp.more-turn @ ?dup if execute then ;
+: tcp.hook ( -- )                 \ on the ip task while somebody needs it
+  tcp.prompt @ tcp.more @ or if
+    ['] tcp.in ip.tcp ! ['] tcp.step ip.poll !
+  else 0 ip.tcp ! 0 ip.poll ! then ;
 
 \ --- the prompt ---
 
@@ -264,7 +277,7 @@ variable tcp.s-emit
   tcp.close
   ['] key? defer@ tcp.s-key? ! ['] key defer@ tcp.s-key !
   ['] emit defer@ tcp.s-emit !
-  ['] tcp.in ip.tcp ! ['] tcp.turn ip.poll !
+  true tcp.prompt ! tcp.hook
   ['] tcp.op-key? is key? ['] tcp.op-key is key ['] tcp.op-emit is emit tcp. ;
 : tcp.down ( -- )
   tcp.on? 0= if exit then
@@ -272,4 +285,4 @@ variable tcp.s-emit
     true tcp.fin ! #200 0 do tcp.state @ tcp.s.listen = if leave then #10 ms loop
   then
   tcp.s-emit @ is emit tcp.s-key @ is key tcp.s-key? @ is key?
-  0 ip.tcp ! 0 ip.poll ! tcp.close ;
+  false tcp.prompt ! tcp.hook tcp.close ;
