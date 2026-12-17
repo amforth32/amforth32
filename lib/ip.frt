@@ -43,6 +43,12 @@ variable ip.ob                    \ DHCP options received: start, end
 variable ip.oe
 variable ip.tcp                   \ xt ( a n -- ) for TCP packets, 0: none (tcp.frt)
 variable ip.poll                  \ xt ( -- ) run by the task at each turn, 0: none
+variable ip.uin                   \ xt ( a n -- ) for UDP, n bytes of data at a + 42
+variable ip.uturn                 \ as ip.poll, for who uses UDP (ntp.frt)
+variable ip.hop                   \ where ip.route sends: the router or a neighbour
+variable ip.hop?                  \ true: its hardware address is known
+variable ip.asked-hop             \ ip.timer when we asked for it
+8 buffer: ip.hopmac
 
 0 constant ip.s.off
 1 constant ip.s.discover
@@ -82,11 +88,35 @@ create ip.all $FF c, $FF c, $FF c, $FF c, $FF c, $FF c, 0 c, 0 c,
   over $0806 ip.frame! rot
   1 ip.h, $0800 ip.h, $0604 ip.h, ip.h,
   ip.me ip.mac, ip.addr @ ip.w, swap ip.mac, ip.w, ip.send ;
+: ip.heard ( a -- )               \ an ARP answer from ip.hop?
+  dup #20 + cyw.wifi.bh@ 2 = over #28 + cyw.wifi.b@ ip.hop @ = and if
+    #22 + ip.hopmac 6 move true ip.hop? !
+  else drop then ;
 : ip.arp ( a n -- )
-  drop dup #20 + cyw.wifi.bh@ 1 = ip.addr @ 0<> and
+  drop dup ip.heard dup #20 + cyw.wifi.bh@ 1 = ip.addr @ 0<> and
   over #38 + cyw.wifi.b@ ip.addr @ = and if
     2 swap dup #22 + swap #28 + cyw.wifi.b@ ip.arp!
   else drop then ;
+
+\ --- sending UDP, only in the ip task ---
+\ dst ip.route if dst sport dport ip.udp< ip.b, ip.h, ip.w, ... ip.udp> then
+: ip.route ( dst -- f )           \ true: ready; false: asked, try again later
+  dup ip.addr @ xor ip.mask @ and if drop ip.router @ then
+  dup ip.hop @ = if
+    ip.hop? @ if drop true exit then
+    ip.timer @ ip.asked-hop @ - #500000 u< if drop false exit then
+  then
+  dup ip.hop ! false ip.hop? ! ip.timer @ ip.asked-hop !
+  1 ip.all rot ip.arp! false ;
+: ip.udp< ( dst sport dport -- )
+  ip.hopmac $0800 ip.frame!
+  $4500 ip.h, 0 ip.h, ip.timer @ $FFFF and ip.h, $4000 ip.h, $4011 ip.h, 0 ip.h,
+  ip.addr @ ip.w, rot ip.w, swap ip.h, ip.h, 0 ip.w, ;
+: ip.udp> ( -- )                  \ lengths and checksums, send
+  ip.p @ ip.tx #34 + - dup ip.tx #38 + ip.h! dup #20 + ip.tx #16 + ip.h!
+  ip.tx #14 + #20 ip.check ip.tx #24 + ip.h!
+  dup #17 + ip.tx #26 + 8 ip.sum ip.tx #34 + rot ip.sum
+  ip.fold $FFFF xor ?dup 0= if $FFFF then ip.tx #40 + ip.h! ip.send ;
 
 \ --- DHCP ---
 
@@ -106,7 +136,7 @@ create ip.all $FF c, $FF c, $FF c, $FF c, $FF c, $FF c, 0 c, 0 c,
   #12 ip.b, 6 ip.b, s" pico2w" ip.p @ swap move 6 ip.p +! #255 ip.b,
   ip.tx #342 + ip.p ! ip.sec @ ip.asked ! ip.send ;
 : ip.restart ( -- )               \ no address: start from the beginning
-  0 ip.addr ! ip.s.discover ip.state ! ip.sec @ ip.due !
+  0 ip.addr ! false ip.hop? ! ip.s.discover ip.state ! ip.sec @ ip.due !
   ip.timer @ ip.me 2 + cyw.wifi.b@ xor ip.xid ! ;
 
 : ip.opt ( code -- a n | 0 )      \ find an option in the answer
@@ -181,18 +211,24 @@ create ip.all $FF c, $FF c, $FF c, $FF c, $FF c, $FF c, 0 c, 0 c,
   0 ip.tx #34 + ip.h! 0 ip.tx #36 + ip.h!
   ip.tx #34 + r@ #34 - ip.check ip.tx #36 + ip.h!
   ip.tx r> + ip.p ! ip.send 1 ip.pings +! ;
-: ip.udp ( a n -- )               \ only DHCP answers so far
-  dup #42 < if 2drop exit then
-  over #34 + cyw.wifi.bh@ #67 = 2 pick #36 + cyw.wifi.bh@ #68 = and 0= if
-    2drop exit
-  then
+: ip.dhcp? ( a -- f )             \ from a DHCP server to us
+  dup #34 + cyw.wifi.bh@ #67 = swap #36 + cyw.wifi.bh@ #68 = and ;
+: ip.udp? ( a n -- a u f )        \ u: bytes of data; false: damaged
   over #38 + cyw.wifi.bh@ ( a n u ) \ UDP length
-  swap #34 - over < over 8 < or if 2drop 1 ip.bad +! exit then
+  swap #34 - over < over 8 < or if drop 0 false exit then
   over #40 + cyw.wifi.bh@ if
     2dup dup #17 + 2 pick #26 + 8 ip.sum -rot swap #34 + swap ip.sum
-    ip.fold $FFFF <> if 2drop 1 ip.bad +! exit then
+    ip.fold $FFFF <> if drop 0 false exit then
+  then 8 - true ;
+: ip.udp ( a n -- )               \ DHCP, or whoever set ip.uin
+  dup #42 < if 2drop exit then
+  over #30 + cyw.wifi.b@ ip.addr @ = ip.uin @ 0<> and 2 pick ip.dhcp? or 0= if
+    2drop exit
   then
-  8 - swap #42 + swap ip.dhcp ;
+  ip.udp? 0= if 2drop 1 ip.bad +! exit then
+  over ip.dhcp? if swap #42 + swap ip.dhcp else
+    ip.uin @ ?dup if execute else 2drop then
+  then ;
 : ip.v4 ( a n -- )
   over #14 + c@ $45 <> if 2drop exit then
   over #20 + cyw.wifi.bh@ $3FFF and if 2drop exit then
@@ -222,7 +258,7 @@ create ip.all $FF c, $FF c, $FF c, $FF c, $FF c, $FF c, 0 c, 0 c,
   4 0 do
     wifi.recv ?dup 0= if leave then
     ['] ip.frame catch if 2drop then wifi.next
-  loop ip.timers ip.poll @ ?dup if execute then ;
+  loop ip.timers ip.uturn @ ?dup if execute then ip.poll @ ?dup if execute then ;
 : ip.task ( -- ) begin ['] ip.step catch drop 5 ms again ; \ silent
 
 \ --- words to type ---
