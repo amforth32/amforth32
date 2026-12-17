@@ -1,10 +1,15 @@
-\ wifi.frt: join a WPA2 network as a client (Pico 2 W). No IP yet.
+\ wifi.frt: join a WPA2 network as a client (Pico 2 W), and send and
+\ receive Ethernet frames on it. No IP here.
 \ Needs cyw.frt (compiled in, or fs.include cyw.frt first).
 \
 \   fs.include wifi.frt
 \   wifi.join          asks for the network and its password, then joins
 \   wifi.              joined or not, and how well it is received
 \   wifi.leave
+\
+\ For programs: wifi.send a frame; wifi.recv the oldest frame waiting, then
+\ wifi.next to let it go. Frames start with the Ethernet header (to, from,
+\ type). Only IPv4 and ARP are kept, up to 4; more are counted as dropped.
 \
 \ THE PASSWORD IS NEVER STORED, AND NEVER BELONGS IN A FILE. No word here
 \ takes it as a string, so no source, boot.frt or history can hold it.
@@ -26,7 +31,15 @@ variable wifi.status              \ status and reason of the event that set it
 variable wifi.reason
 variable wifi.linked              \ joined now
 variable wifi.lost                \ times the network was lost
-variable wifi.frames              \ data frames received (dropped: no IP)
+variable wifi.frames              \ data frames received, of any type
+variable wifi.sent                \ data frames sent
+variable wifi.dropped             \ IPv4 / ARP frames that found the queue full
+#1536 constant wifi.fsize         \ a queue slot: length, frame (1514 at most)
+#6144 buffer: wifi.fq             \ 4 slots
+variable wifi.fin                 \ frames put in the queue
+variable wifi.fout                \ and taken out
+variable wifi.sa                  \ the frame to send: address
+variable wifi.sn                  \ and length
 
 1 constant wifi.r.ok
 2 constant wifi.r.none
@@ -94,8 +107,16 @@ variable wifi.frames              \ data frames received (dropped: no IP)
   r@ #46 = over #32 + cyw.wifi.b@ 6 = and if true wifi.linked ! then
   r@ 5 = r@ 6 = or r@ #11 = or r@ #12 = or if wifi.gone then
   r> #16 = swap #26 + cyw.wifi.bh@ 1 and 0= and if wifi.gone then ;
+: wifi.slot ( n -- a ) 3 and wifi.fsize * wifi.fq + ;
+: wifi.take ( -- )                \ the data frame received, to the queue
+  1 wifi.frames +!
+  cyw.wifi.event cyw.wifi.rx# @ over cyw.wifi.rx - - ( a n )
+  dup #42 #1515 within 0= if 2drop exit then
+  over #12 + cyw.wifi.bh@ dup $0800 = swap $0806 = or 0= if 2drop exit then
+  wifi.fin @ wifi.fout @ - 3 > if 2drop 1 wifi.dropped +! exit then
+  wifi.fin @ wifi.slot 2dup ! cell+ swap move 1 wifi.fin +! ;
 : wifi.frame ( -- )
-  cyw.wifi.chan 2 = if 1 wifi.frames +! exit then
+  cyw.wifi.chan 2 = if wifi.take exit then
   cyw.wifi.chan 1 <> if exit then
   cyw.wifi.event dup #12 + cyw.wifi.bh@ $886C = if wifi.event else drop then ;
 : wifi.events ( -- )              \ 0 3 5 6 11 12 16 46, see embassy events.rs
@@ -111,9 +132,39 @@ variable wifi.frames              \ data frames received (dropped: no IP)
 : wifi.task ( -- )                \ task 3, silent
   begin ['] (wifi.poll) ['] cyw.locked catch if drop then #20 ms again ;
 : wifi.task.on ( -- )
-  ['] wifi.frame cyw.wifi.hook !
+  ['] wifi.frame cyw.wifi.hook ! wifi.fin @ wifi.fout !
   cyw.wl.task# task.active? if exit then
   ['] wifi.task cyw.wl.task# task! cyw.wl.task# +task multi ;
+
+\ --- frames in and out ---
+
+: wifi.recv ( -- a n | 0 )        \ the oldest frame waiting
+  wifi.fin @ wifi.fout @ = if 0 exit then
+  wifi.fout @ wifi.slot dup cell+ swap @ ;
+: wifi.next ( -- )                \ done with it
+  wifi.fin @ wifi.fout @ <> if 1 wifi.fout +! then ;
+: wifi.credit ( -- f )            \ as cyw.wifi.get-credit, but no frame is lost
+  #100 0 do
+    cyw.wifi.credit? if unloop true exit then
+    cyw.wifi.recv if wifi.frame then 1 ms
+  loop cyw.wifi.credit? ;
+\ SDPCM header (12 bytes, channel 2, data at 14), BDC header (4 bytes,
+\ version 2), the frame: embassy-rs cyw43 runner.rs
+: (wifi.send) ( -- f )
+  wifi.credit 0= if false exit then
+  wifi.sn @ #18 + >r
+  cyw.wifi.frame r@ 3 + -4 and 0 fill
+  r@ 0 cyw.wifi.h! r@ invert $FFFF and 2 cyw.wifi.h!
+  cyw.wifi.seq @ 4 cyw.wifi.c! 2 5 cyw.wifi.c! #14 7 cyw.wifi.c!
+  $20 #14 cyw.wifi.c!
+  wifi.sa @ cyw.wifi.frame #18 + wifi.sn @ move
+  cyw.wifi.seq @ 1+ $FF and cyw.wifi.seq !
+  r> 3 + -4 and >r true cyw.spi.f-wlan 0 r@ cyw.spi.cmd cyw.wifi.tx !
+  cyw.wifi.tx r> 2 rshift 1+ cyw.spi.tx cyw.spi.status !
+  1 wifi.sent +! true ;
+: wifi.send ( a n -- f )          \ 14 to 1514 bytes; false: not sent
+  wifi.linked @ 0= over #14 #1515 within 0= or if 2drop false exit then
+  wifi.sn ! wifi.sa ! ['] (wifi.send) cyw.locked ;
 
 \ --- join and leave ---
 
@@ -172,5 +223,5 @@ variable wifi.frames              \ data frames received (dropped: no IP)
 : wifi. ( -- )
   wifi.linked @ 0= if ." not joined" cr exit then
   ." joined " wifi.name cell+ wifi.name @ type
-  ." , signal " wifi.rssi . ." dBm, frames " wifi.frames @ .
-  ." , lost " wifi.lost @ . cr ;
+  ." , signal " wifi.rssi . ." dBm, frames in " wifi.frames @ . ." out " wifi.sent @ .
+  ." dropped " wifi.dropped @ . ." , network lost " wifi.lost @ . ." times" cr ;
