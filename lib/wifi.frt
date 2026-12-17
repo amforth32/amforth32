@@ -15,7 +15,8 @@
 \ takes it as a string, so no source, boot.frt or history can hold it.
 \ wifi.join reads it key by key without echo and gives it to the radio
 \ chip, then wipes it from the board's RAM (wifi.wipe). The chip keeps it
-\ while it has power; type it again after a power-up. Type it in a terminal
+\ while it has power, so a lost network is joined again without it
+\ (wifi.retry); type it again after a power-up. Type it in a terminal
 \ (screen, minicom), not through amforth-shell, which keeps a history.
 \
 \ Joining follows embassy-rs cyw43 control.rs (join, wait_for_join).
@@ -33,6 +34,10 @@ variable wifi.status              \ status and reason of the event that set it
 variable wifi.reason
 variable wifi.linked              \ joined now
 variable wifi.lost                \ times the network was lost
+variable wifi.auto                \ true: join again when lost; wifi.leave: false
+variable wifi.tried               \ wifi.us at the last try
+variable wifi.gap                 \ from there to the next, microseconds
+variable wifi.tries               \ tries to join again, in all
 variable wifi.frames              \ data frames received, of any type
 variable wifi.sent                \ data frames sent
 variable wifi.dropped             \ IPv4 / ARP frames that found the queue full
@@ -43,6 +48,8 @@ variable wifi.fout                \ and taken out
 variable wifi.held                \ turns of the task with the queue full
 variable wifi.sa                  \ the frame to send: address
 variable wifi.sn                  \ and length
+
+$400B0028 constant wifi.us         \ TIMER0 of the RP2350, microseconds
 
 1 constant wifi.r.ok
 2 constant wifi.r.none
@@ -138,8 +145,21 @@ variable wifi.sn                  \ and length
   cyw.up? 0= if exit then
   wifi.fin @ wifi.fout @ - 3 > if 1 wifi.held +! else 0 wifi.held ! then
   begin wifi.hold? if exit then cyw.wifi.recv while wifi.frame repeat ;
+: wifi.ask-in ( -- f )            \ ask the chip to join wifi.name
+  0 wifi.result ! 0 wifi.status ! 0 wifi.reason !
+  wifi.name #36 cyw.wlc.set-ssid cyw.wifi.set cyw.wifi.ioctl ;
+: wifi.retry ( -- )               \ lost: try after 1 s, then 8, 16, 32, 60 s apart
+  wifi.auto @ 0= wifi.linked @ or if
+    wifi.us @ wifi.tried ! #1000000 wifi.gap ! exit
+  then
+  wifi.us @ wifi.tried @ - wifi.gap @ u< if exit then
+  wifi.us @ wifi.tried ! wifi.gap @ 2* #8000000 max #60000000 min wifi.gap !
+  1 wifi.tries +! wifi.ask-in drop ;
 : wifi.task ( -- )                \ task 3, silent
-  begin ['] (wifi.poll) ['] cyw.locked catch if drop then 5 ms again ;
+  begin
+    ['] (wifi.poll) ['] cyw.locked catch if drop then
+    ['] wifi.retry catch drop 5 ms
+  again ;
 : wifi.task.on ( -- )
   ['] wifi.frame cyw.wifi.hook ! wifi.fin @ wifi.fout !
   cyw.wl.task# task.active? if exit then
@@ -182,7 +202,7 @@ variable wifi.sn                  \ and length
   cyw.wl.ap? abort" wifi: the access point is on (cyw.wl.ap.off)"
   cyw.wl.up ;
 : wifi.leave ( -- )
-  cyw.wl.up? 0= if exit then
+  false wifi.auto ! cyw.wl.up? 0= if exit then
   false wifi.linked ! cyw.wlc.disassoc cyw.wl.cmd ;
 : (wifi.key) ( -- f )             \ the password to the chip, then wiped
   wifi.pw #68 cyw.wlc.set-wsec-pmk cyw.wifi.set (cyw.wifi.ioctl) wifi.wipe ;
@@ -198,9 +218,7 @@ variable wifi.sn                  \ and length
   1 s" mfp" cyw.wl.u32!
   $80 cyw.wlc.set-wpa-auth cyw.wl.cmd! ;
 : wifi.go ( -- )                  \ start, and wait up to 15 s for the result
-  wifi.leave wifi.setup wifi.events
-  0 wifi.result ! 0 wifi.status ! 0 wifi.reason ! wifi.task.on
-  wifi.name #36 cyw.wlc.set-ssid cyw.wifi.set cyw.wifi.ioctl cyw.wl.ok
+  wifi.leave wifi.setup wifi.events wifi.task.on wifi.ask-in cyw.wl.ok
   #1500 0 do wifi.result @ if leave then #10 ms loop ;
 : wifi.why ( -- )
   wifi.result @ case
@@ -224,13 +242,17 @@ variable wifi.sn                  \ and length
   8 < if ." a password has 8 to 63 characters" cr false exit then true ;
 : (wifi.join) ( -- )
   wifi.radio wifi.typed 0= if ." not joined" cr exit then
-  wifi.go wifi.why wifi.result @ wifi.r.ok <> if wifi.leave then ;
+  wifi.go wifi.why
+  wifi.result @ wifi.r.ok = if true wifi.auto ! else wifi.leave then ;
 : wifi.join ( -- )                \ ask for network and password, join
   ['] (wifi.join) catch ['] wifi.wipe cyw.locked throw ;
 
 : wifi.rssi ( -- n ) cyw.wlc.get-rssi cyw.wl.cmd@ ; \ dBm, -30 strong, -80 weak
 : wifi. ( -- )
-  wifi.linked @ 0= if ." not joined" cr exit then
+  wifi.linked @ 0= if
+    ." not joined" wifi.auto @ if ." , trying again, " wifi.tries @ . ." tries" then
+    cr exit
+  then
   ." joined " wifi.name cell+ wifi.name @ type
   ." , signal " wifi.rssi . ." dBm, frames in " wifi.frames @ . ." out " wifi.sent @ .
   ." dropped " wifi.dropped @ . ." , network lost " wifi.lost @ . ." times" cr ;
