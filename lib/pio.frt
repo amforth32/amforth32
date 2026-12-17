@@ -1,6 +1,7 @@
 \ pio.frt: a PIO assembler and state machine words for the Raspberry Pi
 \ Pico 2 (RP2350). Same source on both cores.
-\ Needs gpio.frt (lib/pico2-gpio.frt) for gp and pin.func.
+\ Needs gpio.frt (lib/pico2-gpio.frt) for gp and pin.func: loaded from the
+\ board's file system if it is not there.
 \
 \ A program is assembled between <pio and pio>, then loaded on a state
 \ machine n, 0-11 (PIO0 SM0-3, PIO1 SM0-3, PIO2 SM0-3):
@@ -14,6 +15,8 @@
 \   sq 4 sm.load #1000 4 sm.khz! #13 4 sm.pins 4 sm.go
 \ Register offsets from the RP2040 / RP2350 PIO register map: to check
 \ against the RP2350 datasheet (plan step P0).
+
+[defined] gp 0= [if] fs.include gpio.frt [then]
 
 \ --- buffers and state ---------------------------------------------------
 $40020000 constant resets         \ RESETS; PIO0-2 are bits 11-13
