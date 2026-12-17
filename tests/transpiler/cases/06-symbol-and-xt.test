@@ -1,0 +1,56 @@
+=== Description ===
+Assembler symbol injection (symbol, symbol ... execute folding) and XT
+compilation hooks (['], to, is, [compile], compile,).
+
+=== Input ===
+10 value target-val
+defer target-def
+
+: sym-and-xt
+    symbol TEST_SYM +
+    symbol XT_LBRACKET execute
+    ['] dup execute
+    to target-val
+    ['] drop is target-def
+    [ ' swap compile, ] ;
+
+:immed bc-demo
+    [compile] if ;
+
+=== Expected ===
+# ================================================================================
+# 10 value target-val
+# ================================================================================
+VALUE "target-val", TARGETMINUSVAL, 0xA
+END TARGETMINUSVAL
+# ================================================================================
+# defer target-def
+# ================================================================================
+DEFER "target-def", TARGETMINUSDEF, 0
+END TARGETMINUSDEF
+
+# ================================================================================
+# : sym-and-xt
+# ================================================================================
+COLON "sym-and-xt", SYMMINUSANDMINUSXT
+    # symbol TEST_SYM +
+    .word XT_DOLITERAL, TEST_SYM, XT_PLUS
+    # symbol XT_LBRACKET execute
+    .word XT_LBRACKET
+    # ['] dup execute
+    .word XT_DOXLITERAL, XT_DUP, XT_EXECUTE
+    # to target-val
+    .word XT_DOTO, XT_TARGETMINUSVAL
+    # ['] drop is target-def
+    .word XT_DOXLITERAL, XT_DROP, XT_DOXLITERAL, XT_TARGETMINUSDEF, XT_DEFER_STORE
+    # [ ' swap compile, ] ;
+    .word XT_SWAP, XT_EXIT
+END SYMMINUSANDMINUSXT
+
+# ================================================================================
+# :immed bc-demo
+# ================================================================================
+IMMED "bc-demo", BCMINUSDEMO
+    # [compile] if ;
+    .word XT_COMPILE, XT_IF, XT_EXIT
+END BCMINUSDEMO

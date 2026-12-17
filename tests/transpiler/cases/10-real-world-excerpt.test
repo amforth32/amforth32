@@ -1,0 +1,65 @@
+=== Description ===
+Realistic multi-word module combining :~, constants, symbols, internal
+no-wordlist words (visible via tpile+'s nonly order), pass-through .if,
+and nested control flow.
+
+=== Input ===
+\ # SPDX-License-Identifier: GPL-3.0-only
+
+0 constant status.ready
+1 constant status.failed
+
+:~ task0-addr \# ( -- addr ) base address of task 0
+    symbol RAM_TASK0 ;
+
+: mark-failed \# ( addr -- ) mark task failed if non-zero
+    ?dup if
+{ .if WANT_TEST_FEATURE == 1 }
+        dup task0-addr = if
+            symbol ENTASK throw
+        then
+{ .endif }
+        status.failed swap symbol USER_STATUS + !
+    then ;
+
+=== Expected ===
+# SPDX-License-Identifier: GPL-3.0-only
+
+# ================================================================================
+# 0 constant status.ready
+# ================================================================================
+CONSTANT "status.ready", STATUSDOTREADY, 0x0
+END STATUSDOTREADY
+# ================================================================================
+# 1 constant status.failed
+# ================================================================================
+CONSTANT "status.failed", STATUSDOTFAILED, 0x1
+END STATUSDOTFAILED
+
+# ================================================================================
+# :~ task0-addr \# ( -- addr ) base address of task 0
+# ================================================================================
+NOCOLON "task0-addr", TASK0MINUSADDR /* ( -- addr ) base address of task 0 */
+    # symbol RAM_TASK0 ;
+    .word XT_DOLITERAL, RAM_TASK0, XT_EXIT
+END TASK0MINUSADDR
+
+# ================================================================================
+# : mark-failed \# ( addr -- ) mark task failed if non-zero
+# ================================================================================
+COLON "mark-failed", MARKMINUSFAILED /* ( addr -- ) mark task failed if non-zero */
+    # ?dup if
+    .word XT_QDUP, XT_DOCONDBRANCH, 1f
+.if WANT_TEST_FEATURE == 1
+        # dup task0-addr = if
+        .word XT_DUP, XT_TASK0MINUSADDR, XT_EQUAL, XT_DOCONDBRANCH, 2f
+            # symbol ENTASK throw
+            .word XT_DOLITERAL, ENTASK, XT_THROW
+        # then
+2:
+.endif
+        # status.failed swap symbol USER_STATUS + !
+        .word XT_STATUSDOTFAILED, XT_SWAP, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_STORE
+    # then ;
+1:  .word XT_EXIT
+END MARKMINUSFAILED

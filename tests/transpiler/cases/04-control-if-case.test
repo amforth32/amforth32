@@ -1,0 +1,78 @@
+=== Description ===
+Branching control flow: if/then, if/else/then, nested conditionals with
+adjacent label collapsing, ahead/then, and case/of/endof/endcase.
+
+=== Input ===
+: nested-if \# ( a b -- c ) nested if/else/then collapses trailing labels
+    if
+        if
+            10
+        else
+            20
+        then
+    then ;
+
+: ahead-demo \# ( -- n ) ahead skips dead branch
+    ahead
+        99
+    then
+    42 ;
+
+: case-demo \# ( n -- x ) case/of/endof/endcase collapses endcase labels
+    case
+        1 of 10 endof
+        2 of 20 endof
+        30 swap
+    endcase ;
+
+=== Expected ===
+# ================================================================================
+# : nested-if \# ( a b -- c ) nested if/else/then collapses trailing labels
+# ================================================================================
+COLON "nested-if", NESTEDMINUSIF /* ( a b -- c ) nested if/else/then collapses trailing labels */
+    # if
+    .word XT_DOCONDBRANCH, 1f
+        # if
+        .word XT_DOCONDBRANCH, 2f
+            # 10
+            .word XT_DOLITERAL, 0xA
+        # else
+        .word XT_DOBRANCH, 1f
+2:
+            # 20
+            .word XT_DOLITERAL, 0x14
+        # then
+1:  # then ;
+    .word XT_EXIT
+END NESTEDMINUSIF
+
+# ================================================================================
+# : ahead-demo \# ( -- n ) ahead skips dead branch
+# ================================================================================
+COLON "ahead-demo", AHEADMINUSDEMO /* ( -- n ) ahead skips dead branch */
+    # ahead
+    .word XT_DOBRANCH, 1f
+        # 99
+        .word XT_DOLITERAL, 0x63
+    # then
+1:  # 42 ;
+    .word XT_DOLITERAL, 0x2A, XT_EXIT
+END AHEADMINUSDEMO
+
+# ================================================================================
+# : case-demo \# ( n -- x ) case/of/endof/endcase collapses endcase labels
+# ================================================================================
+COLON "case-demo", CASEMINUSDEMO /* ( n -- x ) case/of/endof/endcase collapses endcase labels */
+    # case
+        # 1 of 10 endof
+        .word XT_ONE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_DOLITERAL, 0xA, XT_DOBRANCH, 2f
+1:
+        # 2 of 20 endof
+        .word XT_TWO, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 3f, XT_DROP, XT_DOLITERAL, 0x14, XT_DOBRANCH, 2f
+3:
+        # 30 swap
+        .word XT_DOLITERAL, 0x1E, XT_SWAP
+    # endcase ;
+    .word XT_DROP
+2:  .word XT_EXIT
+END CASEMINUSDEMO

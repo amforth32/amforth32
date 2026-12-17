@@ -573,6 +573,7 @@ class AMForth(object):
         self._amforth_stack = ""
         self.tee=None  # subprocess
         self._tee=None # file name
+        self._log=None # uploaded Forth log file
         self._last_error = ()
         self._last_edited_file = None
         self._config = BehaviorManager()
@@ -583,6 +584,7 @@ class AMForth(object):
             self._search_list=[".", "examples", "lib", "src", "~/core/src", "tests"]
 
         self._transpiling = False # set to True when excuting transpile_file()
+        self._transpile_files = [] # files requested via --transpile CLI option
         self._in_debugger = False # indicates whether the debugger is active (based on the response)
         self._sym_file = None # path to symbol table file
         # XT symbols
@@ -675,6 +677,8 @@ class AMForth(object):
                     self.interact()
                 else:
                     self.upload_file(fn, install=True)
+            for fn in self._transpile_files:
+                self.transpile_file(fn)
             if interact:
                 self.interact()
         except AMForthException:
@@ -743,6 +747,8 @@ additional definitions (e.g. register names)
             help="Serial port encoding (default: latin1)")
         parser.add_argument("--sym-file", action="store", default="amforth.sym",
             help="Symbol table file (default amforth.sym)")
+        parser.add_argument("--transpile", action="append", default=[],
+            help="Transpile a Forth source file (or target .s file) and print/update output")
 
         parser.add_argument("files", nargs="*", help="may be found via the environment variable AMFORTH_LIB")
         arg = parser.parse_args()
@@ -757,6 +763,7 @@ additional definitions (e.g. register names)
         self.editor = arg.editor
         self._encoding = arg.encoding
         self._sym_file = arg.sym_file
+        self._transpile_files = arg.transpile
         if arg.Include:
             self._search_list.extend(arg.Include)
         behavior = self._config.current_behavior
@@ -764,7 +771,7 @@ additional definitions (e.g. register names)
         behavior.directive_config = arg.directive
         behavior.timeout = arg.timeout
         behavior.ignore_errors = arg.ignore_error
-        return arg.files, (arg.interact or len(arg.files) == 0)
+        return arg.files, (arg.interact or (len(arg.files) == 0 and len(arg.transpile) == 0))
 
     def serial_connect(self, port=None, rtscts=None, speed=None):
         """Connect to AMForth through a serial port or supported PySerial URL.
@@ -903,6 +910,34 @@ additional definitions (e.g. register names)
             raise AMForthException("Unable to read target file " + target_path + ": " + str(e))
         raise AMForthException("No valid transpiling provenance header in " + target_path)
 
+    def transpile_source(self, source_path, display_name=None):
+        """Transpile a resolved Forth source file and return formatted ITC assembly."""
+        if not self._xt_addresses:
+            self._load_symbols()
+        if not self._xt_addresses:
+            raise AMForthException("No XT symbols loaded from " + str(self._sym_file))
+        self.find_prompt()
+        if self._amforth_cpu == "":
+            self._update_cpu()
+        self.send_line("tpile+\n")
+        response = self.read_response()
+        if self.amforth_error_re.search(response):
+            msg = "transpiling not supported by target"
+            self.progress_callback("Error", None, msg)
+            raise AMForthException(msg)
+        self._transpiling = True
+        self._transpiled_lines = []
+        try:
+            self.upload_file(display_name or source_path, True, source_path)
+        finally:
+            self._transpiling = False
+            self.send_line("tpile-\n")
+            self.read_response()
+        output = StringIO()
+        with redirect_stdout(output):
+            self.process_transpiled_lines(self._transpiled_lines, source_path)
+        return output.getvalue()
+
     def transpile_file(self, filename):
         """Transpile a source or update an assembly target, preserving provenance.
 
@@ -912,6 +947,8 @@ additional definitions (e.g. register names)
         assembly file. Target transpiler support is detected before output is
         generated.
         """
+        if not self._filedirs and not self._word_files:
+            self._update_files()
         ext = os.path.splitext(filename)[1]
         source_extensions = (".f", ".frt", ".fr", ".fs", ".fth")
         target_path = None
@@ -941,27 +978,12 @@ additional definitions (e.g. register names)
         else:
             raise AMForthException("Unsupported #transpile filename extension: " + ext)
 
-        self.send_line("tpile+\n")
-        response = self.read_response()
-        if self.amforth_error_re.search(response):
-            self.progress_callback("Error", None,  "transpiling not supported by target")
-            return
-        self._transpiling = True
-        self._transpiled_lines = []
-        try:
-            self.upload_file(filename, True, source_path)
-        finally:
-            self._transpiling = False
-            self.send_line("tpile-\n")
-            self.read_response()
+        result = self.transpile_source(source_path, display_name=filename)
         if target_path is None:
-            self.process_transpiled_lines(self._transpiled_lines, source_path)
+            print(result, end="")
         else:
-            output = StringIO()
-            with redirect_stdout(output):
-                self.process_transpiled_lines(self._transpiled_lines, source_path)
             with open(target_path, "w", encoding=self._encoding) as target:
-                target.write(output.getvalue())
+                target.write(result)
             self.progress_callback("Information", None, f"Updated ~/{os.path.relpath(target_path, self._amforth_root)}")
 
     def resolve_file_path(self, filename):
@@ -1069,6 +1091,17 @@ additional definitions (e.g. register names)
             if full_line and full_line[-1] == "\r":
                 full_line = full_line[:-1]
 
+            def flush_comment(ending="\n"):
+                nonlocal comment
+                if comment:
+                    comment_lines = [c.lstrip("\\ ").rstrip() for c in comment]
+                    comment_output = "\n".join(
+                        item if item.startswith("#") else (f"# {item}" if item else "#")
+                        for item in comment_lines
+                    ) + (ending or "\n")
+                    self._transpiled_lines.append((None, comment_output, None))
+                    comment = []
+
             if self._transpiling:
                 right_trimmed_line = full_line.rstrip()
                 if pass_through is None:
@@ -1080,10 +1113,11 @@ additional definitions (e.g. register names)
                         marker_line = marker_line[:comment_at]
                     opening = re.search(r"\{\{|\{", marker_line)
                     if opening:
+                        flush_comment(line_ending)
                         marker = opening.group(0)
                         closing_marker = "}}" if marker == "{{" else "}"
                         close_at = marker_line.find(closing_marker, opening.end())
-                        content = marker_line[opening.end():close_at if close_at >= 0 else None]
+                        content = marker_line[opening.end():close_at if close_at >= 0 else None].rstrip()
                         if close_at >= 0:
                             if content:
                                 content += line_ending
@@ -1106,7 +1140,7 @@ additional definitions (e.g. register names)
                 else:
                     closing_match = re.search(r"\}\}|\}", right_trimmed_line)
                     if closing_match:
-                        content = right_trimmed_line[:closing_match.start()]
+                        content = right_trimmed_line[:closing_match.start()].rstrip()
                         if content:
                             pass_through.append(content + line_ending)
                         else:
@@ -1118,7 +1152,7 @@ additional definitions (e.g. register names)
                         if not full_line.strip():
                             continue
                     else:
-                        pass_through.append(full_line + line_ending)
+                        pass_through.append(right_trimmed_line + line_ending)
                     continue
 
             line = full_line.strip()
@@ -1130,14 +1164,7 @@ additional definitions (e.g. register names)
                 else:
                     self.progress_callback("Whitespace", lineno, full_line)
                     if self._transpiling:
-                        if comment:
-                            comment_lines = [line.lstrip("\\ ") for line in comment]
-                            comment_output = "\n".join(
-                                item if item.startswith("#") else "# " + item
-                                for item in comment_lines
-                            ) + (line_ending or "\n")
-                            self._transpiled_lines.append((None, comment_output, None))
-                        comment = []
+                        flush_comment(line_ending)
                         self._transpiled_lines.append((None, line_ending or "\n", "source-blank"))
                 continue
             try:
@@ -1613,6 +1640,7 @@ additional definitions (e.g. register names)
 
     _word_comment_re = re.compile(r"(\(.*--.*\))\s*\\{1,2}#?\s*(.*)$")
     _word_comment_hash_re = re.compile(r"\\{1,2}#\s*(\(.*--.*\))\s*(.*)$")
+    _word_sig_only_re = re.compile(r"(?:^|\s)((?:\([^)]*--[^)]*\))+)")
 
     @staticmethod
     def _collapse_adjacent_labels(lines):
@@ -1680,6 +1708,17 @@ additional definitions (e.g. register names)
     def process_transpiled_lines(self, lines, filename):
         """Convert target transpiler traces into formatted ITC assembly source.
         """
+        orig_xt_addresses = self._xt_addresses
+        orig_xt_symbols = self._xt_symbols
+        self._xt_addresses = list(orig_xt_addresses)
+        self._xt_symbols = list(orig_xt_symbols)
+        try:
+            self._process_transpiled_lines(lines, filename)
+        finally:
+            self._xt_addresses = orig_xt_addresses
+            self._xt_symbols = orig_xt_symbols
+
+    def _process_transpiled_lines(self, lines, filename):
         lines = self._collapse_adjacent_labels(lines)
         source_path = os.path.relpath(filename, self._amforth_root)
         print(f"# transpiling {source_path} on {datetime.now():%Y/%m/%d %H:%M:%S}\n")
@@ -1696,6 +1735,10 @@ additional definitions (e.g. register names)
                 if comment == "source-blank" and last_output_was_label:
                     last_output_was_label = False
                     continue
+                if output_line_open and comment != "source-blank":
+                    print()
+                    output_line_open = False
+                    output_line_prefix_len = 0
                 print(response, end="")
                 if response:
                     output_line_open = not response.endswith("\n")
@@ -1723,13 +1766,19 @@ additional definitions (e.g. register names)
                 token = tokens[0]
                 type = token[1]
                 name = bytes.fromhex(token[2:]).decode(self._encoding)
+                is_nvariable = (
+                    type == 'V'
+                    and len(tokens) > 3
+                    and tokens[3][0] in ('#', '^')
+                )
                 match type:
                     case 'W':
                         print(f'COLON "{name}"', end="")
                     case 'I':
                         print(f'IMMED "{name}"', end="")
                     case 'V':
-                        print(f'VARIABLE "{name}"', end="")
+                        macro = 'NVARIABLE' if is_nvariable else 'VARIABLE'
+                        print(f'{macro} "{name}"', end="")
                     case 'C':
                         print(f'CONSTANT "{name}"', end="")
                     case 'R':
@@ -1754,8 +1803,12 @@ additional definitions (e.g. register names)
                 print(f", {symbol}", end="")
                 # XT of the current word follows (from LATEST)
                 addr = int(tokens[1][1:], 16)
-                self._xt_addresses.append(addr)
-                self._xt_symbols.append(f"XT_{symbol}")
+                idx = bisect.bisect_left(self._xt_addresses, addr)
+                if idx < len(self._xt_addresses) and self._xt_addresses[idx] == addr:
+                    self._xt_symbols[idx] = f"XT_{symbol}"
+                else:
+                    self._xt_addresses.insert(idx, addr)
+                    self._xt_symbols.insert(idx, f"XT_{symbol}")
                 if type == 'W' or type == 'I' or type == 'D':
                     # drop the word XT
                     tokens = tokens[3:]
@@ -1765,21 +1818,36 @@ additional definitions (e.g. register names)
                     val = val[1:] if val[0] == '^' else f'0x{val[1:]}'
                     print(f', {val}', end="")
                     tokens = tokens[4:]
+                elif is_nvariable:
+                    # add the cell count (decimal for numeric literals, or symbol name)
+                    val = tokens[3]
+                    size = val[1:] if val[0] == '^' else str(int(val[1:], 16))
+                    print(f', {size}', end="")
+                    tokens = tokens[4:]
                 elif type == 'R':
                     # add the user index (decimal; UVAR range-checks it)
                     print(f', {int(tokens[3][1:], 16)}', end="")
                     tokens = tokens[4:]
+                elif type == 'F':
+                    # defer starts unbound (0), matching core/words/defer.s
+                    print(', 0', end="")
+                    tokens = tokens[3:]
                 else:
                     # drop the XT value
                     tokens = tokens[3:]
                 sig = (self._word_comment_re.search(line)
-                       or self._word_comment_hash_re.search(line))
+                       or self._word_comment_hash_re.search(line)
+                       or self._word_sig_only_re.search(line))
                 if sig:
-                    print(f" /* {sig.group(1)} {sig.group(2)} */")
+                    sig_desc = sig.group(2).rstrip() if sig.lastindex >= 2 else ""
+                    if sig_desc:
+                        print(f" /* {sig.group(1)} {sig_desc} */")
+                    else:
+                        print(f" /* {sig.group(1)} */")
                 else:
                     print()
                 if len(comment) > 0:
-                    description = [l.lstrip("\\ ") for l in comment]
+                    description = [l.lstrip("\\ ").rstrip() for l in comment]
                     # A preceding Forth block comment is the long word
                     # description; emit its contents without the Forth
                     # comment delimiters. Inline comments on the definition
@@ -1791,16 +1859,20 @@ additional definitions (e.g. register names)
                             description.pop()
                         if description and not description[0]:
                             description.pop(0)
-                    print("/*\n   "+"\n   ".join(description)+"\n*/")
+                    body = "\n".join(f"   {d}" if d else "" for d in description)
+                    print(f"/*\n{body}\n*/")
                     output_line_open = False
             else:
                 comment_offset = offset
                 if output_line_open:
-                    comment_offset = max(0, offset - output_line_prefix_len)
-                sep = " " * comment_offset + "# "
+                    comment_offset = max(1, offset - output_line_prefix_len)
                 if len(comment) > 0:
-                    print(sep + ("\n"+sep).join(comment))
-                print(sep + line)
+                    for idx, c in enumerate(comment):
+                        pad = " " * (comment_offset if idx == 0 else offset)
+                        c = c.rstrip()
+                        print(f"{pad}# {c}" if c else f"{pad}#")
+                    comment_offset = offset
+                print(" " * comment_offset + "# " + line)
                 output_line_open = False
                 output_line_prefix_len = 0
                 last_output_was_label = False
@@ -1912,12 +1984,12 @@ additional definitions (e.g. register names)
                             print()
                             output_line_open = False
                             output_line_prefix_len = 0
-                        l = f"{getLabel(token[1:],labels)}: "
+                        l = f"{getLabel(token[1:],labels)}:"
                         print(l, end="")
                         current_directive = None
                         output_line_open = True
                         output_line_prefix_len = len(l)
-                        separator = " " * (offset - len(l))
+                        separator = " " * max(1, offset - len(l))
                         last_output_was_label = True
                     case 'E':
                         if output_line_open:
@@ -2320,9 +2392,9 @@ def nameToSymbol(s):
 
     if s[0].isdigit():
         s = "n" + s
-    nonalnum = list(set(re.findall(r"\W", s)))
+    nonalnum = list(set(re.findall(r"\W", s, re.ASCII)))
     for k in nonalnum:
-        r = _symbolCharTable[k]
+        r = _symbolCharTable.get(k)
         if r:
             s = s.replace(k, r)
         else:

@@ -45,7 +45,7 @@ jobs:
       - name: Install QEMU ARM
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system
+          sudo apt-get install -y --no-install-recommends qemu-system python3-serial
 
       - name: LM3QEM Core Tests (WANT_ITC)
         run: cd arm/mcu/lm4f120 && TARGET=LM3QEM make test
@@ -70,6 +70,9 @@ jobs:
 
       - name: QEMU MPS2 FS Tests
         run: cd arm/mcu/qemu && TARGET=MPS2 make fs-test
+
+      - name: QEMU MPS2 Transpiler Tests
+        run: cd arm/mcu/qemu && TARGET=MPS2 make test-transpiler
 
       - name: Update Refcards
         if: github.ref == 'refs/heads/main'

@@ -4,6 +4,7 @@ COLON "compile,", COMPILECOMMA /* ( xt -- ) append xt to the current definition 
 .if WANT_TRANSPILER == YES
     .word XT_DUP, XT_COMMA, XT_TPILE_XT
 .else
-    .word XT_COMMA, XT_EXIT
+    .word XT_COMMA
 .endif
+    .word XT_EXIT
 END COMPILECOMMA

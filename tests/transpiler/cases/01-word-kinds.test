@@ -1,0 +1,105 @@
+=== Description ===
+All Forth word definition kinds: colon, nocolon (:~), immediate (:immed),
+interrupt colon (;i), variable, nvariable, constant, value, defer, and user.
+
+=== Input ===
+: my-colon \# ( n -- 2n ) double n
+    dup + ;
+
+:~ my-helper \# ( n -- n+1 ) internal helper
+    1+ ;
+
+:immed my-immed \# ( -- ) immediate word
+    dup drop ;
+
+: my-isr \# ( -- ) interrupt handler
+    dup drop ;i
+
+variable my-var
+4 nvariable my-nvar
+symbol TEST_NVAR_LEN nvariable my-sym-nvar
+42 constant my-const
+symbol TEST_CONST constant my-sym-const
+255 value my-val
+symbol TEST_VAL value my-sym-val
+defer my-defer
+3 user my-uvar
+
+=== Expected ===
+# ================================================================================
+# : my-colon \# ( n -- 2n ) double n
+# ================================================================================
+COLON "my-colon", MYMINUSCOLON /* ( n -- 2n ) double n */
+    # dup + ;
+    .word XT_DUP, XT_PLUS, XT_EXIT
+END MYMINUSCOLON
+
+# ================================================================================
+# :~ my-helper \# ( n -- n+1 ) internal helper
+# ================================================================================
+NOCOLON "my-helper", MYMINUSHELPER /* ( n -- n+1 ) internal helper */
+    # 1+ ;
+    .word XT_1PLUS, XT_EXIT
+END MYMINUSHELPER
+
+# ================================================================================
+# :immed my-immed \# ( -- ) immediate word
+# ================================================================================
+IMMED "my-immed", MYMINUSIMMED /* ( -- ) immediate word */
+    # dup drop ;
+    .word XT_DUP, XT_DROP, XT_EXIT
+END MYMINUSIMMED
+
+# ================================================================================
+# : my-isr \# ( -- ) interrupt handler
+# ================================================================================
+COLON "my-isr", MYMINUSISR /* ( -- ) interrupt handler */
+    # dup drop ;i
+    .word XT_DUP, XT_DROP, XT_EXITI
+END MYMINUSISR
+
+# ================================================================================
+# variable my-var
+# ================================================================================
+VARIABLE "my-var", MYMINUSVAR
+END MYMINUSVAR
+# ================================================================================
+# 4 nvariable my-nvar
+# ================================================================================
+NVARIABLE "my-nvar", MYMINUSNVAR, 4
+END MYMINUSNVAR
+# ================================================================================
+# symbol TEST_NVAR_LEN nvariable my-sym-nvar
+# ================================================================================
+NVARIABLE "my-sym-nvar", MYMINUSSYMMINUSNVAR, TEST_NVAR_LEN
+END MYMINUSSYMMINUSNVAR
+# ================================================================================
+# 42 constant my-const
+# ================================================================================
+CONSTANT "my-const", MYMINUSCONST, 0x2A
+END MYMINUSCONST
+# ================================================================================
+# symbol TEST_CONST constant my-sym-const
+# ================================================================================
+CONSTANT "my-sym-const", MYMINUSSYMMINUSCONST, TEST_CONST
+END MYMINUSSYMMINUSCONST
+# ================================================================================
+# 255 value my-val
+# ================================================================================
+VALUE "my-val", MYMINUSVAL, 0xFF
+END MYMINUSVAL
+# ================================================================================
+# symbol TEST_VAL value my-sym-val
+# ================================================================================
+VALUE "my-sym-val", MYMINUSSYMMINUSVAL, TEST_VAL
+END MYMINUSSYMMINUSVAL
+# ================================================================================
+# defer my-defer
+# ================================================================================
+DEFER "my-defer", MYMINUSDEFER, 0
+END MYMINUSDEFER
+# ================================================================================
+# 3 user my-uvar
+# ================================================================================
+UVAR "my-uvar", MYMINUSUVAR, 3
+END MYMINUSUVAR
