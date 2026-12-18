@@ -7,6 +7,11 @@ CODEWORD "cold", COLD /* ( i*x -- )(R: j*y -- ) assembler part of startup sequen
 */
 
 .if CORTEXM == YES
+   /* Keep fault vectors on their early-boot spin path until WARM. */
+   ldr r0, =RAM_arm_fault_ready
+   movs r1, #0
+   str r1, [r0]
+
 /* Switch to PSP (to leave MSP for interrupts)
    Note: Switching to Unprivileged mode (nPRIV=1) prevents access to the system control block and such,
    so WARM initializations (like systick-init) and similar would fail.
@@ -16,6 +21,18 @@ CODEWORD "cold", COLD /* ( i*x -- )(R: j*y -- ) assembler part of startup sequen
    orr r0, 2         @ CONTROL = SPSEL
    msr control, r0
    isb               @ flush instruction pipeline
+
+   /* Route MemManage, BusFault and UsageFault to their own vectors. */
+   ldr r0, =ARM_SHCSR
+   ldr r1, [r0]
+   ldr r2, =0x00070000
+   orr r1, r1, r2
+   str r1, [r0]
+
+   /* A fault handler that returns into THROW owns a one-shot guard. */
+   ldr r0, =RAM_arm_fault_active
+   movs r1, #0
+   str r1, [r0]
 .endif
 
    ldr r0, =RAM_upper_TASK0_returnstack
