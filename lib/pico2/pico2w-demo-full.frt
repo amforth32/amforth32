@@ -1,6 +1,6 @@
 \ pico2w-demo-full.frt: the full power-up demo of the Pico 2 W (the default
 \ is pico2w-demo-lite.frt, the LED only). Stored as demo.frt by
-\ make uf2 DEMO_SRC=../../../lib/pico2w-demo-full.frt; boot.frt loads it and
+\ make uf2 DEMO_SRC=../../../lib/pico2/pico2w-demo-full.frt; boot.frt loads it and
 \ runs demo.
 \
 \ Task slots (TASKN 8):

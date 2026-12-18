@@ -568,7 +568,7 @@ fat.mapn buffer: fat.map           \ fat.mark: 1 for each cluster in use
 
 \ fs.use-boot, in the pico2 turnkey before fs.boot: finish or drop a cut
 \ write, then the FAT alone. No boot.frt (or no valid FAT): fs.boot does
-\ nothing, the prompt at once; refill with lib/pico2w-fs.frt or make uf2.
+\ nothing, the prompt at once; refill with lib/pico2/pico2w-fs.frt or make uf2.
 : fs.use-boot ( -- )
   fat.mend fs.use-fat ;
 

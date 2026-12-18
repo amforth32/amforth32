@@ -2,7 +2,7 @@
 /*
    CYW43439 (Wi-Fi / BT chip of the Pico 2 W): the chip's pins and the
    gSPI bit layer, bit-banged through SIO. Everything above this is
-   Forth (lib/cyw.frt); the RISC-V copy is rv/mcu/pico2/words/cyw-spi.s.
+   Forth (lib/pico2/cyw.frt); the RISC-V copy is rv/mcu/pico2/words/cyw-spi.s.
    Pins and CYW_SPI_HALF are in rp2350.inc.
 
    gSPI is half duplex on WL_D. Bits go MSB first. The host drives WL_D

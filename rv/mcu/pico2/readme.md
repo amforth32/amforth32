@@ -90,10 +90,10 @@ The Pico 2 W's radio chip is driven over its gSPI bus, bit-banged
 through SIO: WL_REG_ON GP23, WL_D GP24, WL_CS GP25, WL_CLK GP29. Only the
 bit layer is assembler (`words/cyw-spi.s`: `cyw.wl.pins`, `cyw.wl.on`,
 `cyw.wl.off`, `cyw.spi.tx`, `cyw.spi.rx`); everything above is one Forth
-source for both targets, `lib/cyw.frt`, uploaded into the RAM dictionary
+source for both targets, `lib/pico2/cyw.frt`, uploaded into the RAM dictionary
 (about 2 minutes; again after every reset):
 
-    ../../../tools/amforth-shell.py --port <MODEM> --speed 115200 -I ../../.. ../../../lib/cyw.frt
+    ../../../tools/amforth-shell.py --port <MODEM> --speed 115200 -I ../../.. ../../../lib/pico2/cyw.frt
 
 The chip firmware is read from the file system. The files come from
 embassy-rs `cyw43-firmware` (Infineon permissive binary licence, not

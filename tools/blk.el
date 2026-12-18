@@ -6,7 +6,7 @@
 
 ;; A Forth block file is raw 1024-byte blocks, no newlines, no header
 ;; (Gforth's blocks.fb; the Pico 2 W keeps one first in its file system,
-;; lib/pico2-blocks.frt). M-x blk-open shows it as blocks of 16 lines of
+;; lib/pico2/pico2-blocks.frt). M-x blk-open shows it as blocks of 16 lines of
 ;; 64 characters, each under a line
 ;;
 ;;   ==== block 12 ====

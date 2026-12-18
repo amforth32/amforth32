@@ -88,36 +88,36 @@ tests-mcu-ram:
 FATFLASH_ADDR := 0x10300000
 FATFLASH_SIZE := 0x100000
 # Default contents: the CYW43439 firmware files and their licence (from
-# CYW_FW_DIR, git-ignored), lib/cyw.frt as cyw.frt, lib/pico2-gpio.frt as
-# gpio.frt, lib/pico2-adc.frt as adc.frt, examples/pico2w-temp.frt as
-# temp.frt, lib/pio.frt as pio.frt, lib/pico2-dma.frt as dma.frt,
-# lib/cyw-pio.frt as cyw-pio.frt (the PIO libraries: not loaded at boot),
+# CYW_FW_DIR, git-ignored), lib/pico2/cyw.frt as cyw.frt, lib/pico2/pico2-gpio.frt as
+# gpio.frt, lib/pico2/pico2-adc.frt as adc.frt, examples/pico2/pico2w-temp.frt as
+# temp.frt, lib/pico2/pio.frt as pio.frt, lib/pico2/pico2-dma.frt as dma.frt,
+# lib/pico2/cyw-pio.frt as cyw-pio.frt (the PIO libraries: not loaded at boot),
 # lib/fe.frt as fe.frt (the file editor: not loaded at boot),
 # DEMO_SRC as demo.frt (what the board does at power-up; default
-# lib/pico2w-demo-lite.frt, the LED; with Bluetooth, temperature and Wi-Fi:
-# lib/pico2w-demo-full.frt) and lib/pico2w-boot.frt as boot.frt (run at
+# lib/pico2/pico2w-demo-lite.frt, the LED; with Bluetooth, temperature and Wi-Fi:
+# lib/pico2/pico2w-demo-full.frt) and lib/pico2/pico2w-boot.frt as boot.frt (run at
 # power-up), assembled in FS_ROOT by fs-root. Other contents: FAT_DIR, below.
 CYW_FW_DIR ?= $(AMFORTH)/toolchain/cyw43-firmware
 CYW_FW_FILES := 43439A0.bin 43439A0_btfw.bin 43439A0_clm.bin nvram_rp2040.bin \
 	LICENSE-permissive-binary-license-1.0.txt
 FS_ROOT := build/fsroot
-DEMO_SRC ?= $(AMFORTH)/lib/pico2w-demo-lite.frt
+DEMO_SRC ?= $(AMFORTH)/lib/pico2/pico2w-demo-lite.frt
 
 ## Assemble the default file system contents in $(FS_ROOT)
 fs-root:
 	rm -rf $(FS_ROOT)
 	mkdir -p $(FS_ROOT)
 	cp $(addprefix $(CYW_FW_DIR)/,$(CYW_FW_FILES)) $(FS_ROOT)/
-	cp $(AMFORTH)/lib/cyw.frt $(FS_ROOT)/cyw.frt
-	cp $(AMFORTH)/lib/pico2-gpio.frt $(FS_ROOT)/gpio.frt
-	cp $(AMFORTH)/lib/pico2-adc.frt $(FS_ROOT)/adc.frt
-	cp $(AMFORTH)/examples/pico2w-temp.frt $(FS_ROOT)/temp.frt
-	cp $(AMFORTH)/lib/pio.frt $(FS_ROOT)/pio.frt
-	cp $(AMFORTH)/lib/pico2-dma.frt $(FS_ROOT)/dma.frt
-	cp $(AMFORTH)/lib/cyw-pio.frt $(FS_ROOT)/cyw-pio.frt
+	cp $(AMFORTH)/lib/pico2/cyw.frt $(FS_ROOT)/cyw.frt
+	cp $(AMFORTH)/lib/pico2/pico2-gpio.frt $(FS_ROOT)/gpio.frt
+	cp $(AMFORTH)/lib/pico2/pico2-adc.frt $(FS_ROOT)/adc.frt
+	cp $(AMFORTH)/examples/pico2/pico2w-temp.frt $(FS_ROOT)/temp.frt
+	cp $(AMFORTH)/lib/pico2/pio.frt $(FS_ROOT)/pio.frt
+	cp $(AMFORTH)/lib/pico2/pico2-dma.frt $(FS_ROOT)/dma.frt
+	cp $(AMFORTH)/lib/pico2/cyw-pio.frt $(FS_ROOT)/cyw-pio.frt
 	cp $(AMFORTH)/lib/fe.frt $(FS_ROOT)/fe.frt
 	cp $(DEMO_SRC) $(FS_ROOT)/demo.frt
-	cp $(AMFORTH)/lib/pico2w-boot.frt $(FS_ROOT)/boot.frt
+	cp $(AMFORTH)/lib/pico2/pico2w-boot.frt $(FS_ROOT)/boot.frt
 
 # --- the FAT area (common/fat.md) ---
 # FAT12 in 4K sectors: boot sector, journal, journal flag (3 reserved), one

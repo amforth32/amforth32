@@ -3,7 +3,7 @@
 \ but there is no IP stack yet: it gets no address ("no internet").
 \ Its frames are read and dropped by task 3 while the network is up.
 \
-\ Needs lib/cyw.frt loaded and the chip up: the power-up demo does both
+\ Needs lib/pico2/cyw.frt loaded and the chip up: the power-up demo does both
 \ (or: fs.include cyw.frt  cyw.up).
 \
 \   advertise MyPico                \ open network "MyPico" on channel 6

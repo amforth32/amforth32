@@ -3,7 +3,7 @@
 # arm/mcu/pico2/dict_mcu.inc and rv/mcu/pico2/dict_mcu.inc, nowhere else:
 # the include line is the only guard. Unlike fslib.s (generic, used only by
 # the Pico 2 so far) this code needs an RP2350. One copy for both cores
-# (ITC). Source: lib/pico2-usb.frt.
+# (ITC). Source: lib/pico2/pico2-usb.frt.
 # Hand edits after transpiling (redo them after any new transpile; the
 # transpiler wrote none of these):
 # - the terminal session before this header and the prompt after it dropped

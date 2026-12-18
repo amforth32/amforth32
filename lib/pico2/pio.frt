@@ -1,6 +1,6 @@
 \ pio.frt: a PIO assembler and state machine words for the Raspberry Pi
 \ Pico 2 (RP2350). Same source on both cores.
-\ Needs gpio.frt (lib/pico2-gpio.frt) for gp and pin.func: loaded from the
+\ Needs gpio.frt (lib/pico2/pico2-gpio.frt) for gp and pin.func: loaded from the
 \ board's file system if it is not there.
 \
 \ A program is assembled between <pio and pio>, then loaded on a state

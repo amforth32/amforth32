@@ -1745,7 +1745,7 @@ COLON "fs.use-boot", FSDOTUSEMINUSBOOT
 /*
    fs.use-boot, in the pico2 turnkey before fs.boot: finish or drop a cut
    write, then the FAT alone. No boot.frt (or no valid FAT): fs.boot does
-   nothing, the prompt at once; refill with lib/pico2w-fs.frt or make uf2.
+   nothing, the prompt at once; refill with lib/pico2/pico2w-fs.frt or make uf2.
 */
     # fat.mend fs.use-fat ;
     .word XT_FATDOTMEND, XT_FSDOTUSEMINUSFAT, XT_EXIT

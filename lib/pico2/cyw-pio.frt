@@ -1,4 +1,4 @@
-\ cyw-pio.frt: the CYW43439 gSPI bit layer on PIO (lib/pio.frt) in place of
+\ cyw-pio.frt: the CYW43439 gSPI bit layer on PIO (lib/pico2/pio.frt) in place of
 \ the bit-banged one (words/cyw-spi.s): cyw.wl.pins cyw.spi.tx cyw.spi.rx
 \ with the same names and stack effects, so cyw.frt loaded after this file
 \ talks to the chip through PIO, the data words by DMA. Needs gpio.frt,

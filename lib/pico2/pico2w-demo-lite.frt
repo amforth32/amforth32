@@ -1,7 +1,7 @@
 \ pico2w-demo-lite.frt: what the Pico 2 W does at power-up: blink the LED,
 \ nothing else. make fs-img / uf2 store it as demo.frt (the default);
 \ boot.frt loads it and runs demo. With Bluetooth, temperature and Wi-Fi:
-\ make uf2 DEMO_SRC=../../../lib/pico2w-demo-full.frt, or a file of your own
+\ make uf2 DEMO_SRC=../../../lib/pico2/pico2w-demo-full.frt, or a file of your own
 \ (it must define demo).
 \
 \ Task slots (TASKN 8):
