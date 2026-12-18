@@ -340,6 +340,30 @@ T{ ' tpsym catch -> -1000 }T
     tp.len @  ['] cfg-order defer@ tp.saved-ord @ =  s" tpsymoff" find-xt drop catch ;
 T{ tp.check-symoff -> 0 0 true -1000 }T
 
+\ symbol interpreted while tpile is OFF: no value is right, so the defining
+\ words that store one (constant, value, nvariable) throw ETPSYM and clear
+\ the flag; xdefer alone takes 0 (unset), as defer. (, does not check: it
+\ reaches tpile.lit only in DATA mode, while transpiling.)
+: tp.symflag ( -- f )  s" tpile.tos.symbol?" tp.noxt execute ;
+\ like tp.cap-off, but after a throw only the ior (catch keeps evaluate's two
+\ input cells)
+: tp.off-ior ( addr u -- ior )  tp.cap-off dup if nip nip then ;
+T{ s" symbol SYM_C constant tpoffc" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
+T{ s" symbol SYM_C value tpoffv" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
+T{ s" symbol SYM_C nvariable tpoffn" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
+T{ s" 5 constant tpoffk" tp.off-ior -> 0 }T
+T{ tpoffk -> 5 }T
+\ refused before the header: no half-built word is left
+T{ s" tpoffc" find-xt -> 0 }T
+T{ s" tpoffv" find-xt -> 0 }T
+T{ s" tpoffn" find-xt -> 0 }T
+T{ s" symbol XT_LATER xdefer tpoffx" tp.off-ior -> 0 }T
+T{ ' tpoffx defer@ -> 0 }T
+T{ tp.symflag -> false }T
+
 \ symbol in interpret mode consumed by constant, value, comma, and c,
 T{ s" symbol SYM_C constant tpcsym" tp.capture -> 0 }T
 T{ s" ^SYM_C" 3 tp.tok= -> true }T
