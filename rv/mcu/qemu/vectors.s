@@ -18,7 +18,8 @@
 #     slot 11  MEI is always redirected to its PLIC slot
 #     slot 16  PLIC source 0 = "nothing pending"; isrstub returns
 #
-# Exceptions (mcause bit 31 = 0) never come here: _trap_exception.
+# In vectored mtvec mode, synchronous exceptions enter at slot 0 (the base).
+# Slot 0 must save the full context via isrstub before _trap_exception.
 #
 # Handlers are ordinary ABI functions: they end in ret, not mret.
 #
@@ -35,7 +36,7 @@
 _vector_base:
 
 #---- CORE interrupts: slot = mcause code ------------------------------
-	 j nullhandler   #  0  reserved
+	 j isrstub       #  0  exception base / reserved interrupt cause
 	 j isrstub       #  1  S-mode software     (unused, M-mode only)
 	 j isrstub       #  2  reserved
 	 j isrstub       #  3  M-mode software     CLINT msip

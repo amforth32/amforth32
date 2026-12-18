@@ -1,6 +1,6 @@
 # ARM fault handler
 
-A Cortex-M hardware fault in a task becomes `throw` of a code that names the fault. The fault entry is a short assembler leaf. It exception-returns into the existing `throw`. Caught faults unwind to `catch`. An unhandled fault in a background task uses the tail `throw` already has: mark the task `task.failed`, `suspend` it, and `task.load` the next task. The ARM implementation is in place; the RV section below remains a plan.
+A Cortex-M or QEMU virt hardware fault in a task becomes `throw` of a code that names the fault. The fault entry is a short assembler leaf. It returns through the architecture's exception mechanism into the existing `throw`. Caught faults unwind to `catch`. An unhandled fault in a background task uses the tail `throw` already has: mark the task `task.failed`, `suspend` it, and `task.load` the next task. ARM Cortex-M and RV QEMU virt implementations are in place; CH32 RV targets remain out of scope.
 
 ISR faults, an unhandled fault on the operator, and any second fault spin in `faulthandler`. RV exceptions stay a spin for a later pass.
 
@@ -15,7 +15,7 @@ Thread mode uses PSP as the Forth return stack. MSP is the ISR stack. `COLD` set
 - A non-zero `handler` does `rp!` back to the `catch` frame and restores the data stack.
 - An unhandled throw snapshots `trace.save` when `WANT_THROWTXT` is set. In an ISR it optionally does `isr# trap-` and leaves through `(exiti)`. In a background task it marks `task.failed`, `suspend`s, and `task.load`s the next task. On the operator it returns to the caller.
 
-On Cortex-M targets, vectors 3..6 in [arm/vectors.s](../arm/vectors.s) point to `faulthandler`. It spins until the Forth VM is ready, and also spins for unsupported or unsafe fault contexts. Non-Cortex-M ARM builds retain their null fault handlers. RV exceptions spin in `_trap_exception`.
+On Cortex-M targets, vectors 3..6 in [arm/vectors.s](../arm/vectors.s) point to `faulthandler`. It spins until the Forth VM is ready, and also spins for unsupported or unsafe fault contexts. Non-Cortex-M ARM builds retain their null fault handlers. QEMU virt RV synchronous exceptions enter through `isrstub` and `_trap_exception`; supported access and usage faults are injected into `throw`, while unsupported or unsafe contexts spin.
 
 ## Assembler entry, then throw
 
@@ -23,11 +23,11 @@ A Forth ISR is the wrong shape for a fault. `isrstub` zeros the task `USER_HANDL
 
 ## When to throw
 
-`faulthandler` first checks the one-byte `RAM_arm_fault_ready` gate. Until `WARM` sets it, the vector entry only spins; this keeps the extended path dormant during boot. It then injects `throw` when all of these hold:
+`faulthandler` first checks the cell-sized `RAM_arm_fault_ready` gate. Until `WARM` sets it, the vector entry only spins; this keeps the extended path dormant during boot. It then injects `throw` when all of these hold:
 
 - Exception return is thread mode using PSP (`LR` EXC_RETURN bits 3 and 2 set) and the stacked frame is the basic 8-word frame (EXC_RETURN bit 4 set, no FP extension). AmForth does not enable the FPU, so QEMU MPS2 stays on this frame.
 - `in-isr?` is 0. A fault in handler mode, a Forth ISR, `isrstub`, or `(exiti)` spins.
-- This entry is not already inside `faulthandler` (a byte flag). A second fault spins.
+- This entry is not already inside `faulthandler` (the cell-sized active flag). A second fault spins.
 - Either `[UP, #USER_HANDLER]` is non-zero, or `UP` is not `RAM_TASK0`.
 
 The last line covers an unhandled background task. [core/src/throw.f](../core/src/throw.f), when `handler` is 0 and `operator?` is false, marks the task `task.failed`, `suspend`s it, and `task.load`s the next task. `task.load` does not return to the faulting word. `task.save` and `trace.save` on that path use the same live `DSP`, PSP, `FIP`, and `UP` as the caught path. A fault in `@` or `c@` leaves `DSP` valid, which those words need. With no `catch` frame there is no `sp!` to repair the data stack.
@@ -54,7 +54,7 @@ flowchart TD
 
 `faulthandler` is a leaf. It uses `r0-r3` and then writes `TOS`, then `bx lr`.
 
-1. Check `RAM_arm_fault_ready`; if it is not set, spin without entering the extended handler. Then set the one-byte `RAM_arm_fault_active` reentry flag. Read `LR` and `in-isr?`. On a rejected case, branch to `.Lspin_fault` with the active flag still set.
+1. Check `RAM_arm_fault_ready`; if it is not set, spin without entering the extended handler. Then set the cell-sized `RAM_arm_fault_active` reentry flag. Read `LR` and `in-isr?`. On a rejected case, branch to `.Lspin_fault` with the active flag still set.
 2. Map `ARM_CFSR` at `0xE000ED28` ([arm/system-m.s](../arm/system-m.s)) to one code, then write-1-to-clear `CFSR` and `HFSR`:
    - MemManage byte nonzero: `EMEM` (-272)
    - else BusFault byte nonzero: `EBUS` (-273)
@@ -84,49 +84,45 @@ In [arm/words/cold.s](../arm/words/cold.s), under `CORTEXM == YES`, initialize t
 - A background task with no `catch` around that `@` becomes `task.failed`, and the operator keeps running.
 - `trace.stack` exposes the saved two-cell header; the test checks its throw-code cell is `-273` and its task-id field is `1`.
 
-Spin paths are not part of `make tests`. They halt QEMU. ISR faults, an unhandled fault on the operator, virt, and RV stay out of the test file.
+Spin paths are not part of `make tests`. They halt QEMU. ISR faults, an unhandled fault on the operator, ARM virt, and unsupported RV causes stay out of the test file.
 
 ## RV
 
-The RV equivalent uses the same policy, but injects `throw` through the software trap frame rather than a hardware exception frame. `isrstub` in [rv/isr.s](../rv/isr.s) saves all caller-saved registers and the AmForth VM registers on `ISR_stack`, records `mepc` and `mstatus`, then dispatches synchronous exceptions to `_trap_exception`. The frame pointer is `s11`; the interrupted task's return stack is still `s5`. RV exceptions remain a spin until this pass is implemented.
+The RV QEMU implementation follows the ARM policy: it keeps the existing `throw` paths, handles a fault only when a catch frame or an abandonable background task exists, and spins on ISR, operator-unhandled, nested, pre-ready, or unsupported contexts. The injection mechanism differs: RV rewrites the saved software trap frame and returns through `mret`; it has no Cortex-M hardware exception frame or EXC_RETURN value.
 
 ### RV trap context and injection
 
-The RV target runs AmForth in M-mode. A synchronous exception from a Forth task arrives directly at `mtvec`; it does not pass through the interrupt path that increments `IN_ISRQ_ram` or isolates `USER_HANDLER`. The frame saved by `isrstub` therefore contains the live `s1`..`s7` VM state, including the `DSP` in `s4`, `FIP` in `s2`, `TOS` in `s3`, and `UP` in `s6`. `TF_MEPC` and `TF_MSTATUS` hold the interrupted PC and status. `s11` points at this frame until `_trap_restore` restores it and executes `mret`.
+QEMU virt runs AmForth in M-mode. `isrstub` in [rv/isr.s](../rv/isr.s) saves the caller-saved registers and the AmForth VM registers on `ISR_stack`, records `mepc` and `mstatus`, and then dispatches synchronous exceptions to `_trap_exception`. The frame pointer is `s11`; the task return stack remains in `s5`. The saved `s1`..`s7` values include `FW` in `s1`, `FIP` in `s2`, `TOS` in `s3`, `DSP` in `s4`, and `UP` in `s6`. `_trap_restore` restores the frame and executes `mret`.
 
-Implement the following in `rv/isr.s` and `rv/mcu/qemu/qemu.startup`:
+QEMU virt routes synchronous exceptions through `isrstub` before `_trap_exception`. In vectored `mtvec` mode, exceptions enter at the base address rather than at `base + 4*mcause`, so slot zero in [rv/mcu/qemu/vectors.s](../rv/mcu/qemu/vectors.s) now points to `isrstub`. Direct mode also points `mtvec` at `isrstub`. This saves the full frame before classification while preserving the interrupt-slot dispatch.
 
-1. Keep `_trap_exception` as the exception dispatch point, after `isrstub` has captured the interrupted registers. Add frame slots/constants for `mcause` and `mtval` if needed for classification and diagnosis; currently they are left live in CSRs for GDB and are not saved in the frame. Do not change the asynchronous interrupt path.
-2. Add an RV reentry byte/word flag. Set it before inspecting a fault and spin with it set on rejection. A nested exception will create a nested frame (using the interrupt-entry nesting logic) and must hit the flag and spin rather than trying to throw from corrupted state.
-3. Accept only synchronous exceptions whose saved `mstatus.MPP` says the interrupted context was M-mode, with `IN_ISRQ_ram == 0`. Since this code runs on the M-mode task path, an exception during a Forth ISR, while `isrstub`/`(exiti)` is operating, or in another trap handler must spin. Do not infer ISR context only from `mstatus`: use the Forth nesting count as well.
-4. Require either nonzero `USER_HANDLER(s6)` or `UP != RAM_TASK0`. If there is no catch frame on the operator task, spin: unhandled `throw` returns to its caller and would resume the faulting colon word. With a background task, the existing unhandled-throw tail marks it failed and switches to the next task.
-5. Map `mcause` to the fault throw code. Use distinct codes for instruction-address-misaligned/access-fault, illegal instruction, breakpoint, load-address-misaligned/access-fault, and store/AMO-address-misaligned/access-fault, or explicitly group these into documented classes. Use `mtval` only for diagnostics; it is not the thrown value. Add matching named constants and strings in [core/words/throwerr.s](../core/words/throwerr.s), shared with ARM where meanings match. Clear the reentry flag only in the thread-mode `fault_to_throw` stub immediately before entering `throw`.
-6. Write the chosen exception code into the saved `s3` slot (offset 72 in the current frame) and replace `TF_MEPC(s11)` with `fault_to_throw`. Keep the saved `s1`..`s7` values otherwise intact: in particular, `s4`/DSP and `s2`/FIP must still describe the interrupted Forth state. Do not use `_trap_restore` as-is without checking its PLIC completion logic; exceptions have claim 0, so that path is safe, and it restores `mepc`, `mstatus`, all saved registers, pops the original `s11`, and executes `mret`.
-7. `fault_to_throw` runs after the interrupted register context is restored, with the exception code now in `s3`. Clear the guard, load `s1` with `XT_THROW`, and branch to `DO_EXECUTE`, matching the ARM `fault_to_throw` contract. Leave `throw` unchanged so caught faults unwind through the existing handler and unhandled background faults use the existing task-failure path.
+The QEMU virt implementation in [rv/isr.s](../rv/isr.s), [rv/mcu/qemu/qemu.startup](../rv/mcu/qemu/qemu.startup), and [rv/words/warm.s](../rv/words/warm.s) follows these steps:
 
-The frame layout in [rv/mcu/qemu/qemu.startup](../rv/mcu/qemu/qemu.startup) is shared with [rv/words/exiti.s](../rv/words/exiti.s). Any added slots must update `TF_SIZE` and remain consistent with the offsets used by both files. Reserve storage for the reentry flag in an existing target-appropriate RAM location or add an explicit initialized/zeroed symbol; do not borrow a live VM register or overwrite the interrupted task's return stack.
+1. Keep `_trap_exception` as the synchronous-exception dispatch point after the interrupted context is saved. Capture `mcause` in a frame slot if classification will clobber its CSR value; keep `mtval` available for diagnosis, but do not use it as the thrown value. Do not change the asynchronous interrupt save/dispatch path.
+2. Add cell-sized `RAM_rv_fault_ready` and `RAM_rv_fault_active` flags, matching ARM's cell-sized boot and reentry flags. Clear readiness in `_start` before enabling trap handling, clear it again at the beginning of `WARM`, and set it only after VM initialization, immediately before `TURNKEY`. Until ready, `_trap_exception` remains on its spin path. Set the active flag before validating a fault; leave it set on rejected paths and clear it in `fault_to_throw` immediately before entering `throw`.
+3. Accept only a synchronous exception from M-mode (`MPP == M`) with `IN_ISRQ_ram == 0` and no fault-handler reentry. The privilege check alone does not distinguish task code from M-mode ISR/trap code, so retain the Forth ISR nesting check and reject nested traps. Unsupported privilege/frame contexts spin.
+4. Require either nonzero `USER_HANDLER(s6)` or `UP != RAM_TASK0`, exactly as on ARM. A caught fault may unwind through `catch`; an unhandled background-task fault uses the existing fail/suspend/task-load tail. Spin for an unhandled operator fault because `throw` would return to the faulting caller.
+5. Reuse shared throw classes when the RV cause has the same meaning: map instruction/load/store access faults to `EBUS` (-273), and address-misaligned or illegal-instruction exceptions to `EUSAGE` (-274). Breakpoints and other causes without a safe shared meaning should spin unless a separately named RV error is added. Keep `EMEM` (-272) for a true memory-protection class if the target exposes one; otherwise do not force an RV cause into it. Add any RV-specific messages in [core/words/throwerr.s](../core/words/throwerr.s), using unused codes and documenting the mapping. This keeps the tested load-fault result aligned with ARM while preserving room for RV-specific causes.
+6. Put the selected code into the saved `s3` slot (offset 72 in the current frame) and replace `TF_MEPC(s11)` with the Thumb-free RV address of `fault_to_throw`. Keep saved `s2`/FIP, `s4`/DSP, and `s6`/UP intact. `_trap_restore` may be used because exception frames have `TF_CLAIM == 0`; its PLIC completion check skips the write, then it restores `mepc`, `mstatus`, all saved registers, pops the prior `s11`, and executes `mret`.
+7. `fault_to_throw` resumes in M-mode with the exception code already in `s3`. Clear `RAM_rv_fault_active`, load `s1` with `XT_THROW`, and branch to `DO_EXECUTE`. Leave `throw` unchanged so catch recovery, trace capture, and background-task failure stay in the shared Forth path.
 
-### RV startup, targets, and tests
+The frame layout in `qemu.startup` is shared with [rv/words/exiti.s](../rv/words/exiti.s). Any new saved slots must update `TF_SIZE` and remain consistent in both files. Store the flags in aligned RAM outside task user areas; do not borrow a VM register or overwrite a task return stack. The existing `trace.stack` Forth word exposes the saved two-cell trace header when `WANT_THROWTXT` is enabled.
 
-QEMU virt uses vectored `mtvec`, but exceptions have cause codes rather than interrupt codes and are routed through the exception path in `isrstub`; they do not use `rv/mcu/qemu/vectors.s`'s interrupt slots. Keep interrupt-vector entries unchanged. The CH32 targets use their own startup/trap implementations in `rv/mcu/ch32v307/*.startup`; this plan initially targets the generic RV path and QEMU virt. Do not point CH32 startup at the QEMU `isrstub` without separately reconciling its frame and trap conventions.
+### RV targets and tests
 
-Add the RV case to `tests/fault.fr` or a target-specific companion and run it from `rv/mcu/qemu` with the standard ignore-case setup. Prefer a precise load access fault from `@` or `c@` at an address outside QEMU virt's mapped RAM and flash. Verify:
+The implementation is scoped to QEMU virt. The CH32 targets use separate trap entries in [rv/mcu/ch32v307](../rv/mcu/ch32v307); port the same policy only after reconciling their entry, save, and return conventions. Do not route CH32 traps through the QEMU frame code by assumption.
 
-- A colon word fault under `catch` returns the expected RV load-fault code and the following word runs.
-- A direct `@` under `catch` returns the same code.
-- `in-isr?` is zero afterward and the reentry guard is clear.
-- A background task fault without `catch` marks that task failed while the operator continues.
+Add an RV-specific branch to `tests/fault.fr` or a target-specific companion and include it only for QEMU virt. Use a word-aligned unmapped address for `@` so the test reaches a hardware access fault rather than a Forth alignment check. Verify a caught colon-word fault and direct `@` return `EBUS`, that the next operator word runs, and `in-isr?` returns to zero. Then fault an uncaught background task and assert `task.failed?`, that the operator continues, `trace.stack @` is `-273`, and the saved task-id field identifies that task. This mirrors the ARM test without capturing `trace.bt` output.
 
-Keep spin cases out of the automated test file because they halt QEMU: nested faults, ISR faults, operator faults without `catch`, and unsupported or unclassified exceptions. RV does not have the ARM Cortex-M basic/extended frame distinction; its guard checks are the saved privilege mode, Forth ISR nesting, and non-reentry.
+Keep spin cases out of automated tests because they halt QEMU: pre-ready faults, nested or ISR faults, unhandled operator faults, breakpoints, and unsupported causes. RV does not need ARM's PSP/basic-frame/FP checks; its equivalent guards are readiness, saved M-mode privilege, Forth ISR nesting, and non-reentry.
 
 ## Implementation checklist
 
 - [core/words/throwerr.s](../core/words/throwerr.s): implemented `EMEM` -272, `EBUS` -273, `EUSAGE` -274, `EHARD` -275.
-- [arm/isr.s](../arm/isr.s): implemented `faulthandler`, one-byte ready/reentry flags, CFSR map, stacked-PC rewrite, and `fault_to_throw`.
+- [arm/isr.s](../arm/isr.s): implemented `faulthandler`, cell-sized ready/reentry flags, CFSR map, stacked-PC rewrite, and `fault_to_throw`.
 - [arm/vectors.s](../arm/vectors.s): vectors 3..6 point at the gated `faulthandler` on Cortex-M.
 - [arm/words/cold.s](../arm/words/cold.s), [arm/words/warm.s](../arm/words/warm.s): implemented guard initialization and WARM readiness gating; hardware vectors remain in flash.
 - [core/src/mtask.f](../core/src/mtask.f), [core/words/mtask-common.s](../core/words/mtask-common.s): `trace.stack` returns the address of the saved throw-code/header cells when `WANT_THROWTXT` is enabled.
 - [tests/fault.fr](../tests/fault.fr): checks caught loads, background-task failure, and the saved trace code/task-id cells directly on QEMU MPS2.
-- [rv/isr.s](../rv/isr.s): classify synchronous exceptions after context save, guard reentry/ISR/operator paths, inject the code through saved `s3` and `TF_MEPC`, and enter `throw` via `fault_to_throw`.
-- [rv/mcu/qemu/qemu.startup](../rv/mcu/qemu/qemu.startup), [rv/words/exiti.s](../rv/words/exiti.s): keep trap-frame offsets and restore behavior aligned if frame slots are added.
-- [tests/fault.fr](../tests/fault.fr) or an RV companion: caught load fault and failed background-task cases on QEMU virt.
+- [rv/isr.s](../rv/isr.s), [rv/mcu/qemu/qemu.startup](../rv/mcu/qemu/qemu.startup), [rv/mcu/qemu/vectors.s](../rv/mcu/qemu/vectors.s), [rv/words/warm.s](../rv/words/warm.s): implemented QEMU virt exception routing, readiness/reentry guards, cause mapping, saved-frame injection, and the `fault_to_throw` path.
+- [tests/fault.fr](../tests/fault.fr), [tests/tests.frt](../tests/tests.frt): included the caught access fault and background-task failure checks with direct `trace.stack` header assertions for MPS2 and RV QEMU virt.

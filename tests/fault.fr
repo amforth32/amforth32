@@ -1,6 +1,6 @@
-TESTING Cortex-M fault to throw
+TESTING hardware fault to throw
 
-\ An aligned load from unmapped address -4 on QEMU MPS2 raises a BusFault.
+\ An aligned load from unmapped address -4 on QEMU raises an access fault.
 : fault-read ( addr -- x ) @ ;
 
 T{ -4 ' fault-read catch swap drop 123 -> -273 123 }T
