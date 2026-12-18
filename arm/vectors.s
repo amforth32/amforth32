@@ -16,9 +16,10 @@
 .word nullhandler     @ 11: SVCall handler
 .word nullhandler     @ 12: Debug monitor handler
 .word 0               @ 13: Reserved
-.word nullhandler     @ 14: PendSV handler
 .if CORTEXM == YES
+.word isrstub         @ 14: PendSV handler
 .word isrstub         @ 15: SysTick handler
 .else
+.word nullhandler     @ 14: PendSV handler
 .word nullhandler     @ 15: SysTick handler
 .endif

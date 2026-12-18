@@ -55,23 +55,26 @@ jobs:
 
       - name: Install QEMU RISC-V 32
         run: |
-          sudo apt-get install qemu-system
+          sudo apt-get install -y --no-install-recommends qemu-system python3-serial
           qemu-system-riscv32 --version
 
       - name: Build QEMU VIRT
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 make all
 
       - name: QEMU VIRT Core Tests
-        run: cd rv/mcu/qemu && TIMEOUT=10s make tests
+        run: cd rv/mcu/qemu && make test
 
       - name: QEMU VIRT FS Tests
         run: cd rv/mcu/qemu && make fs-test
+
+      - name: QEMU VIRT Transpiler Tests
+        run: cd rv/mcu/qemu && make test-transpiler
 
       - name: Build QEMU VIRT (WANT_ITC)
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 WANT_ITC=1 make all
 
       - name: QEMU VIRT Core Tests
-        run: cd rv/mcu/qemu && TIMEOUT=10s make tests
+        run: cd rv/mcu/qemu && make test
 
       - name: Update Refcards
         if: github.ref == 'refs/heads/main'

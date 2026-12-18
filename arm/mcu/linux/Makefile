@@ -7,6 +7,8 @@ ifeq ($(shell uname -s),Darwin)
 	# On MacOS the tooling doesn't have the -none- bit.
 	CROSS ?= arm-linux-gnueabihf-
 	TC_DIR ?= $(shell brew --prefix arm-linux-gnueabihf-binutils)
+	# Homebrew binutils has no cross cpp; use host cc to preprocess tests.
+	PP ?= cc
 else
 	CROSS ?= arm-none-linux-gnueabihf-
 endif
@@ -25,35 +27,26 @@ include $(AMFORTH)/arm/dev/Makefile
 
 LDFLAGS += -no-pie -static -z max-page-size=4096
 
-# To run amforth in emulated container you can use a container runtime that supports --platform linux/arm/v7
-# For MacOS check out https://orbstack.dev/ (Free for personal use)
-# See Dockerfile for the details of what goes into the container image, tweak to heart's desire.
-## Build docker image with AmForth (see Dockerfile)
-image:
-	docker build --tag amforth:latest .
-
-# Starts the amforth container with a terminal session.
-# Once terminal to the container opens you can start amforth, the binary is on the PATH.
-# The whole host amforth directory is mounted in the container at /amforth.
+# To run amforth in an emulated container you can use a container runtime that supports --platform linux/arm/v7.
+# For MacOS check out https://orbstack.dev/ (Free for personal use).
+# The whole host amforth directory is mounted in the container at /amforth;
+# --workdir puts core dumps (from qemu-arm or a relative core_pattern) into build/.
 # Apparently cannot run gdb inside the container, because ptrace sys call is not supported in emulation.
-DOCKER = docker run --rm --ulimit core=-1 --volume $(AMFORTH):/amforth
-## Run AmForth in docker container
-drun: image
-	$(DOCKER) --interactive --tty amforth:latest
+DOCKER = docker run --rm --platform linux/arm/v7 --ulimit core=-1 \
+	--volume $(AMFORTH)/arm/mcu/linux/build:/amforth --workdir /amforth
+DOCKER_AMFORTH = /amforth/amforth.elf
 
-# Run standard tests and output the results, requires WANT_IGNORECASE enabled above
-# because the standard tests are in all caps and all amforth words are in lowercase.
-# Run with: `WANT_IGNORECASE=1 make dtest`
-## Run standard tests (in Docker), output failures and summarize the results
-dtests: image
-	$(DOCKER) amforth:latest /bin/sh -c ' \
-		cd amforth/arm/mcu/linux; \
-		cpp -w -E --no-line-commands -x assembler-with-cpp \
-			-I /amforth /amforth/tests/tests.frt > build/tests.frt; \
-		cat build/tests.frt \
-		| amforth \
-		| tee build/tests.log \
-		| awk -f /amforth/tests/results.awk '
+.PHONY: drun dtest
+## Run AmForth in docker container
+drun:
+	$(DOCKER) --interactive --tty alpine $(DOCKER_AMFORTH)
+
+# Run tests in Docker using the host Python runner (keeps Python out of the container).
+# Requires WANT_IGNORECASE=1 build (`WANT_IGNORECASE=1 make all`).
+# Supports the same TEST=<name> and TIMEOUT=... options as `make test`.
+## Run standard test suite, or single file when TEST=<name> is set (in Docker)
+dtest:
+	$(MAKE) test QEMU_TESTS="$(DOCKER) --interactive --init alpine $(DOCKER_AMFORTH)"
 
 # On Linux hosts a convenient way to run the Linux target is using qemu-user-static.
 # The distribution should have the package available for installation.

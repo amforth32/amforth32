@@ -9,9 +9,17 @@
 }
 
 \ valid USER_STATUS values
-0 constant task.active
-1 constant task.suspended
-2 constant task.failed
+0 constant task.ready
+1 constant task.failed
+
+:~ task0 \# ( - taddr ) address of task0
+    symbol RAM_TASK0 ;
+
+:~ task.link \# ( taddr -- link_addr ) address of task link field
+    symbol USER_LINK + ;
+
+:~ task.next \# ( taddr - taddr' ) address of next active task
+    task.link @ ;
 
 : vacant \# ( -- ) a task that does nothing
     begin pause again ;
@@ -23,13 +31,13 @@
     true swap ! ;
 
 : task@ \# ( n -- a ) returns task block of task n
-    task-block * symbol RAM_TASK0 + ;
+    task-block * task0 + ;
 
 : task.active? \# ( n -- f ) is task n active
-    task@ symbol USER_STATUS + @ task.active = ;
+    task@ task.next 0 <> ;
 
 : task.suspended? \# ( n -- f ) is task n suspended
-    task@ symbol USER_STATUS + @ task.suspended = ;
+    task@ task.next 0 = ;
 
 : task.failed? \# ( n -- f ) is task n failed
     task@ symbol USER_STATUS + @ task.failed = ;
@@ -44,7 +52,7 @@
     r@ symbol USER_SP0 +  r@ symbol USER_SP + !
     r@ symbol USER_RP0 +  r@ symbol USER_RP + !
     r@ symbol USER_LP0 +  r@ symbol USER_LP + !
-    task.suspended            r@ symbol USER_STATUS + !
+    task.ready            r@ symbol USER_STATUS + !
     rdrop ;
 
 :~ init-uvars \# ( n -- ) zero the user-index slots of task n
@@ -55,7 +63,7 @@
 : task.warm \# ( n -- ) reset task n
     dup 1 taskn within not if symbol ENTASK throw then
     \ make sure the task is not resetting itself while running
-    \ dup task.active? if symbol ETACTV throw then
+    dup task.active? if symbol ETACTV throw then
 
     \ configure the task
     dup init-task
@@ -76,17 +84,16 @@
     task.warm ;
 
 : task.warm-all \# ( -- ) reset all suspended tasks
-    taskn 1- 1 ?do i task.suspended? if task.warm then loop ;
+    taskn 1- 1 ?do i task.suspended? if i task.warm then loop ;
 
 :~ init-user \# ( -- )
 
     \ set the UP register to TASK0
-    symbol RAM_TASK0 up!
+    task0 up!
+    \ task ring has just the operator task
+    task0 dup task.link !
 
     taskn 0 ?do
-        \ link task i+1 to task i
-        i 1+ task@ i task@ symbol USER_LINK + !
-
         \ set task XT
         i 0= if ['] quit else ['] vacant then
         i task@ symbol USER_XT + !
@@ -96,25 +103,39 @@
             i init-task
             \ user variables (user / UVAR) start at 0
             i init-uvars
-            \ set operator as active
-            task.active i task@ symbol USER_STATUS + !
         else
+            0 i task@ task.link !
             i task.warm
         then 
-    loop
-    
-    \ close the task ring
-    up@ taskn 1- task@ symbol USER_LINK + ! ;
+    loop ;
 
+\ activate the task by inserting it into the ring after TASK0
 : +task \# ( n -- ) make task n active
     dup 1 taskn within not if symbol ENTASK throw then
+    dup task.active? if drop exit then
     dup task.failed? if symbol ETFAIL throw then
-    task@ symbol USER_STATUS + task.active swap ! ;
+    task@ >r
+    task0 task.link dup @ \ ( address link ) read TASK0 link (save the link field address)
+    r@ task.link ! \ ( address ) store it in curren task's link
+    r> swap ! ; \ insert task in TASK0 link 
 
-: -task \# ( n -- ) make task n inactive (sleep)
+\ unlink task at taddr from the ring, returning next active task
+:~ suspend \# ( taddr -- taddr' ) unlink task from ring, returning next task
+    >r r@ \ r@ = task address; follow the ring to find the task before r@
+    begin
+        task.next \ ( taddr' )
+        dup task.next r@ = \ ( taddr' f ) does taddr' link point to r@?
+    until \ ( taddr' ) found preceding task
+    r@ task.next dup rot task.link ! \ point preceding task to the following task
+    0 r> task.link ! ; \ set task's link to 0, leaving following task on stack
+
+\ deactivate the task by removing it from the ring
+: -task \# ( n -- ) make task n inactive (suspend)
     dup 1 taskn within not if symbol ENTASK throw then
-    dup task.failed? if symbol ETFAIL throw then
-    task@ symbol USER_STATUS + task.suspended swap ! ;
+    dup task.failed? if symbol ETFAIL throw then \ don't allow failed tasks
+    dup task.active? not if drop exit then \ already suspended
+    task@ dup up@ = if symbol ETACTV throw then \ running task cannot unlink itself
+    suspend drop ;
 
 : single \# ( -- ) disable task switching
     ['] nop is pause ;
@@ -158,9 +179,9 @@
     type cr
     symbol userarea_size 4 / 0 do
         i cells 3 u.r space \ print cell offset
-        dup task-block * symbol RAM_TASK0 + ( n -- addr ) \ addr is taskN UA
+        dup task@ \ ( n taddr ) addr is taskN UA
         i cells + dup hex. @ hex. \ emit i-th UA field address and value
-        i 4 * case
+        i cells case
         symbol USER_LINK        of s" LINK............ " type endof
         symbol USER_STATUS      of s" STATUS.......... " type endof
         symbol USER_XT          of s" XT.............. " type endof
@@ -203,13 +224,16 @@
         i .
         i task@
         dup hex.
-        dup symbol USER_STATUS + @
-        case
-        task.active of [char] A emit endof
-        task.suspended  of [char] S emit endof
-        task.failed  of [char] F emit endof
-        [char] ? emit
-        endcase
+        dup task.next 0 <> if
+            [char] A emit
+        else
+            dup symbol USER_STATUS + @
+            case
+            task.ready   of [char] S emit endof
+            task.failed  of [char] F emit endof
+            [char] ? emit
+            endcase
+        then
         space
         dup symbol USER_LINK   + @ hex.
         dup dup symbol USER_SP0 + swap symbol USER_SP + @ - 2 rshift 3 u.r space

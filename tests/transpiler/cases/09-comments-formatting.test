@@ -1,0 +1,95 @@
+=== Description ===
+Comments and formatting: standalone comments, word-attached \ and ( ... )
+docblocks, stack signature comment styles, indentation preservation, and
+blank-line suppression after labels.
+
+=== Input ===
+\ # SPDX-License-Identifier: GPL-3.0-only
+
+\ Leading line comment
+\ attached to word1.
+: word1 ( a -- b ) \ standard inline signature
+    1+ ;
+
+(
+    Block comment description
+    spanning two lines.
+)
+: word2 \# ( a b -- c ) hash-style signature
+    if
+        dup
+    then
+
+    drop ;
+
+: sig-multi ( a -- b )
+    1+ ;
+
+: sig-hash-multi \# ( a -- b )
+    1+ ;
+
+: sig-single ( a -- b ) 1+ ;
+
+: sig-single-empty ( -- ) dup drop ;
+
+=== Expected ===
+# SPDX-License-Identifier: GPL-3.0-only
+
+# ================================================================================
+# : word1 ( a -- b ) \ standard inline signature
+# ================================================================================
+COLON "word1", WORD1 /* ( a -- b ) standard inline signature */
+/*
+   Leading line comment
+   attached to word1.
+*/
+    # 1+ ;
+    .word XT_1PLUS, XT_EXIT
+END WORD1
+
+# ================================================================================
+# : word2 \# ( a b -- c ) hash-style signature
+# ================================================================================
+COLON "word2", WORD2 /* ( a b -- c ) hash-style signature */
+/*
+   Block comment description
+   spanning two lines.
+*/
+    # if
+    .word XT_DOCONDBRANCH, 1f
+        # dup
+        .word XT_DUP
+    # then
+1:  # drop ;
+    .word XT_DROP, XT_EXIT
+END WORD2
+
+# ================================================================================
+# : sig-multi ( a -- b )
+# ================================================================================
+COLON "sig-multi", SIGMINUSMULTI /* ( a -- b ) */
+    # 1+ ;
+    .word XT_1PLUS, XT_EXIT
+END SIGMINUSMULTI
+
+# ================================================================================
+# : sig-hash-multi \# ( a -- b )
+# ================================================================================
+COLON "sig-hash-multi", SIGMINUSHASHMINUSMULTI /* ( a -- b ) */
+    # 1+ ;
+    .word XT_1PLUS, XT_EXIT
+END SIGMINUSHASHMINUSMULTI
+
+# ================================================================================
+# : sig-single ( a -- b ) 1+ ;
+# ================================================================================
+COLON "sig-single", SIGMINUSSINGLE /* ( a -- b ) */
+.word XT_1PLUS, XT_EXIT
+END SIGMINUSSINGLE
+
+# ================================================================================
+# : sig-single-empty ( -- ) dup drop ;
+# ================================================================================
+COLON "sig-single-empty", SIGMINUSSINGLEMINUSEMPTY /* ( -- ) */
+.word XT_DUP, XT_DROP, XT_EXIT
+END SIGMINUSSINGLEMINUSEMPTY

@@ -1,0 +1,9 @@
+=== Description ===
+Unclosed pass-through block raises an error and leaves target tpile state clean.
+
+=== Input ===
+{
+    .word XT_DUP
+
+=== Expect-Error ===
+Unclosed pass-through block
