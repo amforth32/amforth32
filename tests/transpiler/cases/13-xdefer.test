@@ -1,0 +1,42 @@
+=== Description ===
+xdefer: a defer with a default action, from a word defined earlier, from a
+core word, or by symbol for a word defined later; defer for comparison.
+
+=== Input ===
+: xd-word \# ( -- ) the default
+    ;
+
+' xd-word xdefer xd-own
+' dup xdefer xd-core
+symbol XT_TEST_LATER xdefer xd-later
+defer xd-none
+
+=== Expected ===
+# ================================================================================
+# : xd-word \# ( -- ) the default
+# ================================================================================
+COLON "xd-word", XDMINUSWORD /* ( -- ) the default */
+    # ;
+    .word XT_EXIT
+END XDMINUSWORD
+
+# ================================================================================
+# ' xd-word xdefer xd-own
+# ================================================================================
+DEFER "xd-own", XDMINUSOWN, XT_XDMINUSWORD
+END XDMINUSOWN
+# ================================================================================
+# ' dup xdefer xd-core
+# ================================================================================
+DEFER "xd-core", XDMINUSCORE, XT_DUP
+END XDMINUSCORE
+# ================================================================================
+# symbol XT_TEST_LATER xdefer xd-later
+# ================================================================================
+DEFER "xd-later", XDMINUSLATER, XT_TEST_LATER
+END XDMINUSLATER
+# ================================================================================
+# defer xd-none
+# ================================================================================
+DEFER "xd-none", XDMINUSNONE, 0
+END XDMINUSNONE

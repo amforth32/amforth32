@@ -5,6 +5,8 @@
     * :noname (no word token or word XT emitted), use :~ instead
     * does> parent/child word
     * postpone
+    * defer : no default action in Forth, so DEFER "name", LABEL, 0; use xdefer
+      ( xt "name" -- ) for a default: an earlier word, or symbol XT_FOO before it
     * to : current definition compiles oddly, e.g.
         # pvp cell+ cell+ to pvp \ increment pvp
         .word XT_PVP, XT_CELLPLUS, XT_CELLPLUS, XT_DOXLITERAL, 0x400055A8, XT_DEFER_STORE
@@ -162,6 +164,18 @@ NOCOLON "tpile.lit", TPILE_LIT /* ( x | s -- x | 0 ) called when literal value i
             .word XT_DUP, XT_UHEXDOT
 1:   .word XT_EXIT
 END TPILE_LIT
+
+NOCOLON "tpile.default", TPILE_DEFAULT /* ( xt | s -- xt | 0 ) called by xdefer, emits the default action as an XT or symbol token */
+    .word XT_TPILE_TOS_SYMBOLQ, XT_DOCONDBRANCH, 2f
+        # TOS is a symbol string (symbol XT_FOO xdefer name): emit it when
+        # transpiling, store 0; the flag is cleared even when not transpiling
+        .word XT_FALSE, XT_DOTO, XT_TPILE_TOS_SYMBOLQ
+        .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 3f
+            .word XT_DOLITERAL, 94, XT_EMIT /* ^ */
+            .word XT_TPILE_SYM
+3:      .word XT_2DROP, XT_ZERO, XT_EXIT
+2:  .word XT_DUP, XT_TPILE_XT, XT_EXIT
+END TPILE_DEFAULT
 
 NOCOLON "tpile.sym", TPILE_SYM /* ( s -- s ) emit symbol token */
     .word XT_2DUP, XT_BOUNDS, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
