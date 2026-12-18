@@ -241,6 +241,25 @@ T{ s" WF747066" 0 tp.tok= -> true }T
 T{ ' tpf 1 tp.xt= -> true }T
 T{ s" END" 3 tp.tok= -> true }T
 
+\ xdefer, default from an existing word ("tpx" = 74 70 78)
+T{ s" ' dup xdefer tpx" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" WF747078" 0 tp.tok= -> true }T
+T{ ' tpx 1 tp.xt= -> true }T
+T{ ' dup 3 tp.xt= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ ' tpx defer@ -> ' dup }T
+
+\ xdefer, default by symbol: a word not defined yet ("tpy" = 74 70 79)
+T{ s" symbol XT_LATER xdefer tpy" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" WF747079" 0 tp.tok= -> true }T
+T{ ' tpy 1 tp.xt= -> true }T
+T{ s" ^XT_LATER" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ ' tpy defer@ -> 0 }T
+T{ s" tpile.tos.symbol?" tp.noxt execute -> false }T
+
 \ User variable ("tpr" = 74 70 72)
 T{ s" 3 user tpr" tp.capture -> 0 }T
 T{ tp.count -> 5 }T

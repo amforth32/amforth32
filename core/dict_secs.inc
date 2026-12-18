@@ -161,6 +161,7 @@
 .include "words/constant.s"
 .include "words/create.s"
 .include "words/defer.s"
+.include "words/xdefer.s"
 .include "words/defer-fetch.s"
 .include "words/defer-store.s"
 .include "words/do-create.s"

@@ -1974,9 +1974,28 @@ additional definitions (e.g. register names)
                     print(f', {int(tokens[3][1:], 16)}', end="")
                     tokens = tokens[4:]
                 elif type == 'F':
-                    # defer starts unbound (0), matching core/words/defer.s
-                    print(', 0', end="")
-                    tokens = tokens[3:]
+                    # xdefer gives a default action: an XT token (an earlier
+                    # word) or a symbol token (symbol XT_FOO xdefer name).
+                    # defer gives none and starts unbound (0), matching
+                    # core/words/defer.s
+                    val = tokens[3] if len(tokens) > 3 else ""
+                    if val[:1] == 'X':
+                        if int(val[1:], 16) == 0:
+                            xt = "0"
+                        else:
+                            xt = self._translate_address(val[1:])
+                            if not xt or not xt.startswith("XT_"):
+                                msg = f'DEFER "{name}": default {val[1:]} is not a known word'
+                                self.progress_callback("Error", None, msg)
+                                raise AMForthException(msg)
+                        print(f', {xt}', end="")
+                        tokens = tokens[4:]
+                    elif val[:1] == '^':
+                        print(f', {val[1:]}', end="")
+                        tokens = tokens[4:]
+                    else:
+                        print(', 0', end="")
+                        tokens = tokens[3:]
                 else:
                     # drop the XT value
                     tokens = tokens[3:]
