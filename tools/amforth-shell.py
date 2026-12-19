@@ -239,6 +239,8 @@
 #       leading indentation are omitted. Delimiter-only lines are retained
 #       as blank lines to preserve the source line count.
 #       Pass-through content is not sent to amforth but included in transpiled output.
+#       From the command line: --transpile <filename> [--to <file>]; --to
+#       writes that output to <file> alone (progress stays on stdout).
 #
 #   #update-words
 #       This directive is only available in an interactive session.
@@ -605,6 +607,7 @@ class AMForth(object):
 
         self._transpiling = False # set to True when excuting transpile_file()
         self._transpile_files = [] # files requested via --transpile CLI option
+        self._transpile_to = [] # output files for --transpile, by position (--to)
         self._in_debugger = False # indicates whether the debugger is active (based on the response)
         self._sym_file = None # path to symbol table file
         # XT symbols
@@ -697,8 +700,9 @@ class AMForth(object):
                     self.interact()
                 else:
                     self.upload_file(fn, install=True)
-            for fn in self._transpile_files:
-                self.transpile_file(fn)
+            for i, fn in enumerate(self._transpile_files):
+                to = self._transpile_to[i] if i < len(self._transpile_to) else None
+                self.transpile_file(fn, to)
             if interact:
                 self.interact()
         except AMForthException:
@@ -769,6 +773,8 @@ additional definitions (e.g. register names)
             help="Symbol table file (default amforth.sym)")
         parser.add_argument("--transpile", action="append", default=[],
             help="Transpile a Forth source file (or target .s file) and print/update output")
+        parser.add_argument("--to", action="append", default=[],
+            help="Write the output of the --transpile in the same position to this file")
 
         parser.add_argument("files", nargs="*", help="may be found via the environment variable AMFORTH_LIB")
         arg = parser.parse_args()
@@ -784,6 +790,9 @@ additional definitions (e.g. register names)
         self._encoding = arg.encoding
         self._sym_file = arg.sym_file
         self._transpile_files = arg.transpile
+        if len(arg.to) > len(arg.transpile):
+            parser.error("more --to than --transpile")
+        self._transpile_to = [os.path.abspath(t) for t in arg.to]
         if arg.Include:
             self._search_list.extend(arg.Include)
         behavior = self._config.current_behavior
@@ -958,7 +967,7 @@ additional definitions (e.g. register names)
             self.process_transpiled_lines(self._transpiled_lines, source_path)
         return output.getvalue()
 
-    def transpile_file(self, filename):
+    def transpile_file(self, filename, to=None):
         """Transpile a source or update an assembly target, preserving provenance.
 
         The method resolves source and target filenames, enables the target-side
@@ -999,7 +1008,11 @@ additional definitions (e.g. register names)
             raise AMForthException("Unsupported #transpile filename extension: " + ext)
 
         result = self.transpile_source(source_path, display_name=filename)
-        if target_path is None:
+        if to is not None:
+            with open(to, "w", encoding=self._encoding) as out:
+                out.write(result)
+            self.progress_callback("Information", None, "Wrote " + to)
+        elif target_path is None:
             print(result, end="")
         else:
             with open(target_path, "w", encoding=self._encoding) as target:
