@@ -1,0 +1,25 @@
+\ xdefer ( xt "name" -- ): a defer with a default action (core/words/xdefer.s)
+
+TESTING xdefer
+
+: xd.seven ( -- n ) 7 ;
+
+T{ ' 1+ xdefer xd1 -> }T
+T{ 5 xd1 -> 6 }T
+T{ ' xd1 defer@ -> ' 1+ }T
+T{ ' 1- is xd1 -> }T
+T{ 5 xd1 -> 4 }T
+T{ ' xd1 defer@ -> ' 1- }T
+
+\ the default can be a word of the user's own
+T{ ' xd.seven xdefer xd2 -> }T
+T{ xd2 -> 7 }T
+
+\ used inside a definition, it runs the action of the moment
+: xd.use ( -- n ) 3 xd1 ;
+T{ xd.use -> 2 }T
+T{ ' 1+ is xd1 -> }T
+T{ xd.use -> 4 }T
+
+\ defer still starts unset
+T{ defer xd3 ' xd3 defer@ -> 0 }T
