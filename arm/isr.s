@@ -66,17 +66,32 @@ faulthandler:
     cmp     UP, r0
     beq     .Lspin_fault
 .Lfault_allowed:
-    /* CFSR contains the MemManage status byte in bits 0..7, BusFault in
-       bits 8..15, and UsageFault in bits 16..31. Prefer the most specific
-       configurable-fault class when more than one status field is set;
-       a HardFault with no CFSR cause gets EHARD. The code stays in r2 while
-       the observed write-one-to-clear status is acknowledged below. */
+    /* Only throw faults with a supported cause and intact exception state.
+       Reject HFSR vector-table/debug events and accept FORCED only when a
+       supported configurable-fault cause is also present in CFSR. */
+    ldr     r0, =ARM_HFSR
+    ldr     r1, [r0]
+    ldr     r3, =0xBFFFFFFF          @ every HFSR bit except FORCED
+    tst     r1, r3
+    bne     .Lspin_fault
+
+    /* CFSR: accept only data MemManage violations, precise data BusFaults,
+       and UsageFault unaligned/divide-by-zero causes. Instruction fetch,
+       stacking/unstacking, imprecise bus, invalid-state/PC, and coprocessor
+       faults can leave code, frame, or VM state unsafe, so they spin. */
     ldr     r0, =ARM_CFSR
     ldr     r1, [r0]
     movs    r2, #0
     uxtb    r3, r1                  @ MemManage status
     cmp     r3, #0
     beq     .Lcheck_bus_fault
+    tst     r3, #2                  @ require DACCVIOL, not just MMARVALID
+    beq     .Lspin_fault
+    tst     r3, #0x7D               @ allow MMARVALID with DACCVIOL only
+    bne     .Lspin_fault
+    lsrs    r3, r1, #8
+    cmp     r3, #0                  @ reject any simultaneous other cause
+    bne     .Lspin_fault
     ldr     r2, =EMEM
     b       .Lfault_status_ready
 .Lcheck_bus_fault:
@@ -84,17 +99,26 @@ faulthandler:
     uxtb    r3, r3                  @ BusFault status
     cmp     r3, #0
     beq     .Lcheck_usage_fault
+    tst     r3, #2                  @ require PRECISERR, not just BFARVALID
+    beq     .Lspin_fault
+    tst     r3, #0x7D               @ allow BFARVALID with PRECISERR only
+    bne     .Lspin_fault
+    lsrs    r3, r1, #16
+    cmp     r3, #0                  @ reject any simultaneous other cause
+    bne     .Lspin_fault
     ldr     r2, =EBUS
     b       .Lfault_status_ready
 .Lcheck_usage_fault:
     lsrs    r3, r1, #16
-    uxth    r3, r3                  @ UsageFault status
+    uxtb    r3, r3                  @ reject UNDEFINSTR/INVSTATE/INVPC/NOCP
     cmp     r3, #0
-    beq     .Lhard_fault_code
+    bne     .Lspin_fault
+    lsrs    r3, r1, #24             @ UNALIGNED and DIVBYZERO only
+    cmp     r3, #0
+    beq     .Lspin_fault            @ no supported cause; includes generic HardFault
+    tst     r3, #0xFC
+    bne     .Lspin_fault
     ldr     r2, =EUSAGE
-    b       .Lfault_status_ready
-.Lhard_fault_code:
-    ldr     r2, =EHARD
 .Lfault_status_ready:
     /* Clear the latched cause before exception-return, so a successful
        THROW does not immediately re-enter on stale fault status. */

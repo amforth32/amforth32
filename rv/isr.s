@@ -43,20 +43,20 @@ _trap_exception:
 	la t0, RAM_TASK0
 	beq s6, t0, .Lrv_fault_spin
 .Lrv_fault_context_ok:
-	# Map common synchronous exception causes to the shared Forth errors.
-	# Access faults are EBUS; misaligned accesses and illegal instructions
-	# are EUSAGE. Breakpoints and all other causes remain unsupported.
+	# Only data access and data alignment faults have a supported recovery
+	# path. Instruction fetch/address faults and illegal instructions may
+	# indicate a corrupt PC or code, so they remain on the spin path.
 	csrr t0, mcause
-	li t1, 1                     # instruction access fault
-	beq t0, t1, .Lrv_fault_bus
 	li t1, 5                     # load access fault
 	beq t0, t1, .Lrv_fault_bus
 	li t1, 7                     # store/AMO access fault
 	beq t0, t1, .Lrv_fault_bus
 	li t1, 0                     # instruction address misaligned
-	beq t0, t1, .Lrv_fault_usage
+	beq t0, t1, .Lrv_fault_spin
+	li t1, 1                     # instruction access fault
+	beq t0, t1, .Lrv_fault_spin
 	li t1, 2                     # illegal instruction
-	beq t0, t1, .Lrv_fault_usage
+	beq t0, t1, .Lrv_fault_spin
 	li t1, 4                     # load address misaligned
 	beq t0, t1, .Lrv_fault_usage
 	li t1, 6                     # store/AMO address misaligned
