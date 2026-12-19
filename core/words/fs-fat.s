@@ -6,6 +6,8 @@
 #   fat.nb 65 (#260 bytes), fat.buf 1024 (flash.page, 4096 bytes),
 #   fat.bb 64 (#256), fat.map 256 (fat.mapn, #1024), fat.n83 3 (#11),
 #   fat.sb 64 (#256), fat.sname 65 (#260), fat.lb 65 (#260)
+# - fat.ok-c?: { and } tested by number ($7B $7D), as the shell drops
+#   braces from the source line (snag.md 60); fs-fat.frt not changed yet
 # Pico 2 only (fat.start, flash.program): included by rv and arm
 # mcu/pico2/dict_mcu.inc after fslib.s, fs-tar.s and fat.s.
 
@@ -783,8 +785,10 @@ COLON "fat.ok-c?", FATDOTOKMINUSCQ /* ( c -- f ) allowed in an 8.3 name */
     .word XT_DUP, XT_DOLITERAL, 0x30, XT_DOLITERAL, 0x39, XT_1PLUS, XT_WITHIN
     # over [char] A [char] Z 1+ within or
     .word XT_OVER, XT_DOLITERAL, 0x41, XT_DOLITERAL, 0x5A, XT_1PLUS, XT_WITHIN, XT_OR
-    # over [char] a [char] z 1+ within or if drop true exit then
-    .word XT_OVER, XT_DOLITERAL, 0x61, XT_DOLITERAL, 0x7A, XT_1PLUS, XT_WITHIN, XT_OR, XT_DOCONDBRANCH, 1f, XT_DROP, XT_TRUE, XT_FINISH
+    # over [char] a [char] z 1+ within or
+    .word XT_OVER, XT_DOLITERAL, 0x61, XT_DOLITERAL, 0x7A, XT_1PLUS, XT_WITHIN, XT_OR
+    # over $7B = or over $7D = or if drop true exit then   \ by number: snag 60
+    .word XT_OVER, XT_DOLITERAL, 0x7B, XT_EQUAL, XT_OR, XT_OVER, XT_DOLITERAL, 0x7D, XT_EQUAL, XT_OR, XT_DOCONDBRANCH, 1f, XT_DROP, XT_TRUE, XT_FINISH
 1: 
 
     # >r s" !#$%&'()-@^_`~" 2dup r> cscan nip swap < nip ;

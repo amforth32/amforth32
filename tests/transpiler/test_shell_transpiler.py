@@ -384,5 +384,91 @@ class TestProvenanceAndTargetUpdate(unittest.TestCase):
                 shell.transpile_file(os.path.join(tmp, "bad.txt"))
 
 
+# While transpiling, the shell takes { ... } anywhere before a line's first \
+# as pass-through: removed from the line, not sent to the target. A brace
+# meant as Forth text (in a string, a ( ) comment or after char) is lost
+# without a warning (common/snag.md 60: lib/fs-fat.frt fat.ok-c?).
+BRACE_OPENER_RE = re.compile(r'(?:^|(?<=\s))(?:(\S*")|(\()|(\[char\]|char))(?=\s)', re.I)
+BRACE_SOURCE_DIRS = ("lib", "core/src", "arm/src", "rv/src", "examples")
+BRACE_SOURCE_EXTS = (".f", ".frt", ".fs", ".fth")
+# Known cases, as (repo path, line text): each must still be there, so a fix
+# shows up here too. Remove an entry when its line is fixed.
+BRACE_KNOWN = {
+    # snag 60: core/words/fs-fat.s carries the fix as a hand edit
+    ("lib/fs-fat.frt", "  >r s\" !#$%&'()-@^_`{}~\" 2dup r> cscan nip swap < nip ;"),
+    ("lib/fs-fat-pretty.frt", "   s\" !#$%&'()-@^_`{}~\" fat.one-of?"),
+}
+
+
+def brace_protected_spans(code):
+    """Spans of code that are Forth text: string bodies, ( ) comments, char words."""
+    spans, pos = [], 0
+    while True:
+        m = BRACE_OPENER_RE.search(code, pos)
+        if not m:
+            return spans
+        start = m.end() + 1
+        if m.group(1) or m.group(2):
+            end = code.find('"' if m.group(1) else ")", start)
+            end = len(code) if end < 0 else end
+            spans.append((start, end))
+            pos = end + 1
+        else:
+            word = re.match(r"\s*(\S+)", code[m.end():])
+            if not word:
+                return spans
+            first = m.end() + word.start(1)
+            spans.append((first, first + len(word.group(1))))
+            pos = first + len(word.group(1))
+
+
+def brace_eaten(line):
+    """True if the shell would take a brace in line that Forth needs."""
+    cut = line.find("\\")
+    code = line if cut < 0 else line[:cut]
+    return any(re.search(r"[{}]", code[a:b]) for a, b in brace_protected_spans(code))
+
+
+class TestBracesEatenByPassthrough(unittest.TestCase):
+    def test_shell_drops_braces_inside_a_string(self):
+        # The mechanism: a string loses its braces on the way to the target.
+        sent, _captured = TestPassthroughAndComments._run_send(
+            None, 's" x{}y" type\n')
+        self.assertEqual(sent, ['s" xy" type'])
+
+    def test_brace_eaten_detector(self):
+        for line in ('s" a{b}c" type', '  ." {" cr', 'abort" no }"',
+                     '[char] { emit', 'char } emit', ': w ( {a} -- ) ;'):
+            self.assertTrue(brace_eaten(line), line)
+        for line in ('{ .if WANT_THROWTXT == YES }', '{ .endif }', '{{', '}}',
+                     'dup { .p2align 2 } 1+ ;', '\\ a { comment }',
+                     'dup \\ s" {" in a comment', 's" no braces" type'):
+            self.assertFalse(brace_eaten(line), line)
+
+    def test_no_new_braces_lost_in_sources(self):
+        # Test files (T{ ... }T) are never transpiled and are skipped.
+        found = set()
+        for top in BRACE_SOURCE_DIRS:
+            for root, _dirs, files in os.walk(os.path.join(REPO_ROOT, top)):
+                for name in files:
+                    if not name.endswith(BRACE_SOURCE_EXTS):
+                        continue
+                    path = os.path.join(root, name)
+                    with open(path, encoding="latin1") as f:
+                        text = f.read()
+                    if "T{" in text or "t{" in text:
+                        continue
+                    rel = os.path.relpath(path, REPO_ROOT)
+                    for line in text.split("\n"):
+                        if brace_eaten(line):
+                            found.add((rel, line.rstrip()))
+        present = {k for k in BRACE_KNOWN
+                   if os.path.exists(os.path.join(REPO_ROOT, k[0]))}
+        self.assertEqual(sorted(found - BRACE_KNOWN), [],
+                         "braces the transpiling shell would drop (snag 60)")
+        self.assertEqual(sorted(present - found), [],
+                         "known cases fixed or changed: update BRACE_KNOWN")
+
+
 if __name__ == "__main__":
     unittest.main()
