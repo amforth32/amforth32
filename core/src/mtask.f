@@ -244,6 +244,11 @@
     loop ;
 
 { .if WANT_THROWTXT == YES }
+
+\ Return the address of the two-cell saved trace header (throw code, then task/depth).
+: trace.stack \# ( -- a-addr ) address of saved trace_stack header
+    symbol RAM_upper_trace_stack 2 cells - ;
+
 \ Show saved backtrace from trace_stack (self-contained, independent of UA).
 : trace.bt \# ( -- ) show saved backtrace from trace_stack
     symbol RAM_upper_trace_stack cell- @        \ ( hdr )
@@ -262,4 +267,5 @@
     symbol RAM_upper_trace_stack 2 cells -      \ ( depth_bytes base )
     tuck swap -                                 \ ( base top )
     ?do i @ .ip cell +loop ;
+
 { .endif }

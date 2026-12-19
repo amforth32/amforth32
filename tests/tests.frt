@@ -22,6 +22,14 @@ s" TESTS STARTING" type cr
 #include "tests/condcomp.fr"
 #include "tests/tpile.fr"
 
+#if defined(TARGET_MPS2) && !defined(IRQ_HAMMER)
+#include "tests/fault.fr"
+#endif
+
+#if defined(TARGET_RVQEMU) && !defined(IRQ_HAMMER)
+#include "tests/fault.fr"
+#endif
+
 #if ( defined(TARGET_MPS2) || defined(TARGET_RVQEMU) ) && !defined(IRQ_HAMMER)
 #include "tests/interrupts.fr"
 #endif
