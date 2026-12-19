@@ -106,6 +106,179 @@ have separate SPI assembly layers.
 
 ## Implementation plan
 
+## BLE protocol mechanics and gateway responsibilities
+
+The display is the BLE central and GATT client; the Pico is the peripheral
+and GATT server. The CYW43439 provides the radio/controller functions, while
+the Forth program acts as the host: it configures advertising, tracks the
+connection, serves the attribute table, and sends application data. The
+controller does not provide the MAPTATTOO GATT service by itself. This is why
+the native Forth route must exchange HCI events and ACL data and implement
+the relevant GAP, L2CAP, ATT, and GATT behavior.
+
+### Discovery and connection (GAP)
+
+Before a connection exists, the gateway sends connectable, undirected
+advertising packets containing the complete local name `MAPTATTOO-GW`. The
+display scans for that advertisement and initiates a connection. The gateway
+must configure the advertising data and interval, start advertising after
+radio initialization, and process the controller's asynchronous connection
+event. It records the connection handle and stops advertising while connected.
+After disconnect, it clears per-connection state and advertises again. These
+steps make the gateway discoverable without relying on a previously paired
+peer and allow repeat demo runs.
+
+For legacy advertising, the HCI LE Set Advertising Data command supplies up
+to 31 bytes of Advertising Data (AD) structures. Each structure begins with a
+length byte (counting its type and data), then a type byte, then its data. The
+controller adds the Link Layer advertising packet header and radio address;
+those bytes are not part of the Advertising Data below.
+
+| AD data offset | Bytes | Structure | Meaning |
+|---:|---|---|---|
+| 0 | `02 01 06` | Flags | Length `02`, Flags type `01`, value `06`: LE General Discoverable Mode and BR/EDR Not Supported |
+| 3 | `0D 09 4D 41 50 54 41 54 54 4F 4F 2D 47 57` | Complete Local Name | Length `0D`, type `09`, UTF-8/ASCII name `MAPTATTOO-GW` |
+
+The meaningful Advertising Data is 17 bytes total; the HCI command's fixed
+31-byte data field is zero-padded after these structures. The ADV_IND PDU
+type and configured interval (at most 500 ms) are selected separately through
+advertising parameters.
+
+The gateway consumes controller-to-host HCI events, not raw over-the-air
+connection packets. The initial connection is reported as LE Connection
+Complete inside an LE Meta Event; a later link termination is reported as
+Disconnection Complete. These event fields are shown below with offsets from
+the start of the HCI Event packet (the HCI transport packet-type indicator is
+excluded).
+
+| Event | HCI Event packet fields | Gateway action |
+|---|---|---|
+| Successful LE Connection Complete | `0x3E` event code, parameter length `0x13`, subevent `0x01`, status `0x00`, 16-bit connection handle, then role, peer address type/address, connection interval, peripheral latency, supervision timeout, and clock accuracy | Store the connection handle; mark connected; clear CCCD subscription state; stop advertising |
+| Failed LE Connection Complete | Same event/subevent, with nonzero status | Do not mark connected; report the status and remain available to advertise |
+| Disconnection Complete | `0x05` event code, parameter length `0x04`, status, 16-bit connection handle, reason | Clear connection and CCCD state; restart advertising so another demo connection can be made |
+
+In the current minimal parser, the connection path uses the status and handle;
+the disconnect path validates the status and event length, then clears state.
+The peer details and disconnect reason are useful for diagnostics and logging,
+even though the first demo does not need them to send Water Depth.
+
+### GATT attributes and discovery
+
+GATT represents a service as an attribute table. Each attribute has four
+parts:
+
+- **Handle:** a 16-bit address that identifies this attribute within this
+  server's table. The server chooses the handles and keeps them stable while
+  the table is in use. ATT discovery returns handles so the client can later
+  read, write, or subscribe to the right attribute. A handle is not the
+  attribute's UUID and does not identify the same attribute on every device.
+- **Type:** a UUID describing what the attribute is. Standard types identify
+  structures such as a Primary Service, Characteristic Declaration, or CCCD;
+  the service and Water Depth characteristic use their custom UUIDs. Clients
+  discover attributes by querying for types, while the UUID tells them the
+  attribute's meaning.
+- **Permissions:** server-side rules controlling which ATT operations are
+  allowed, such as read or write, and whether security is required. These are
+  enforced when the client accesses an attribute. They are distinct from a
+  characteristic's properties, which advertise supported operations to the
+  client. For this open demonstrator, the service and declaration metadata
+  are readable, the Water Depth value is readable, and its CCCD is writable;
+  no pairing or encryption is required.
+- **Value:** the bytes associated with the attribute. For a service attribute
+  this contains the service UUID; a characteristic declaration's value
+  contains its properties, value handle, and characteristic UUID; the Water
+  Depth value contains the latest 9-byte source-address-prefixed PGN frame.
+  The CCCD value contains the client's notification configuration.
+
+The server assigns handles to the custom MAPTATTOO service, the Water Depth
+characteristic declaration, the characteristic value, and its Client
+Characteristic Configuration Descriptor (CCCD). The characteristic
+declaration is metadata that lets the client discover the characteristic and
+its value handle; the value is a separate attribute so it can be read or
+notified directly.
+
+The CCCD is a standard, per-client descriptor associated with a characteristic.
+Its 16-bit value is initially `0x0000` (notifications disabled); the client
+writes `0x0001` to enable notifications. The gateway tracks that setting for
+the active connection and resets it when the connection ends. This descriptor
+is how the client opts in to updates; the characteristic's Notify property
+alone only advertises that notifications are supported.
+
+The demo uses this four-attribute table. The handles are fixed in the Forth
+prototype; the service range is handles 1 through 4.
+
+| Handle | Attribute type / UUID | Value and role | Access in demo |
+|---:|---|---|---|
+| `0x0001` | Primary Service (`0x2800`) | Service UUID `8f00ffff-1a12-4a86-9e26-9f1c9f0e1234`; groups the demo characteristic | Discoverable/readable |
+| `0x0002` | Characteristic Declaration (`0x2803`) | Properties `0x12` (Read + Notify), value handle `0x0003`, characteristic UUID `8f00f50b-1a12-4a86-9e26-9f1c9f0e1234` | Discoverable/readable |
+| `0x0003` | Water Depth characteristic value (`8f00f50b-1a12-4a86-9e26-9f1c9f0e1234`) | Latest source-address-prefixed PGN 128267 frame (9 bytes) | Read; Notify when subscribed |
+| `0x0004` | Client Characteristic Configuration Descriptor (`0x2902`) | `0x0000` disabled or `0x0001` notifications enabled | Read/write |
+
+The display discovers these entries using ATT requests such as Read By Group
+Type for the primary service, Read By Type for characteristics, and Find
+Information for descriptors. The Forth server must parse each request, return
+correctly shaped responses with the assigned handles and UUIDs, and reject
+unsupported or malformed requests safely. Otherwise the display cannot find
+the characteristic even if the gateway can construct its data.
+
+### HCI, ACL, L2CAP, and ATT data path
+
+The controller reports connection lifecycle and other control information as
+HCI Events. ATT requests and responses travel separately as HCI ACL data. For
+this connection, the host carries each ATT PDU in an L2CAP Basic frame on the
+fixed ATT channel (CID `0x0004`), then in an HCI ACL packet addressed to the
+connection handle. The gateway must distinguish HCI Event packets from ACL
+packets, validate their declared lengths and handle, strip and construct the
+L2CAP header, and dispatch the contained ATT opcode. This framing is the
+reason HCI command support alone cannot implement a GATT server: commands
+configure the controller, while ACL data carries the actual GATT/ATT exchange.
+
+The outgoing Water Depth notification is nested in these layers. The table
+shows the HCI ACL packet bytes; multi-byte integers are little-endian. The
+connection handle is assigned by the controller, so its value varies at run
+time.
+
+| Offset | Size | Field | Demo value / meaning |
+|---:|---:|---|---|
+| 0 | 2 | Connection handle and packet-boundary/broadcast flags | `handle OR 0x2000`; PB=`10` means first automatically-flushable ACL fragment, BC=`00` |
+| 2 | 2 | ACL data length | `0x0010` (16 bytes: 4-byte L2CAP header + 12-byte ATT PDU) |
+| 4 | 2 | L2CAP payload length | `0x000c` (12-byte ATT PDU) |
+| 6 | 2 | L2CAP channel ID (CID) | `0x0004`, fixed ATT channel |
+| 8 | 1 | ATT opcode | `0x1b`, Handle Value Notification |
+| 9 | 2 | ATT attribute handle | `0x0003`, Water Depth characteristic value handle |
+| 11 | 9 | ATT notification value | One source-address byte followed by the 8-byte PGN 128267 payload |
+
+Thus the HCI ACL header's data length counts everything after its four bytes,
+including the L2CAP header. The L2CAP length counts only the ATT PDU. The
+ATT value is the application frame; it does not include the HCI or L2CAP
+headers. `cyw.bt.send` receives HCI packet type 2 (ACL) separately from these
+packet bytes, and the CYW ring transport adds its own framing around them.
+
+### CCCD subscription and notifications
+
+The characteristic's Notify property advertises that the server can push
+updates; it does not mean the client has requested them. The display writes
+`0x0001` to the characteristic's CCCD to enable notifications. The gateway
+must accept and acknowledge that ATT write, retain the enabled state for the
+current connection, and clear it on disconnect (and initialize it disabled
+on every new connection). Only then should it send an ATT Handle Value
+Notification (opcode `0x1b`) on the characteristic's value handle. For this
+milestone, the notification value is exactly one source-address byte followed
+by the 8-byte Water Depth PGN payload. This prevents unsolicited data before
+subscription and gives the display the framing it expects.
+
+### MTU, security, and scope
+
+ATT's default MTU is 23 bytes, leaving at most 20 bytes for a notification
+value after the ATT opcode and handle. The demo value is 9 bytes, so it fits
+without MTU exchange; the server should still answer an MTU Exchange Request
+consistently and respect the negotiated limit. Larger values and the guide's
+recommended MTU of 247 belong to a later compliance stage. The first
+demonstrator uses open attributes with no pairing, bonding, or encryption, as
+specified for the target display workflow. It implements only the required
+Water Depth service path; AIS characteristics, Link Status, optional PGNs,
+and broader protocol compliance remain later-stage work.
+
 1. **Prove the native Forth ACL path.** Use the existing CYW ring transport
    with HCI ACL packet type 2 and implement a bounded fixed-channel L2CAP/ATT
    server in Forth. The initial prototype is in `lib/maptatoo.frt`; verify
