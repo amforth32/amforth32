@@ -73,8 +73,8 @@ NOCOLON "tpile.kind", TPILE_KIND /* ( -- f ) word-type flags with flag.init mask
     .word XT_FLAGDOTHEADER, XT_FLAGDOTINIT, XT_INVERT, XT_AND, XT_EXIT
 END TPILE_KIND
 
-NOCOLON "tpile.word", TPILE_WORD /* ( -- ) emits word token prefix indicating the word type */
-    .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
+NOCOLON "tpile.word", TPILE_WORD /* ( -- ) emits word token prefix indicating the word type; refuses a symbol when not transpiling */
+    .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 10f
         .word XT_FALSE, XT_TPILE_DATAQ, XT_STORE
         .word XT_TPILE_KIND, XT_FLAGDOTCOLON, XT_EQUAL, XT_DOCONDBRANCH, 2f
             STRING "WW"
@@ -103,6 +103,15 @@ NOCOLON "tpile.word", TPILE_WORD /* ( -- ) emits word token prefix indicating th
 9:      /* otherwise */
             STRING "W?"
             .word XT_TYPE
+            .word XT_DOBRANCH, 1f
+10: /* not transpiling: a symbol is a value Forth cannot know. Refuse it here,
+       before the defining word makes its header (constant, value, nvariable,
+       user), so no half-built word is left. A defer (xdefer) takes it as 0:
+       unset, see tpile.default. catch restores the stack. */
+    .word XT_TPILE_TOS_SYMBOLQ, XT_DOCONDBRANCH, 1f
+    .word XT_TPILE_KIND, XT_FLAGDOTDEFER, XT_EQUAL, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f
+        .word XT_FALSE, XT_DOTO, XT_TPILE_TOS_SYMBOLQ
+        .word XT_DOLITERAL, ETPSYM, XT_THROW
 1:   .word XT_EXIT
 END TPILE_WORD
 
@@ -149,8 +158,8 @@ NOCOLON "tpile.xt", TPILE_XT /* ( xt -- ) called when XT is compiled, emits XT t
 1:  .word XT_DROP, XT_EXIT
 END TPILE_XT
 
-NOCOLON "tpile.lit", TPILE_LIT /* ( x | s -- x | 0 ) called when literal value is compiled, emits literal token */
-    .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
+NOCOLON "tpile.lit", TPILE_LIT /* ( x | s -- x | 0 ) called when literal value is compiled, emits literal token; a symbol throws ETPSYM when not transpiling */
+    .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 3f
         .word XT_TPILE_TOS_SYMBOLQ, XT_DOCONDBRANCH, 2f
             # TOS should have the symbol string
             .word XT_DOLITERAL, 94, XT_EMIT /* ^ */
@@ -162,6 +171,14 @@ NOCOLON "tpile.lit", TPILE_LIT /* ( x | s -- x | 0 ) called when literal value i
 2:      /* else */
             .word XT_DOLITERAL, 35, XT_EMIT /* # */
             .word XT_DUP, XT_UHEXDOT
+            .word XT_DOBRANCH, 1f
+3:  /* not transpiling: Forth cannot know a symbol's value, so no value is
+       right: refuse it, as a compiled symbol does (literal, [char]; the
+       defining words are stopped earlier, in tpile.word). xdefer uses
+       tpile.default instead (0: unset). catch restores the stack. */
+    .word XT_TPILE_TOS_SYMBOLQ, XT_DOCONDBRANCH, 1f
+        .word XT_FALSE, XT_DOTO, XT_TPILE_TOS_SYMBOLQ
+        .word XT_DOLITERAL, ETPSYM, XT_THROW
 1:   .word XT_EXIT
 END TPILE_LIT
 
