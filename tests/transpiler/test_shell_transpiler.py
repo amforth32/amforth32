@@ -204,6 +204,30 @@ class TestProcessTranspiledLines(unittest.TestCase):
         for lineno, l in enumerate(out.splitlines(), 1):
             self.assertEqual(l, l.rstrip(), f"line {lineno} has trailing whitespace: {l!r}")
 
+    def test_xdefer_default(self):
+        shell = make_shell()
+        lines = [
+            ("' dup xdefer xa", "WF7861 X20000100 X000010B0 X00001040 END", []),
+            ("symbol XT_LATER xdefer xb", "WF7862 X20000120 X000010B0 ^XT_LATER END", []),
+            (": xw ;", "WW7877 X20000140 X00001000 X00001080 END", []),
+            ("' xw xdefer xc", "WF7863 X20000160 X000010B0 X20000140 END", []),
+            ("0 xdefer xd", "WF7864 X20000180 X000010B0 X00000000 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('DEFER "xa", XA, XT_DUP\nEND XA\n', out)
+        self.assertIn('DEFER "xb", XB, XT_LATER\nEND XB\n', out)
+        self.assertIn('DEFER "xc", XC, XT_XW\nEND XC\n', out)
+        self.assertIn('DEFER "xd", XD, 0\nEND XD\n', out)
+
+    def test_xdefer_default_unknown_word(self):
+        shell = make_shell()
+        lines = [
+            ("' foo xdefer xe", "WF7865 X20000100 X000010B0 X00009990 END", []),
+        ]
+        with self.assertRaises(AMForthException) as cm:
+            run_process_lines(shell, lines)
+        self.assertIn('DEFER "xe": default 00009990 is not a known word', str(cm.exception))
+
     def test_variable_and_nvariable(self):
         shell = make_shell()
         lines = [

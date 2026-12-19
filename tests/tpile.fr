@@ -241,6 +241,25 @@ T{ s" WF747066" 0 tp.tok= -> true }T
 T{ ' tpf 1 tp.xt= -> true }T
 T{ s" END" 3 tp.tok= -> true }T
 
+\ xdefer, default from an existing word ("tpx" = 74 70 78)
+T{ s" ' dup xdefer tpx" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" WF747078" 0 tp.tok= -> true }T
+T{ ' tpx 1 tp.xt= -> true }T
+T{ ' dup 3 tp.xt= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ ' tpx defer@ -> ' dup }T
+
+\ xdefer, default by symbol: a word not defined yet ("tpy" = 74 70 79)
+T{ s" symbol XT_LATER xdefer tpy" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" WF747079" 0 tp.tok= -> true }T
+T{ ' tpy 1 tp.xt= -> true }T
+T{ s" ^XT_LATER" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ ' tpy defer@ -> 0 }T
+T{ s" tpile.tos.symbol?" tp.noxt execute -> false }T
+
 \ User variable ("tpr" = 74 70 72)
 T{ s" 3 user tpr" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
@@ -320,6 +339,30 @@ T{ ' tpsym catch -> -1000 }T
     s" : tpsymoff symbol FOO ;" tp.cap-off
     tp.len @  ['] cfg-order defer@ tp.saved-ord @ =  s" tpsymoff" find-xt drop catch ;
 T{ tp.check-symoff -> 0 0 true -1000 }T
+
+\ symbol interpreted while tpile is OFF: no value is right, so the defining
+\ words that store one (constant, value, nvariable) throw ETPSYM and clear
+\ the flag; xdefer alone takes 0 (unset), as defer. (, does not check: it
+\ reaches tpile.lit only in DATA mode, while transpiling.)
+: tp.symflag ( -- f )  s" tpile.tos.symbol?" tp.noxt execute ;
+\ like tp.cap-off, but after a throw only the ior (catch keeps evaluate's two
+\ input cells)
+: tp.off-ior ( addr u -- ior )  tp.cap-off dup if nip nip then ;
+T{ s" symbol SYM_C constant tpoffc" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
+T{ s" symbol SYM_C value tpoffv" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
+T{ s" symbol SYM_C nvariable tpoffn" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
+T{ s" 5 constant tpoffk" tp.off-ior -> 0 }T
+T{ tpoffk -> 5 }T
+\ refused before the header: no half-built word is left
+T{ s" tpoffc" find-xt -> 0 }T
+T{ s" tpoffv" find-xt -> 0 }T
+T{ s" tpoffn" find-xt -> 0 }T
+T{ s" symbol XT_LATER xdefer tpoffx" tp.off-ior -> 0 }T
+T{ ' tpoffx defer@ -> 0 }T
+T{ tp.symflag -> false }T
 
 \ symbol in interpret mode consumed by constant, value, comma, and c,
 T{ s" symbol SYM_C constant tpcsym" tp.capture -> 0 }T
