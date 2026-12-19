@@ -32,8 +32,8 @@ COLON "fs.boot", FSDOTBOOT /* ( -- ) run boot.frt from the file system; a key wi
     .word XT_DOLITERAL, XT_FSDOTINCLUDED, XT_CATCH
     .word XT_QDUP, XT_DOCONDBRANCH, 5f
 .if WANT_THROWTXT == YES
-    # as in quit: no colon word between catch and task.save.trace
-    .word XT_TASK_SAVE_TRACE
+    # as in quit: no colon word between catch and trace.save
+    .word XT_DUP, XT_TRACE_SAVE
 .endif
     .word XT_DUP, XT_DOLITERAL, -2, XT_LESS, XT_DOCONDBRANCH, 6f
     .word XT_PROMPTERROR, XT_DOBRANCH, 7f
@@ -80,8 +80,8 @@ COLON "boot>flash", BOOT_TO_FLASH /* ( -- ) compile boot.frt into the flash dict
     .word XT_DOLITERAL, XT_FSDOTINCLUDED, XT_CATCH
     .word XT_QDUP, XT_DOCONDBRANCH, 5f
 .if WANT_THROWTXT == YES
-    # as in quit: no colon word between catch and task.save.trace
-    .word XT_TASK_SAVE_TRACE
+    # as in quit: no colon word between catch and trace.save
+    .word XT_DUP, XT_TRACE_SAVE
 .endif
     .word XT_BOOTDOTSLEEP
     .word XT_DUP, XT_DOLITERAL, -2, XT_LESS, XT_DOCONDBRANCH, 3f

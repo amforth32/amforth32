@@ -16,6 +16,16 @@ NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
      addi    t1, t1, -1
      sw      t1, 0(t0)
 
+     /* restore interrupted exception handler (and debugger state) */
+
+     lw      t0, TF_HANDLER(s11)
+     sw      t0, USER_HANDLER(s6)
+
+.if WANT_DEBUGGER == YES
+     lw      t0, TF_DEBUG_BREAK(s11)
+     sw      t0, USER_DEBUG_BREAK(s6)
+.endif
+
      /*
         the flash handler, spurious and out-of-range paths did not
         count themselves in in-isr?, so they enter here (MIE is
@@ -23,12 +33,6 @@ NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
      */
 
 _trap_restore:
-
-.if WANT_DEBUGGER == YES
-    /* restore debugger state */
-    lw t0, TF_DEBUG_BREAK(s11)
-    sw t0, USER_DEBUG_BREAK(s6)
-.endif
 
 .ifdef PLIC_CLAIM
      /* complete any claimed PLIC source */
@@ -79,3 +83,14 @@ _trap_restore:
 
      mret
 END EXITI
+
+CODEWORD "isr#", ISRNUM /* ( -- n ) current interrupt vector slot, or 0 if not in ISR */
+     savetos
+     la      t0, IN_ISRQ_ram
+     lw      t1, 0(t0)
+     beqz    t1, 1f
+     lw      s3, TF_SLOT(s11)
+     j       2f
+1:   mv      s3, zero
+2:   NEXT
+END ISRNUM

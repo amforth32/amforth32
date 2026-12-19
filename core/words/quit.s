@@ -19,9 +19,9 @@ PFA_QUIT4:
     .word XT_QDUP
     .word XT_DOCONDBRANCH,PFA_QUIT3
 .if WANT_THROWTXT == YES
-    # Save the return stack to trace_stack.
-    # It is important that no colon words run between CATCH and TASK_SAVE_TRACE.
-    .word XT_TASK_SAVE_TRACE
+    # Save the return stack and throw code to trace_stack.
+    # It is important that no colon words run between CATCH and TRACE_SAVE.
+    .word XT_DUP, XT_TRACE_SAVE
 .endif
 	.word XT_DUP
 	.word XT_DOLITERAL, -2, XT_LESS

@@ -22,17 +22,21 @@
 #  104        PLIC claim id, 0 if none
 #  108        mepc
 #  112        mstatus
-#  116		  debug_break if WANT_DEBUGGER
+#  116        resolved interrupt slot
+#  120        saved USER_HANDLER
+#  124        debug_break if WANT_DEBUGGER
 
 .equ TF_CLAIM   , 104
 .equ TF_MEPC    , 108
 .equ TF_MSTATUS , 112
+.equ TF_SLOT    , 116
+.equ TF_HANDLER , 120
 
 .if WANT_DEBUGGER == YES
-.equ TF_DEBUG_BREAK , 116
-.equ TF_SIZE    	, 120
+.equ TF_DEBUG_BREAK , 124
+.equ TF_SIZE        , 128
 .else
-.equ TF_SIZE    , 116
+.equ TF_SIZE        , 124
 .endif
 
 .section .init

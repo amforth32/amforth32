@@ -55,8 +55,9 @@ RAMALLOT ISR_stack, isr_stack_size, pad
 .endif
 
 .if WANT_THROWTXT == YES
-# task0/operator exception stacks
-RAMALLOT trace_stack, returnstack_size
+# shared post-mortem return-stack snapshot: 2-word header + returnstack_size
+.equ trace_header_size, 2 * cellsize
+RAMALLOT trace_stack, returnstack_size + trace_header_size, pad
 .endif
 
 # UP block of ISR task (TASKN)

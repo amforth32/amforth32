@@ -167,6 +167,68 @@ T{ race.bad @  ->  0 }T
 T{ in-isr? @  ->  0 }T
 T{ rp@ rp0 @ =  ->  true }T
 
+TESTING nested ISR unhandled throw (ARM): PendSV throws inside SysTick
+
+\ Verify unhandled throw containment under nested Cortex-M interrupts:
+\   - Outer SysTick (slot 15, priority $80) pends inner PendSV (slot 14,
+\     priority $00) on every tick, so PendSV preempts SysTick immediately.
+\   - Inner PendSV executes an unhandled throw (-55) with isr.disarm = true.
+\   - THROW must snapshot only PendSV's RS into trace_stack (identifying slot 14,
+\     not outer slot 15), disarm only slot 14, and unwind via (exiti) back into
+\     the outer SysTick handler without disturbing SysTick's MSP/PSP/UA state.
+\   - Subsequent SysTick ticks still pend PendSV (hardware clears PendSV's
+\     pending bit on entry and isrstub exits immediately on null vector), so
+\     inner remains 1 while outer runs multiple times to completion.
+-systick
+pendsv-
+arm.clear
+true to isr.disarm
+
+variable arm_outer_after
+0 arm_outer_after !
+: arm_inner_boom ( -- ) -55 throw ;
+
+\ Inner (PendSV, higher priority): throws unhandled; "99 inner !" must never run
+:noname  1 inner +!  arm_inner_boom  99 inner ! ;i  pendsv# trap!
+
+\ Outer (SysTick, lower priority): pends PendSV and records completion after return
+:noname  1 outer +!  pendsv!  1 arm_outer_after +! ;i  systick# trap!
+
+\ SysTick priority $80 (lower), PendSV priority $00 (higher) so PendSV nests
+$80000000 arm.shpr3 !
+systick.ms 1- systick!
++systick
++int
+T{ 10 ms  outer @ 1 >  ->  true }T
+-int
+-systick
+
+\ Inner ran once and disarmed slot 14; outer completed every tick cleanly
+T{ inner @ -> 1 }T
+T{ arm_outer_after @ outer @ = -> true }T
+\ Only the faulting inner vector (PendSV) was disarmed; SysTick remains intact
+T{ pendsv# trap@ -> 0 }T
+T{ systick# trap@ 0<> -> true }T
+\ Nesting counter and operator task return stack are completely balanced
+T{ in-isr? @ -> 0 }T
+T{ rp@ rp0 @ = -> true }T
+
+\ Self-contained emit capture to check trace.bt output from trace_stack
+create an_cap 128 allot
+variable an_cap_len
+variable an_saved_emit
+: an_cap_emit ( c -- )
+   an_cap_len @ 128 < if an_cap an_cap_len @ + c! 1 an_cap_len +! else drop then ;
+: an_cap_bt ( -- )
+   0 an_cap_len !  ['] emit defer@ an_saved_emit !
+   ['] an_cap_emit is emit  ['] trace.bt catch  an_saved_emit @ is emit  throw ;
+: an_cap_has? ( c-addr u -- f )
+   an_cap an_cap_len @ 2swap search nip nip ;
+
+\ trace_stack captured inner PendSV (slot 14), error -55, and arm_inner_boom
+T{ an_cap_bt s" BT: [I14 -55]" an_cap_has? -> true }T
+T{ s" arm_inner_boom" an_cap_has? -> true }T
+
 \ CLEANUP
 -systick
 pendsv-

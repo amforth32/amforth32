@@ -13,8 +13,11 @@ COLON "throw", THROW /* ( k*x n -- k*x | i*x n ) if n !=0 jump to just after cor
     # ?dup if             ( n )   \ 0 THROW is no-op
     .word XT_QDUP, XT_DOCONDBRANCH, 1f
 .if WANT_THROWTXT == YES 
-        # task.save           \ save task state to UA
-        .word XT_TASK_SAVE
+        # in-isr? @ 0= if task.save then
+        .word XT_IN_ISRQ, XT_FETCH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 6f
+            # task.save           \ save task state to UA
+            .word XT_TASK_SAVE
+6:
 .endif 
         # handler @ ?dup if   \ handled throw
         .word XT_HANDLER, XT_FETCH, XT_QDUP, XT_DOCONDBRANCH, 2f
@@ -35,6 +38,19 @@ COLON "throw", THROW /* ( k*x n -- k*x | i*x n ) if n !=0 jump to just after cor
         # else    \ unhandled throw
         .word XT_DOBRANCH, 3f
 2: 
+.if WANT_THROWTXT == YES
+            # dup trace.save
+            .word XT_DUP, XT_TRACE_SAVE
+.endif
+            # in-isr? @ if
+            .word XT_IN_ISRQ, XT_FETCH, XT_DOCONDBRANCH, 7f
+                # isr.disarm if isr# trap- then
+                .word XT_ISRDOTDISARM, XT_DOCONDBRANCH, 8f
+                    .word XT_ISRNUM, XT_TRAP_MINUS
+8:
+                # drop (exiti)
+                .word XT_DROP, XT_EXITI
+7:
             # \ if not the operator mark failed, unlink from ring, and switch to next task
             # operator? not if
             .word XT_OPERATORQ, XT_NOT, XT_DOCONDBRANCH, 4f

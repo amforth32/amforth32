@@ -121,6 +121,7 @@ isrstub:
 2:	li t1, TRAP_SLOTS
 	bgeu t0, t1, _trap_return
 
+	sw t0, TF_SLOT(s11)            # save resolved interrupt slot for isr#/trace.save
 	slli t0, t0, 2                 # t0 has byte offset into the tables
 
 	la t1, RAM_lower_ram_vector    # check RAM trap table first
@@ -132,6 +133,10 @@ isrstub:
 	lw t1, 0(t0)
 	addi t1, t1, 1
 	sw t1, 0(t0)
+
+	lw t0, USER_HANDLER(s6)        # isolate ISR exception handler from interrupted task
+	sw t0, TF_HANDLER(s11)
+	sw zero, USER_HANDLER(s6)
 
 	mv s1, t2                      # XT of the Forth handler
 .if WANT_DEBUGGER == YES
