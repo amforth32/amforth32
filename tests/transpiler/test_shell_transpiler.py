@@ -12,6 +12,7 @@ import os
 import re
 import tempfile
 import unittest
+import unittest.mock
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
@@ -358,6 +359,59 @@ class TestProvenanceAndTargetUpdate(unittest.TestCase):
 
             with self.assertRaises(AMForthException):
                 shell.transpile_file(os.path.join(tmp, "bad.txt"))
+
+    def test_transpile_file_to_writes_output_only(self):
+        shell = make_shell()
+        output = "# transpiling core/src/demo.f on 2026/12/14 12:00:00\n\nNEW OUTPUT\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            shell._amforth_root = tmp
+            src_dir = os.path.join(tmp, "core", "src")
+            words_dir = os.path.join(tmp, "core", "words")
+            os.makedirs(src_dir)
+            os.makedirs(words_dir)
+            src_file = os.path.join(src_dir, "demo.f")
+            with open(src_file, "w") as f:
+                f.write(": demo ;\n")
+            target_file = os.path.join(words_dir, "demo.s")
+            old_target = "# transpiling core/src/demo.f on 2026/12/14 10:00:00\nold\n"
+            with open(target_file, "w") as f:
+                f.write(old_target)
+            shell._filedirs = {"demo.f": [src_dir]}
+            shell._word_files = {"demo.s": [target_file]}
+            shell.transpile_source = lambda sp, display_name=None: output
+
+            # A source with --to: the file holds the output alone, stdout stays empty.
+            out_file = os.path.join(tmp, "out", "demo-other.s")
+            os.makedirs(os.path.dirname(out_file))
+            buf = StringIO()
+            with redirect_stdout(buf):
+                shell.transpile_file(src_file, out_file)
+            self.assertEqual(buf.getvalue(), "")
+            with open(out_file) as f:
+                self.assertEqual(f.read(), output)
+
+            # A target .s with --to: written to the new file, the .s left as it was.
+            out2 = os.path.join(tmp, "out", "demo-target.s")
+            shell.transpile_file(target_file, out2)
+            with open(out2) as f:
+                self.assertEqual(f.read(), output)
+            with open(target_file) as f:
+                self.assertEqual(f.read(), old_target)
+
+    def test_to_option_pairs_and_limits(self):
+        shell = make_shell()
+        argv = ["amforth-shell.py", "--transpile", "a.frt", "--to", "a.s",
+                "--transpile", "b.frt"]
+        with unittest.mock.patch("sys.argv", argv):
+            shell.parse_arg()
+        self.assertEqual(shell._transpile_files, ["a.frt", "b.frt"])
+        self.assertEqual(shell._transpile_to, [os.path.abspath("a.s")])
+
+        argv = ["amforth-shell.py", "--transpile", "a.frt", "--to", "a.s", "--to", "b.s"]
+        with unittest.mock.patch("sys.argv", argv), \
+                unittest.mock.patch("sys.stderr", StringIO()):
+            with self.assertRaises(SystemExit):
+                shell.parse_arg()
 
 
 if __name__ == "__main__":
