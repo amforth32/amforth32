@@ -66,10 +66,10 @@ OUTPUT:
 TASKS:
     single multi +task -task task! task@ taskn task-block operator? task.warm task.warm-all release reserve vacant
     task.active task.suspended task.failed task.active? task.suspended? task.failed?
-    task.ds task.rs task.bt task.ua show.tasks
+    task.ds task.rs task.bt task.ua show.tasks trace.bt
     user user@ user! task#
 INTERRUPTS:
-    +int -int trap@ trap- ;i in-isr? isrnop trap.init
+    +int -int trap@ trap- ;i in-isr? isr# isr.disarm isrnop trap.init
 SYSTEM:
     cold warm turnkey appl-turnkey quit pause interpret
     ms .ver .build build.rev build.time build.config arch cpu board version name /user

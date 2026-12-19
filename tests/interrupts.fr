@@ -158,10 +158,135 @@ T{ irq_count @ 0 > -> true }T
 -int
 debug-
 
+TESTING ISR isr# and unhandled THROW into trace_stack
+
+\ Self-contained emit capture helper (so this file can also run standalone via
+\ `make test TEST=interrupts`) that captures trace.bt output into irq_cap.
+create irq_cap 128 allot
+variable irq_cap_len
+variable irq_saved_emit
+: irq_cap_emit ( c -- )
+   irq_cap_len @ 128 < if
+      irq_cap irq_cap_len @ + c!
+      1 irq_cap_len +!
+   else drop then ;
+: irq_cap_bt ( -- )
+   0 irq_cap_len !
+   ['] emit defer@ irq_saved_emit !
+   ['] irq_cap_emit is emit
+   ['] trace.bt catch
+   irq_saved_emit @ is emit
+   throw ;
+: irq_cap_has? ( c-addr u -- f )
+   irq_cap irq_cap_len @ 2swap search nip nip ;
+
+\ Baseline checks outside an interrupt:
+\   - isr# must report 0 in thread/task context.
+\   - isr.disarm must default to true (-1) at boot.
+T{ isr# -> 0 }T
+T{ isr.disarm -> true }T
+
+variable irq_seen_slot
+variable irq_after_throw
+: isr_boom ( -- ) -42 throw ;
+: isr_boom2 ( -- ) -43 throw ;
+
+\ --- Part 1: Unhandled ISR throw with isr.disarm = false ---
+\ With disarming disabled, the faulting ISR slot stays armed in ram_vector and
+\ continues firing on every 1 ms SysTick while main_ok runs inside a CATCH on
+\ the operator task. This verifies:
+\   - ISR USER_HANDLER isolation: the ISR's unhandled throw must NOT jump into
+\     main_ok's active CATCH handler (main_ok returns 77 with catch result 0).
+\   - Unhandled ISR throw aborts the ISR at THROW (irq_after_throw stays 0) and
+\     exits cleanly via (exiti) so in-isr? returns to 0 and stacks stay balanced.
+\   - With isr.disarm = false, the vector stays non-zero and fires multiple times.
+\   - trace_stack captures only ISR frames (isr_boom2, error -43) and skips the
+\     dummy interrupted FIP pushed by DO_COLON (main_ok must not appear in trace).
+-int
+0 irq_count !
+0 irq_seen_slot !
+0 irq_after_throw !
+false to isr.disarm
+
+:noname
+   isr# irq_seen_slot !
+   irq_count @ 1+ irq_count !
+   isr_boom2
+   1 irq_after_throw !
+;i systick# trap!
+
+: main_ok ( -- n ) 10 ms 77 ;
++int
+\ Main task's active CATCH must NOT catch the ISR's unhandled throw
+T{ ' main_ok catch -> 77 0 }T
+-int
+
+\ ISR exited cleanly via (exiti) and never executed past isr_boom2
+T{ in-isr? @ -> 0 }T
+T{ irq_after_throw @ -> 0 }T
+\ Vector remained armed (isr.disarm = false) so multiple ticks fired
+T{ irq_count @ 1 > -> true }T
+T{ irq_seen_slot @ 0> -> true }T
+T{ irq_seen_slot @ trap@ 0<> -> true }T
+\ trace.bt contains error -43 and isr_boom2, with no leaked interrupted-task frame
+T{ irq_cap_bt s" -43]" irq_cap_has? -> true }T
+T{ s" isr_boom2" irq_cap_has? -> true }T
+T{ s" main_ok" irq_cap_has? -> false }T
+
+\ --- Part 2: Unhandled ISR throw with default isr.disarm = true ---
+\ With disarming enabled, the first unhandled throw inside the ISR snapshots
+\ trace_stack and clears its own ram_vector slot via `isr# trap-`.
+\ Note: on RV QEMU, SysTick is emulated by slot 7 (systick.isr) which re-arms
+\ the level-triggered CLINT mtimecmp before calling the systick# (15) handler.
+\ Using a 20 ms period gives plenty of margin after the first tick fires for
+\ irq_wait to return and mask interrupts before the next mtimecmp expiry.
+-int
+-systick
+true to isr.disarm
+0 irq_count !
+0 irq_seen_slot !
+0 irq_after_throw !
+
+:noname
+   isr# irq_seen_slot !
+   irq_count @ 1+ irq_count !
+   isr_boom
+   1 irq_after_throw !
+;i systick# trap!
+
+: irq_wait ( -- ) begin irq_count @ until ;
+
+systick.ms 20 * 1- systick!
++systick
++int
+irq_wait
+-int
+-systick
+
+\ Handler ran exactly once, stopped at throw, cleared its trap slot, and exited cleanly
+T{ in-isr? @ -> 0 }T
+T{ irq_count @ -> 1 }T
+T{ irq_after_throw @ -> 0 }T
+T{ irq_seen_slot @ trap@ -> 0 }T
+\ trace.bt header encodes ISR flag ([I...), throw code (-42), and throwing word
+T{ irq_cap_bt s" BT: [I" irq_cap_has? -> true }T
+T{ s" -42]" irq_cap_has? -> true }T
+T{ s" isr_boom" irq_cap_has? -> true }T
+#ifdef TARGET_MPS2
+\ Cortex-M SysTick is hardware exception slot 15
+T{ irq_seen_slot @ -> 15 }T
+T{ s" BT: [I15 -42]" irq_cap_has? -> true }T
+#endif
+#ifdef TARGET_RVQEMU
+\ RV QEMU faux SysTick enters through CLINT machine timer interrupt slot 7
+T{ irq_seen_slot @ -> 7 }T
+T{ s" BT: [I7 -42]" irq_cap_has? -> true }T
+#endif
 
 \ CLEANUP
 
 \ Leave the system timer and vector table in their normal state.
+true to isr.disarm
 -systick
 systick.max
 : irq-restore  irq_old_handler @ ?dup

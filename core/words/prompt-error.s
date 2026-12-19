@@ -5,9 +5,7 @@ END PROMPTERROR
 
 NOCOLON ".error.default", PROMPTERROR_DEFAULT
 .if WANT_THROWTXT == YES
-    # it is important that there is no task switch (pause)
-    # before TRACEDOTBT is called, otherwise the UA state
-    # will be overwritten and the trace will be wrong
+    # print the self-contained backtrace saved in trace_stack
     .word XT_TRACEDOTBT, XT_CR
     # type the error message    
     .word XT_DUP

@@ -9,11 +9,11 @@
         refill
         .input if
             ['] interpret catch
-            { .if WANT_THROWTXT == YES }
-            \ It is important that no colon words run between CATCH and TASK_SAVE_TRACE
-            task.save.trace     \ save the return stack to trace_stack.
-            { .endif }                
             ?dup if
+            { .if WANT_THROWTXT == YES }
+                \ It is important that no colon words run between CATCH and TRACE.SAVE
+                dup trace.save      \ save the return stack and throw code to trace_stack.
+            { .endif }
                 dup -2 < if
                     .error
                 then
