@@ -613,6 +613,7 @@ class AMForth(object):
         # XT symbols
         self._xt_addresses = [] # array of addresses for bisect searching
         self._xt_symbols = [] # array of names for mapping bisect results
+        self._tp_session = {} # XT address -> name of words transpiled this session
         # RAM area symbols
         self._ram_area_addrs = [] # array of addresses for bisect searching
         self._ram_area_symbols = [] # array of names for mapping bisect results
@@ -1598,6 +1599,8 @@ additional definitions (e.g. register names)
         if len(line) > self.max_line_length - 1: # For newline
             raise AMForthException("Input line > %d char"
                                    % self.max_line_length)
+        if "empty.ram" in line.lower().split():
+            self._tp_session = {} # those words are gone from the target
         if self.debug:
             sys.stderr.write("|a(     )" + repr(line)[1:-1] + "\n")
             sys.stderr.write("|s(     )")
@@ -1870,11 +1873,26 @@ additional definitions (e.g. register names)
         orig_xt_symbols = self._xt_symbols
         self._xt_addresses = list(orig_xt_addresses)
         self._xt_symbols = list(orig_xt_symbols)
+        # words transpiled earlier in this session (still on the target) are named too
+        for addr, name in self._tp_session.items():
+            self._set_xt_symbol(addr, name)
         try:
             self._process_transpiled_lines(lines, filename)
         finally:
+            base = dict(zip(orig_xt_addresses, orig_xt_symbols))
+            self._tp_session = {a: n for a, n in zip(self._xt_addresses, self._xt_symbols)
+                                if base.get(a) != n}
             self._xt_addresses = orig_xt_addresses
             self._xt_symbols = orig_xt_symbols
+
+    def _set_xt_symbol(self, addr, name):
+        """Name XT address addr in the (sorted) XT symbol table."""
+        idx = bisect.bisect_left(self._xt_addresses, addr)
+        if idx < len(self._xt_addresses) and self._xt_addresses[idx] == addr:
+            self._xt_symbols[idx] = name
+        else:
+            self._xt_addresses.insert(idx, addr)
+            self._xt_symbols.insert(idx, name)
 
     def _process_transpiled_lines(self, lines, filename):
         lines = self._collapse_adjacent_labels(lines)
@@ -1961,12 +1979,7 @@ additional definitions (e.g. register names)
                 print(f", {symbol}", end="")
                 # XT of the current word follows (from LATEST)
                 addr = int(tokens[1][1:], 16)
-                idx = bisect.bisect_left(self._xt_addresses, addr)
-                if idx < len(self._xt_addresses) and self._xt_addresses[idx] == addr:
-                    self._xt_symbols[idx] = f"XT_{symbol}"
-                else:
-                    self._xt_addresses.insert(idx, addr)
-                    self._xt_symbols.insert(idx, f"XT_{symbol}")
+                self._set_xt_symbol(addr, f"XT_{symbol}")
                 if type == 'W' or type == 'I' or type == 'D':
                     # drop the word XT
                     tokens = tokens[3:]

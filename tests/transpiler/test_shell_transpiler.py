@@ -281,6 +281,57 @@ class TestProcessTranspiledLines(unittest.TestCase):
             run_process_lines(shell, lines)
 
 
+class EchoSerial:
+    """A serial port that echoes every character written to it."""
+    def __init__(self):
+        self.pending = []
+    def write(self, data):
+        self.pending.extend(data.decode())
+    def flush(self):
+        pass
+    def read(self, _n):
+        return self.pending.pop(0).encode() if self.pending else b""
+
+
+class TestSessionNames(unittest.TestCase):
+    """Words transpiled earlier in a session are named in later files."""
+    def _define_low(self, shell):
+        lines = [
+            (": low", "WW6C6F77 X00000500 X00001000", []),
+            ("    ;", "X00001080 END", []),
+        ]
+        run_process_lines(shell, lines)
+
+    def test_word_from_an_earlier_file_is_named(self):
+        shell = make_shell()
+        self._define_low(shell)
+        lines = [
+            (": high", "WW68696768 X00000600 X00001000", []),
+            ("    low ;", "X00000500 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn(".word XT_LOW, XT_EXIT", out)
+        # the base table still holds the symbol file only
+        self.assertNotIn("XT_LOW", shell._xt_symbols)
+        self.assertNotIn("XT_HIGH", shell._xt_symbols)
+        self.assertEqual(shell._tp_session, {0x500: "XT_LOW", 0x600: "XT_HIGH"})
+
+    def test_empty_ram_forgets_the_session(self):
+        shell = make_shell()
+        self._define_low(shell)
+        shell._serialconn = EchoSerial()
+        shell.send_line("1 2 +")
+        self.assertEqual(shell._tp_session, {0x500: "XT_LOW"})
+        shell.send_line("empty.ram")
+        self.assertEqual(shell._tp_session, {})
+        lines = [
+            (": high", "WW68696768 X00000600 X00001000", []),
+            ("    low ;", "X00000500 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertNotIn("XT_LOW", out)
+
+
 class TestPassthroughAndComments(unittest.TestCase):
     def _run_send(self, source_text):
         shell = make_shell()
