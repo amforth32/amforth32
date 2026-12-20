@@ -119,6 +119,7 @@
 .include "words/qdo.s"
 
 .include "words/init-ram.s"
+.include "words/init-flash.s"   /* values and defers compiled into flash (warm) */
 .include "words/ver.s"
 
 .include "words/count.s"
