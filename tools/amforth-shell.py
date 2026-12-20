@@ -110,6 +110,25 @@
 #       Like #include but would skip if <file> was already uploaded
 #       during the shell session.
 #
+#   #fsappend <file> [name]
+#       Append <file> (any file, binary too) to the target's file system
+#       as [name] (default: the file's base name, without its directory),
+#       with fs.open, fs.h, (44 bytes of hex per line) and fs.close: the
+#       file system hooks (lib/fs.frt), so whichever backend is in use
+#       (tar, FAT) takes it. Checks the free space first and the byte sum
+#       (fs.bsum) after; on an error sends fs.recover. A target without
+#       fs.open (older images) gets tar.open, tar.h, tar.close, tar.recover
+#       and tar.bsum instead. <file> is found as for #include: a path is
+#       used as given, a bare name through the search path (AMFORTH_LIB),
+#       which skips build/ and toolchain/. Needs the fs words in the target.
+#
+#   #fsformat
+#       Empty the target's file system (fs.format), without asking; then
+#       it must hold no file (fs.first gives 0; older images: fs.check
+#       reports 0 entries) and fs.check must not say NOT erased. With
+#       #fsappend lines after it, an upload file rebuilds the file system
+#       over the console (e.g. lib/pico2w-fs.frt).
+#
 #   #cd <dir>
 #       Change the current local directory to the location specified.
 #       During uploads, this directive affects the current file and
@@ -220,6 +239,8 @@
 #       leading indentation are omitted. Delimiter-only lines are retained
 #       as blank lines to preserve the source line count.
 #       Pass-through content is not sent to amforth but included in transpiled output.
+#       From the command line: --transpile <filename> [--to <file>]; --to
+#       writes that output to <file> alone (progress stays on stdout).
 #
 #   #update-words
 #       This directive is only available in an interactive session.
@@ -438,14 +459,15 @@ class AMForth(object):
 
     amforth_error_cre = re.compile(r" \?\? -\d+ \d+ \r\n> $")
     upload_directives = [
-        "#cd", "#require", "#include", "#directive", "#ignore-error",
-        "#ignore-error-next", "#error-on-output", "#expect-output-next",
+        "#cd", "#require", "#include", "#fsappend", "#fsformat", "#directive",
+        "#ignore-error", "#ignore-error-next", "#error-on-output", "#expect-output-next",
         "#string-start-word", "#quote-char-word",
         "#timeout", "#timeout-next", "#interact", "#exit"
         ]
     interact_directives = [
-        "#cd", "#edit", "#require", "#include", "#directive", "#ignore-error",
-        "#error-on-output", "#string-start-word", "#quote-char-word",
+        "#cd", "#edit", "#require", "#include", "#fsappend", "#fsformat",
+        "#directive",
+        "#ignore-error", "#error-on-output", "#string-start-word", "#quote-char-word",
         "#timeout", "#timeout-next", "#update-words", "#exit",
         "#update-cpu", "#update-files" , "#stack", "#show-symbols", "#transpile"
         ]
@@ -585,11 +607,13 @@ class AMForth(object):
 
         self._transpiling = False # set to True when excuting transpile_file()
         self._transpile_files = [] # files requested via --transpile CLI option
+        self._transpile_to = [] # output files for --transpile, by position (--to)
         self._in_debugger = False # indicates whether the debugger is active (based on the response)
         self._sym_file = None # path to symbol table file
         # XT symbols
         self._xt_addresses = [] # array of addresses for bisect searching
         self._xt_symbols = [] # array of names for mapping bisect results
+        self._tp_session = {} # XT address -> name of words transpiled this session
         # RAM area symbols
         self._ram_area_addrs = [] # array of addresses for bisect searching
         self._ram_area_symbols = [] # array of names for mapping bisect results
@@ -677,8 +701,9 @@ class AMForth(object):
                     self.interact()
                 else:
                     self.upload_file(fn, install=True)
-            for fn in self._transpile_files:
-                self.transpile_file(fn)
+            for i, fn in enumerate(self._transpile_files):
+                to = self._transpile_to[i] if i < len(self._transpile_to) else None
+                self.transpile_file(fn, to)
             if interact:
                 self.interact()
         except AMForthException:
@@ -749,6 +774,8 @@ additional definitions (e.g. register names)
             help="Symbol table file (default amforth.sym)")
         parser.add_argument("--transpile", action="append", default=[],
             help="Transpile a Forth source file (or target .s file) and print/update output")
+        parser.add_argument("--to", action="append", default=[],
+            help="Write the output of the --transpile in the same position to this file")
 
         parser.add_argument("files", nargs="*", help="may be found via the environment variable AMFORTH_LIB")
         arg = parser.parse_args()
@@ -764,6 +791,9 @@ additional definitions (e.g. register names)
         self._encoding = arg.encoding
         self._sym_file = arg.sym_file
         self._transpile_files = arg.transpile
+        if len(arg.to) > len(arg.transpile):
+            parser.error("more --to than --transpile")
+        self._transpile_to = [os.path.abspath(t) for t in arg.to]
         if arg.Include:
             self._search_list.extend(arg.Include)
         behavior = self._config.current_behavior
@@ -938,7 +968,7 @@ additional definitions (e.g. register names)
             self.process_transpiled_lines(self._transpiled_lines, source_path)
         return output.getvalue()
 
-    def transpile_file(self, filename):
+    def transpile_file(self, filename, to=None):
         """Transpile a source or update an assembly target, preserving provenance.
 
         The method resolves source and target filenames, enables the target-side
@@ -979,7 +1009,11 @@ additional definitions (e.g. register names)
             raise AMForthException("Unsupported #transpile filename extension: " + ext)
 
         result = self.transpile_source(source_path, display_name=filename)
-        if target_path is None:
+        if to is not None:
+            with open(to, "w", encoding=self._encoding) as out:
+                out.write(result)
+            self.progress_callback("Information", None, "Wrote " + to)
+        elif target_path is None:
             print(result, end="")
         else:
             with open(target_path, "w", encoding=self._encoding) as target:
@@ -1001,6 +1035,119 @@ additional definitions (e.g. register names)
             self.progress_callback("Information", None, "using " + filename + " from" + self._filedirs[filename][0])
             fpath = os.path.join(self._filedirs[filename][0], filename)
         return fpath
+
+    def _fs_command(self, line):
+        """Send one line for #fsappend; return the response without " ok".
+
+        Unlike send_line, the whole line is written at once (about twice as
+        fast for the hex lines); only one line is in flight, the next goes
+        after the prompt. The echo must match the line (anything before it,
+        left from an earlier command, is skipped). The reply ends with
+        the prompt "\r\n> ": " ok" before it means success, anything else
+        (an fs: message from abort", an error) raises AMForthException.
+        """
+        enc = self._encoding
+        self._serialconn.reset_input_buffer()
+        self._serialconn.write((line + "\n").encode(enc))
+        self._serialconn.flush()
+        echo = line + "\n"
+        buf = ""
+        # output still due from before (the rest of a prompt) may come first
+        while not (echo in buf and buf.endswith("\r\n> ")):
+            r = self._serialconn.read(self._serialconn.in_waiting or 1)
+            if not r:
+                raise AMForthException(
+                    "fsappend: '%s': no echo and prompt (timed out), got %r"
+                    % (line, buf[-200:]))
+            buf += r.decode(enc)
+        response = buf[buf.index(echo) + len(echo):-4].strip()
+        if not response.endswith(" ok") and response != "ok":
+            raise AMForthException("fsappend: '%s': %s" % (line, response))
+        return response[:-2].strip()
+
+    def _fs_hooks(self):
+        """True if the target has the stream hooks fs.open fs.h, fs.close
+        fs.recover and fs.bsum (lib/fs.frt); else the tar. words."""
+        return self._fs_command("[defined] fs.open .").split()[0] != "0"
+
+    def fs_append(self, arg):
+        """#fsappend <file> [name]: append a host file to the target's file
+        system with fs.open / fs.h, / fs.close (lib/fs.frt), the backend in
+        use; tar.open / tar.h, / tar.close on targets without them.
+
+        The free space is checked first and the byte sum (fs.bsum) after;
+        on an error fs.recover is sent, so appending can go on.
+        """
+        args = arg.split()
+        if not 1 <= len(args) <= 2:
+            raise AMForthException("usage: #fsappend <file> [name]")
+        self._update_files()
+        fpath = self.resolve_file_path(args[0].strip('"'))
+        name = args[1] if len(args) == 2 else os.path.basename(fpath)
+        with open(fpath, "rb") as f:
+            data = f.read()
+        self.find_prompt()
+        w = "fs" if self._fs_hooks() else "tar"
+        # the backend refuses a name it cannot hold (tar: 99 characters)
+        most = 255 if w == "fs" else 99
+        if not 1 <= len(name) <= most or '"' in name:
+            raise AMForthException(
+                "fsappend: name must be 1..%d characters, no \"" % most)
+        free = int(self._fs_command("fs.free .").split()[0])
+        if len(data) > free:
+            raise AMForthException("fsappend: %s is %d bytes, %d free"
+                                   % (name, len(data), free))
+        start = datetime.now()
+        self._fs_command('#%d s" %s" %s.open' % (len(data), name, w))
+        try:
+            for i in range(0, len(data), 44):
+                self._fs_command(w + ".h, " + data[i:i+44].hex())
+                if i % (44 * 500) == 0:
+                    self.progress_callback("Information", None,
+                        "%s: %d of %d bytes" % (name, i, len(data)))
+            self._fs_command(w + ".close")
+        except AMForthException:
+            try:
+                self._fs_command(w + ".recover")
+            except AMForthException:
+                pass
+            raise
+        board = int(self._fs_command('s" %s" fs.file? drop %s.bsum .'
+                                     % (name, w)).split()[0])
+        if board != sum(data):
+            raise AMForthException("fsappend: %s byte sum target %d, host %d"
+                                   % (name, board, sum(data)))
+        self.progress_callback("Information", None, "%s: %d bytes in %.1f s"
+            % (name, len(data), (datetime.now() - start).total_seconds()))
+
+    def fs_format(self, arg):
+        """#fsformat: empty the target's file system (fs.format, lib/fs.frt).
+
+        No confirmation. fs.format takes seconds (5 s for 1M on the Pico 2
+        W), so the read timeout is at least 30 s for it; then no file may
+        be left (fs.first gives 0, any backend; older images: fs.check
+        reports 0 entries) and fs.check must not say NOT erased (tar).
+        """
+        if arg.strip():
+            raise AMForthException("usage: #fsformat")
+        self.find_prompt()
+        timeout = self._serialconn.timeout
+        self._serialconn.timeout = max(timeout or 0, 30.0)
+        start = datetime.now()
+        try:
+            self._fs_command("fs.format")
+        finally:
+            self._serialconn.timeout = timeout
+        check = self._fs_command("fs.check")
+        if self._fs_hooks():
+            empty = self._fs_command("fs.first .").split()[0] == "0"
+        else:
+            empty = check.startswith("0 entries")
+        if not empty or "NOT erased" in check:
+            raise AMForthException("fsformat: fs.check says: " + check)
+        self.progress_callback("Information", None,
+            "file system formatted in %.1f s"
+            % (datetime.now() - start).total_seconds())
 
     def upload_file(self, filename, install=False, fpath=None):
         """Upload one Forth file while isolating file-scoped behavior.
@@ -1366,6 +1513,18 @@ additional definitions (e.g. register names)
                     self.progress_callback("File", None, resume_fn + " (resumed)")
             else:
                 self.progress_callback("Information", None, "already uploaded")
+        elif directive == "#fsappend":
+            try:
+                self.fs_append(directive_arg)
+            except AMForthException as e:
+                self.progress_callback("Error", None, str(e))
+                raise
+        elif directive == "#fsformat":
+            try:
+                self.fs_format(directive_arg)
+            except AMForthException as e:
+                self.progress_callback("Error", None, str(e))
+                raise
         elif directive == "#cd":
             dirname = directive_arg.strip()
             if os.path.isabs(dirname):
@@ -1440,6 +1599,8 @@ additional definitions (e.g. register names)
         if len(line) > self.max_line_length - 1: # For newline
             raise AMForthException("Input line > %d char"
                                    % self.max_line_length)
+        if "empty.ram" in line.lower().split():
+            self._tp_session = {} # those words are gone from the target
         if self.debug:
             sys.stderr.write("|a(     )" + repr(line)[1:-1] + "\n")
             sys.stderr.write("|s(     )")
@@ -1712,11 +1873,26 @@ additional definitions (e.g. register names)
         orig_xt_symbols = self._xt_symbols
         self._xt_addresses = list(orig_xt_addresses)
         self._xt_symbols = list(orig_xt_symbols)
+        # words transpiled earlier in this session (still on the target) are named too
+        for addr, name in self._tp_session.items():
+            self._set_xt_symbol(addr, name)
         try:
             self._process_transpiled_lines(lines, filename)
         finally:
+            base = dict(zip(orig_xt_addresses, orig_xt_symbols))
+            self._tp_session = {a: n for a, n in zip(self._xt_addresses, self._xt_symbols)
+                                if base.get(a) != n}
             self._xt_addresses = orig_xt_addresses
             self._xt_symbols = orig_xt_symbols
+
+    def _set_xt_symbol(self, addr, name):
+        """Name XT address addr in the (sorted) XT symbol table."""
+        idx = bisect.bisect_left(self._xt_addresses, addr)
+        if idx < len(self._xt_addresses) and self._xt_addresses[idx] == addr:
+            self._xt_symbols[idx] = name
+        else:
+            self._xt_addresses.insert(idx, addr)
+            self._xt_symbols.insert(idx, name)
 
     def _process_transpiled_lines(self, lines, filename):
         lines = self._collapse_adjacent_labels(lines)
@@ -1803,12 +1979,7 @@ additional definitions (e.g. register names)
                 print(f", {symbol}", end="")
                 # XT of the current word follows (from LATEST)
                 addr = int(tokens[1][1:], 16)
-                idx = bisect.bisect_left(self._xt_addresses, addr)
-                if idx < len(self._xt_addresses) and self._xt_addresses[idx] == addr:
-                    self._xt_symbols[idx] = f"XT_{symbol}"
-                else:
-                    self._xt_addresses.insert(idx, addr)
-                    self._xt_symbols.insert(idx, f"XT_{symbol}")
+                self._set_xt_symbol(addr, f"XT_{symbol}")
                 if type == 'W' or type == 'I' or type == 'D':
                     # drop the word XT
                     tokens = tokens[3:]

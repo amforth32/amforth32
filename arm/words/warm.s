@@ -37,6 +37,9 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
 1: /* else */
    .word XT_PV_INIT
 2:
+  /* values and defers compiled into flash: init-ram above ran before
+     pv.init and saw only the core's words */
+  .word XT_INITMINUSFLASH
   /* check and mark first-boot done */
   .word XT_QFIRST_BOOT, XT_DOCONDBRANCH, 1f
     .word XT_FIRST_BOOT_DONE

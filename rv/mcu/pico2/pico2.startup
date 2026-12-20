@@ -1,0 +1,343 @@
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Pico 2 W (RP2350) startup, Hazard3 RISC-V core 0.
+#
+# Traps: during the startup any trap stops in _trap_loop (mcause / mepc
+# / mtval left for GDB). Before COLD, mtvec is set to isrstub (rv/isr.s,
+# direct mode): interrupts go to their trap! slot (0-15 core: mcause
+# code; 16 + n: RP2350 IRQ n, from the Hazard3 meinext CSR); exceptions
+# are printed on UART0 by TRAP_REPORT, then stop. MIE stays off until
+# +int; each source is enabled with irq.on (words/irq.s).
+
+.option norvc               # j 1f at _start must be 4 bytes, so the
+.option norelax             # IMAGE_DEF block sits at offset 4
+
+.globl _start , PFA_COLD , isrstub , DO_EXECUTE
+
+# trap entry (rv/isr.s) and the Hazard3 interrupt CSRs (Xh3irq)
+.equ MCAUSE_MEI     , 11            # machine external interrupt
+.equ IRQ_SLOT_BASE  , 16            # slot = 16 + RP2350 IRQ number
+.equ IRQ_COUNT      , 52            # RP2350 IRQs 0-51
+.equ TRAP_SLOTS     , IRQ_SLOT_BASE + IRQ_COUNT
+.equ CSR_MEIEA      , 0xbe0         # enable array: window index 4:0, bits 31:16
+.equ CSR_MEIPA      , 0xbe1         # pending array, the same windows
+.equ CSR_MEINEXT    , 0xbe4         # bit 31 NOIRQ, bits 10:2 IRQ
+
+# trap frame on ISR_stack at s11, in bytes (as rv/mcu/qemu/qemu.startup)
+#    0 .. 60  ra t0-t6 a0-a7
+#   64 .. 100 s1-s10
+#  104        0 (the PLIC claim id on QEMU)
+#  108        mepc
+#  112        mstatus
+#  116        resolved interrupt slot (isr#, trace.save)
+#  120        saved USER_HANDLER (restored by (exiti))
+#  124        debug_break if WANT_DEBUGGER
+.equ TF_CLAIM   , 104
+.equ TF_MEPC    , 108
+.equ TF_MSTATUS , 112
+.equ TF_SLOT    , 116
+.equ TF_HANDLER , 120
+.if WANT_DEBUGGER == YES
+.equ TF_DEBUG_BREAK , 124
+.equ TF_SIZE    , 128
+.else
+.equ TF_SIZE    , 124
+.endif
+
+# Start a PLL (RP2350 datasheet / pico-sdk pll_init): the PLL is out of
+# reset and powered down. Uses t1-t3.
+.macro PLL_START base, refdiv, fbdiv, postdiv1, postdiv2
+	li t3, \base
+	li t1, \refdiv
+	sw t1, PLL_CS(t3)
+	li t1, \fbdiv
+	sw t1, PLL_FBDIV_INT(t3)
+	li t2, \base + REG_CLR + PLL_PWR
+	li t1, PLL_PWR_PD | PLL_PWR_VCOPD   # power up the PLL and its VCO
+	sw t1, 0(t2)
+1:	lw t1, PLL_CS(t3)
+	bgez t1, 1b                 # until LOCK (bit 31)
+	li t1, (\postdiv1 << 16) | (\postdiv2 << 12)
+	sw t1, PLL_PRIM(t3)
+	li t1, PLL_PWR_POSTDIVPD    # then the post dividers
+	sw t1, 0(t2)
+.endm
+
+.section .init, "ax"
+
+_start:
+	j 1f
+
+# IMAGE_DEF block (RP2350 datasheet, boot ROM "block" format): tells
+# the boot ROM this is a RISC-V executable for the RP2350 and where to
+# start. The boot ROM finds it in the first 4K of flash and enters
+# _start (in flash, XIP) with sp = _eusrstack (RAM).
+	.p2align 2
+	.word 0xffffded3            # PICOBIN_BLOCK_MARKER_START
+	.byte 0x42, 0x01            # IMAGE_TYPE item, 1 word
+	.hword 0x1101               #   EXE | CPU = RISCV | CHIP = RP2350
+	.byte 0x44, 0x03, 0, 0      # ENTRY_POINT item, 3 words
+	.word _start                #   pc
+	.word _eusrstack            #   sp
+	.byte 0xff                  # LAST item
+	.hword 4                    #   words of items above
+	.byte 0
+	.word 0                     # offset to next block: none (loop to self)
+	.word 0xab123579            # PICOBIN_BLOCK_MARKER_END
+
+1:	csrr t0, mhartid            # only hart 0 runs AmForth
+	bnez t0, _park
+
+	csrci mstatus, 0x8          # interrupts off
+	csrw mie, zero
+	la t0, _trap_loop           # direct mode: every trap stops there
+	csrw mtvec, t0
+
+	# --- clocks, resets, console pins, UART0 (rp2350.inc) ------------
+	# Change only the SRC field of a running clock: rewriting a whole
+	# CTRL register can switch the (not glitchless) aux mux under a
+	# running clock and hang the chip and the debug port.
+
+	li t0, CLOCKS_BASE
+
+	# 1. clk_sys <- clk_ref (the boot ROM may have left it on a PLL)
+	li t1, 1
+	li t2, CLOCKS_BASE + REG_CLR + CLK_SYS_CTRL
+	sw t1, 0(t2)
+1:	lw t2, CLK_SYS_SELECTED(t0)
+	andi t2, t2, 1
+	beqz t2, 1b
+
+	# 2. XOSC on, unless already stable (rewriting CTRL could stop it)
+	li t3, XOSC_BASE
+	lw t1, XOSC_STATUS(t3)
+	bltz t1, 3f                 # STABLE is bit 31
+	li t1, XOSC_FREQ_1_15MHZ
+	sw t1, XOSC_CTRL(t3)
+	li t1, XOSC_STARTUP_DELAY
+	sw t1, XOSC_STARTUP(t3)
+	li t1, XOSC_ENABLE
+	li t2, XOSC_BASE + REG_SET + XOSC_CTRL
+	sw t1, 0(t2)
+2:	lw t1, XOSC_STATUS(t3)
+	bgez t1, 2b
+
+	# 3. clk_ref <- XOSC, divide by 1 (SRC only); clk_sys = clk_ref
+3:	li t1, CLK_DIV_1
+	sw t1, CLK_REF_DIV(t0)
+	lw t1, CLK_REF_CTRL(t0)
+	andi t1, t1, ~3
+	ori t1, t1, CLK_REF_SRC_XOSC
+	sw t1, CLK_REF_CTRL(t0)
+4:	lw t1, CLK_REF_SELECTED(t0)
+	andi t1, t1, 1 << CLK_REF_SRC_XOSC
+	beqz t1, 4b
+	li t1, CLK_DIV_1
+	sw t1, CLK_SYS_DIV(t0)
+
+	# 4. clk_peri off (the boot ROM may run it from PLL_USB)
+	li t2, CLOCKS_BASE + REG_CLR + CLK_PERI_CTRL
+	li t1, CLK_PERI_ENABLE
+	sw t1, 0(t2)
+	li t1, 64                   # let the old clock stop
+5:	addi t1, t1, -1
+	bnez t1, 5b
+
+.if WANT_PLL
+	# 4a. PLL_SYS 150 MHz, PLL_USB 48 MHz: reset, start, wait for lock
+	li t1, RESET_PLL_SYS | RESET_PLL_USB
+	li t2, RESETS_BASE + REG_SET + RESETS_RESET
+	sw t1, 0(t2)
+	li t2, RESETS_BASE + REG_CLR + RESETS_RESET
+	sw t1, 0(t2)
+	li t3, RESETS_BASE
+10:	lw t2, RESETS_RESET_DONE(t3)
+	and t2, t2, t1
+	bne t2, t1, 10b
+	PLL_START PLL_SYS_BASE, PLL_SYS_REFDIV, PLL_SYS_FBDIV, PLL_SYS_POSTDIV1, PLL_SYS_POSTDIV2
+	PLL_START PLL_USB_BASE, PLL_USB_REFDIV, PLL_USB_FBDIV, PLL_USB_POSTDIV1, PLL_USB_POSTDIV2
+
+	# 4b. clk_sys <- PLL_SYS: set AUXSRC (0 = PLL_SYS) while SRC is still
+	# clk_ref, then switch SRC to aux (the glitchless mux), SRC only
+	li t2, CLOCKS_BASE + REG_CLR + CLK_SYS_CTRL
+	li t1, CLK_SYS_AUXSRC
+	sw t1, 0(t2)
+	li t2, CLOCKS_BASE + REG_SET + CLK_SYS_CTRL
+	li t1, 1
+	sw t1, 0(t2)
+11:	lw t2, CLK_SYS_SELECTED(t0)
+	andi t2, t2, 2              # one-hot: bit 1 = aux
+	beqz t2, 11b
+.endif
+
+	# 4c. clk_peri <- CLK_PERI_SRC (PLL_USB, or clk_sys without PLL),
+	# divide by 1, start
+	li t2, CLOCKS_BASE + REG_CLR + CLK_PERI_CTRL
+	li t1, CLK_PERI_AUXSRC
+	sw t1, 0(t2)
+	li t2, CLOCKS_BASE + REG_SET + CLK_PERI_CTRL
+	li t1, CLK_PERI_SRC << 5
+	sw t1, 0(t2)
+	li t1, CLK_DIV_1
+	sw t1, CLK_PERI_DIV(t0)
+	li t1, CLK_PERI_ENABLE
+	sw t1, 0(t2)
+
+	# 5. IO_BANK0, PADS_BANK0, TIMER0, UART0 out of reset
+	li t1, RESET_IO_BANK0 | RESET_PADS_BANK0 | RESET_TIMER0 | RESET_UART0
+	li t2, RESETS_BASE + REG_CLR + RESETS_RESET
+	sw t1, 0(t2)
+	li t3, RESETS_BASE
+6:	lw t2, RESETS_RESET_DONE(t3)
+	and t2, t2, t1
+	bne t2, t1, 6b
+
+	# 6. GP0 / GP1: pad (still isolated), FUNCSEL UART, then connect
+	li t3, PADS_BANK0_BASE
+	li t1, PAD_UART_TX
+	sw t1, PADS_GPIO0(t3)
+	li t1, PAD_UART_RX
+	sw t1, PADS_GPIO1(t3)
+	li t3, IO_BANK0_BASE
+	li t1, FUNCSEL_UART
+	sw t1, IO_GPIO0_CTRL(t3)
+	sw t1, IO_GPIO1_CTRL(t3)
+	li t3, PADS_BANK0_BASE + REG_CLR
+	li t1, PAD_ISO
+	sw t1, PADS_GPIO0(t3)
+	sw t1, PADS_GPIO1(t3)
+
+	# 7. UART0: BAUD 8N1 from CLK_PERI_HZ, FIFOs on
+	li t3, UART0_BASE
+	sw zero, UART_CR(t3)
+	li t1, UART_IBRD_VAL
+	sw t1, UART_IBRD(t3)
+	li t1, UART_FBRD_VAL
+	sw t1, UART_FBRD(t3)
+	li t1, UART_LCR_H_8N1       # latches IBRD / FBRD
+	sw t1, UART_LCR_H(t3)
+	li t1, UART_CR_ON
+	sw t1, UART_CR(t3)
+
+	# 8. TIMER0 at 1 MHz (ms, tick@): its tick generator from clk_ref
+	li t3, TICKS_BASE
+	sw zero, TICKS_TIMER0_CTRL(t3)
+	li t1, TICKS_CYCLES_1US
+	sw t1, TICKS_TIMER0_CYCLES(t3)
+	li t1, 1
+	sw t1, TICKS_TIMER0_CTRL(t3)
+
+	# 9. MTIME counts clk_sys (mtime.hz = CLK_SYS_HZ), paused in debug
+	li t2, SIO_MTIME_CTRL
+	li t1, MTIME_CTRL_EN | MTIME_CTRL_FULLSPEED | MTIME_CTRL_DBGPAUSE
+	sw t1, 0(t2)
+
+.if WANT_FIRSTLIGHT == YES
+	# bring-up only: 'U' (0x55, a square wave) forever, no Forth
+	li t3, UART0_BASE
+	li t1, 0x55
+7:	lw t2, UART_FR(t3)
+	andi t2, t2, UART_FR_TXFF
+	bnez t2, 7b
+	sw t1, UART_DR(t3)
+	j 7b
+.endif
+
+	# SRAM is not cleared at power up. Clear RAM (what QEMU starts with
+	# zeroed). FLASH and PVFLASH are the QSPI flash: left alone. .data
+	# is empty on this target (checked in the build: newpico2.md RX1);
+	# amramres is copied below.
+
+	la t0, ram.start
+	la t1, RAM_ORIGIN
+	la t2, RAM_SIZE
+	add t1, t1, t2
+	call _zero
+
+	# amramres: RAM resident code (words/flash.k), from its load
+	# address in flash (as arm/words/cold.s does for the RA4M1)
+	la t0, RAM_lower_res
+	la t1, RAM_upper_res
+	la t2, FSH_lower_res
+5:	bgeu t0, t1, 6f
+	lw t3, 0(t2)
+	sw t3, 0(t0)
+	addi t0, t0, 4
+	addi t2, t2, 4
+	j 5b
+6:
+
+	la gp, __global_pointer$
+	la sp, _eusrstack
+	la s11, RAM_upper_ISR_stack # trap frames grow down from here
+
+	la t0, isrstub              # direct mode: every trap enters isrstub
+	csrw mtvec, t0              # (s11 is set; MIE and mie are still 0)
+
+	j PFA_COLD                  # ram_vector and in-isr? are zero now
+
+# zero [t0, t1), word aligned; uses t0
+_zero:
+	bgeu t0, t1, 2f
+1:	sw zero, 0(t0)
+	addi t0, t0, 4
+	bltu t0, t1, 1b
+2:	ret
+
+	.p2align 2
+_trap_loop:
+	j _trap_loop
+
+# An exception (not an interrupt) in isrstub: print
+#   *** trap mcause mepc mtval: xxxxxxxx xxxxxxxx xxxxxxxx
+# on UART0 (polled), then stop. The trap frame is on ISR_stack at s11.
+# Uses t0-t6 and a0-a3 (saved in the frame).
+TRAP_REPORT:
+	la a1, _trap_text
+1:	lbu a0, 0(a1)
+	beqz a0, 2f
+	jal _trap_emit
+	addi a1, a1, 1
+	j 1b
+2:	csrr a1, mcause
+	jal a3, _trap_hex
+	csrr a1, mepc
+	jal a3, _trap_hex
+	csrr a1, mtval
+	jal a3, _trap_hex
+	li a0, 13
+	jal _trap_emit
+	li a0, 10
+	jal _trap_emit
+3:	j 3b
+
+_trap_hex:                      # a1 as 8 hex digits and a space; returns via a3
+	li a2, 8
+1:	srli a0, a1, 28
+	addi a0, a0, 48
+	li t0, 58
+	bltu a0, t0, 2f
+	addi a0, a0, 39             # a-f
+2:	jal _trap_emit
+	slli a1, a1, 4
+	addi a2, a2, -1
+	bnez a2, 1b
+	li a0, 32
+	jal _trap_emit
+	jr a3
+
+_trap_emit:                     # a0 to UART0, waits while the FIFO is full
+	li t0, UART0_BASE
+1:	lw t1, UART_FR(t0)
+	andi t1, t1, UART_FR_TXFF
+	bnez t1, 1b
+	sw a0, UART_DR(t0)
+	ret
+
+_trap_text:
+	.asciz "\r\n*** trap mcause mepc mtval: "
+	.p2align 2
+
+_park:
+	wfi
+	j _park

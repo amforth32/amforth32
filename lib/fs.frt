@@ -6,13 +6,15 @@
 \ flash layer (!i, flash.erase, flash.page, flash.erased), which each target
 \ already provides (on QEMU: plain RAM stores):
 \
-\   generic words   fs.dir fs.file? fs.file fs.cat fs.dump fs.find
+\   generic words   fs.list fs.file? fs.file fs.cat fs.dump fs.find
 \                   fs.included fs.include ...
 \       |  use only the format hooks
 \   format hooks    fs.valid? fs.first fs.next fs.name fs.data   (read)
 \                   fs.add fs.format fs.free                     (write)
 \                   fs.bad fs.check                              (damage)
-\       |  ustar implementation: tar.*  (fs.use-tar)
+\                   fs.dir                     (listing: fs.list for tar)
+\                   fs.open fs.h, fs.close fs.recover   (streamed in: #fsappend)
+\       |  ustar implementation: tar.*  (fs.use-tar, lib/fs-tar.frt)
 \   flash layer     !i flash.erase flash.page flash.erased      (core/target)
 \
 \ The area (fs.start .. fs.end) must be flash.page aligned.
@@ -34,7 +36,11 @@ defer fs.format   ( -- )                      \ empty the area
 defer fs.free     ( -- u )                    \ largest file fs.add can still take
 defer fs.bad      ( -- addr | 0 )             \ damaged block the last walk stopped at, 0 if none
 defer fs.check    ( -- )                      \ report on the archive (entries, end, free space)
-
+defer fs.dir      ( -- )                      \ list the files (fs.list for tar)
+defer fs.open     ( len c-addr u -- )         \ start file c-addr u of len bytes
+defer fs.h,       ( "hex" -- )                \ its next bytes, hex digits
+defer fs.close    ( -- )                      \ end it: all data there
+defer fs.recover  ( -- )                      \ after a failed or cut fs.open .. fs.close
 \ ---------------------------------------------------------------------
 \ generic words
 
@@ -53,6 +59,9 @@ defer fs.check    ( -- )                      \ report on the archive (entries, 
       2 pick i + !i
    cell +loop
    drop 2drop ;
+
+\ byte sum of addr u (#fsappend checks a file with it)
+: fs.bsum ( addr u -- n ) 0 -rot bounds ?do i c@ + loop ;
 
 : fs.wh ( -- c-addr u ) s" .wh." ;
 
@@ -114,7 +123,10 @@ defer fs.check    ( -- )                      \ report on the archive (entries, 
 : fs.live? ( h -- f ) dup fs.name fs.find = ;
 
 \ list the files: size and name; names starting with . are hidden
-: fs.dir ( -- )
+\ (the generic listing, fs.dir under fs.use-tar; fs.live? hands fs.name's
+\ string to fs.find, so a backend that builds names in a buffer needs its
+\ own listing: snag 42)
+: fs.list ( -- )
    fs.first
    begin ?dup while
       dup fs.name drop c@ [char] . <> if
@@ -199,158 +211,3 @@ variable fs.idepth    \ files being included
 
 \ parsing form of fs.included
 : fs.include ( i*x "name" -- j*x ) parse-name fs.included ;
-
-\ ---------------------------------------------------------------------
-\ ustar format (filesys.md section 4)
-
-#512 constant tar.blk
-
-: tar.round ( n -- n' ) #511 + #-512 and ;
-
-\ sum of bytes
-: tar.bsum ( addr u -- n ) 0 -rot bounds ?do i c@ + loop ;
-
-\ value of an octal ASCII field (ends at the first non-digit)
-: tar.octal ( c-addr u -- n )
-   base @ >r #8 base !
-   0 0 2swap >number 2drop drop
-   r> base ! ;
-
-\ header checksum: all 512 bytes, the checksum field counted as spaces
-: tar.sum ( h -- n ) dup #512 tar.bsum swap #148 + #8 tar.bsum - #256 + ;
-
-: tar.header? ( h -- f )
-   dup #257 + #5 s" ustar" compare if drop false exit then
-   dup tar.sum swap #148 + #8 tar.octal = ;
-
-: tar.size ( h -- u ) #124 + #12 tar.octal ;
-
-\ typeflag '0' or NUL: regular file
-: tar.regular? ( h -- f ) #156 + c@ dup [char] 0 = swap 0= or ;
-
-\ all 512 bytes at addr are c
-: tar.blank? ( addr c -- f )
-   swap #512 bounds ?do
-      i c@ over <> if drop false unloop exit then
-   loop drop true ;
-
-\ address after entry h
-: tar.after ( h -- addr ) dup tar.size tar.round + tar.blk + ;
-
-\ From addr: true and the next header, or false and the end of the archive.
-\ Ends at an erased block, an invalid block or fs.end. All-zero blocks
-\ (tar's end marker) are skipped when erased bytes are not zero, so files
-\ can be appended after an archive built on the PC.
-\ address of the damaged block the last tar.scan stopped at, 0 if none
-variable tar.bad
-
-: tar.scan ( addr -- addr' f )
-   0 tar.bad !
-   begin
-      dup tar.blk + fs.end u> if false exit then
-      dup tar.header? if true exit then
-      fs.erased if dup 0 tar.blank? else false then
-   while
-      tar.blk +
-   repeat
-   dup fs.erased tar.blank? 0= if dup tar.bad ! then     \ not erased: damaged
-   false ;
-
-: tar.seek ( addr -- h | 0 ) tar.scan 0= if drop 0 then ;
-
-\ skip entries that are not regular files
-: tar.reg ( h | 0 -- h | 0 )
-   begin dup if dup tar.regular? 0= else false then while
-      tar.after tar.seek
-   repeat ;
-
-: tar.valid? ( -- f )
-   fs.end fs.start - tar.blk < if false exit then
-   fs.start tar.header? ;
-
-: tar.first ( -- h | 0 ) fs.start tar.seek tar.reg ;
-: tar.next ( h -- h' | 0 ) tar.after tar.seek tar.reg ;
-
-: tar.name ( h -- c-addr u )
-   #100 0 ?do dup i + c@ 0= if i unloop exit then loop #100 ;
-
-: tar.data ( h -- addr len ) dup tar.blk + swap tar.size ;
-
-\ where the next entry goes
-: tar.end ( -- addr ) fs.start begin tar.scan while tar.after repeat ;
-
-: tar.free ( -- u ) fs.end tar.end - tar.blk - #-512 and 0 max ;
-
-: tar.format ( -- ) fs.end fs.start ?do i flash.erase flash.page +loop ;
-
-\ all len bytes at addr are erased
-: tar.erased? ( addr len -- f )
-   bounds ?do i c@ fs.erased <> if false unloop exit then loop true ;
-
-: tar.bad? ( -- addr | 0 ) tar.bad @ ;
-
-\ report: number of entries, how the walk ended, whether free space is erased
-: tar.check ( -- )
-   0 fs.start begin tar.scan while swap 1+ swap tar.after repeat   ( n end )
-   swap . ." entries, "
-   tar.bad @ ?dup if
-      ." damaged block at " hex. drop
-   else
-      ." end at " dup hex. ." (free space "
-      fs.end over - tar.erased? 0= if ." NOT " then ." erased)"
-   then cr ;
-
-\ writing a header
-create tar.hbuf #512 allot
-
-\ n as u-1 octal digits, zero padded, then NUL
-: tar.!oct ( n c-addr u -- )
-   1- 2dup + 0 swap c!
-   begin dup while
-      1- 2dup + >r rot dup #7 and [char] 0 + r> c! #3 rshift -rot
-   repeat
-   2drop drop ;
-
-\ ustar header in tar.hbuf for a regular file of len bytes
-: tar.mkhdr ( len c-addr u -- )
-   tar.hbuf #512 0 fill
-   tar.hbuf swap move
-   tar.hbuf #124 + #12 tar.!oct                 \ size
-   #420 tar.hbuf #100 + #8 tar.!oct              \ mode 0644
-   0 tar.hbuf #108 + #8 tar.!oct                \ uid
-   0 tar.hbuf #116 + #8 tar.!oct                \ gid
-   0 tar.hbuf #136 + #12 tar.!oct               \ mtime
-   [char] 0 tar.hbuf #156 + c!                 \ regular file
-   s" ustar" tar.hbuf #257 + swap move         \ magic, NUL from the fill
-   [char] 0 tar.hbuf #263 + c!  [char] 0 tar.hbuf #264 + c!    \ version 00
-   s" root" tar.hbuf #265 + swap move          \ uname
-   s" root" tar.hbuf #297 + swap move          \ gname
-   tar.hbuf #148 + #8 bl fill                   \ checksum: 6 digits NUL space
-   tar.hbuf #512 tar.bsum tar.hbuf #148 + #7 tar.!oct ;
-
-\ append a regular file entry; an older entry of the same name is hidden
-\ The data is written first and the header last: until the header is
-\ written its block is still erased, so the archive ends there and an
-\ interrupted write leaves it as it was (the new entry just isn't there).
-: tar.add ( addr len c-addr u -- )
-   dup 1 #100 within 0= abort" fs: name length not 1..99"
-   2 pick tar.free u> abort" fs: no room"
-   2 pick -rot tar.mkhdr                      ( addr len )
-   tar.end                                    ( addr len h )
-   dup 2 pick tar.round tar.blk + tar.erased? 0= abort" fs: area not erased at end"
-   >r r@ tar.blk + swap fs.program            \ data
-   tar.hbuf r> tar.blk fs.program ;           \ header last
-
-: fs.use-tar ( -- )
-   ['] tar.valid? is fs.valid?
-   ['] tar.first  is fs.first
-   ['] tar.next   is fs.next
-   ['] tar.name   is fs.name
-   ['] tar.data   is fs.data
-   ['] tar.add    is fs.add
-   ['] tar.format is fs.format
-   ['] tar.free   is fs.free
-   ['] tar.bad?   is fs.bad
-   ['] tar.check  is fs.check ;
-
-fs.use-tar

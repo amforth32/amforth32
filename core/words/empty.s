@@ -11,8 +11,8 @@
 # ;
 # 
 # : empty.flash \# ( -- ) empty the flash dictionary
-#     core-wordlist is forth-wordlist
-#     vp0 is vp
+#     core-wordlist to forth-wordlist   \ pvalues: to logs the new value
+#     vp0 to vp                         \ in PVFLASH, is would not
 #     dp0.flash flash.erase
 #     memmode if
 #         dp0.flash is dp
@@ -49,13 +49,11 @@ END EMPTYDOTRAM
 # ----------------------------------------------------------------------
 COLON "empty.flash", EMPTYDOTFLASH /* ( -- ) empty the flash dictionary */
 	.word XT_CORE_WORDLIST
-	.word XT_DOXLITERAL
+	.word XT_DOTO
 	.word XT_FORTH_WORDLIST
-	.word XT_DEFER_STORE
 	.word XT_VP0
-	.word XT_DOXLITERAL
+	.word XT_DOTO
 	.word XT_VP
-	.word XT_DEFER_STORE
 	.word XT_DP0_FLASH
 	.word XT_FLASH_ERASE
 	.word XT_MEMMODE

@@ -12,6 +12,7 @@ import os
 import re
 import tempfile
 import unittest
+import unittest.mock
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
@@ -280,6 +281,57 @@ class TestProcessTranspiledLines(unittest.TestCase):
             run_process_lines(shell, lines)
 
 
+class EchoSerial:
+    """A serial port that echoes every character written to it."""
+    def __init__(self):
+        self.pending = []
+    def write(self, data):
+        self.pending.extend(data.decode())
+    def flush(self):
+        pass
+    def read(self, _n):
+        return self.pending.pop(0).encode() if self.pending else b""
+
+
+class TestSessionNames(unittest.TestCase):
+    """Words transpiled earlier in a session are named in later files."""
+    def _define_low(self, shell):
+        lines = [
+            (": low", "WW6C6F77 X00000500 X00001000", []),
+            ("    ;", "X00001080 END", []),
+        ]
+        run_process_lines(shell, lines)
+
+    def test_word_from_an_earlier_file_is_named(self):
+        shell = make_shell()
+        self._define_low(shell)
+        lines = [
+            (": high", "WW68696768 X00000600 X00001000", []),
+            ("    low ;", "X00000500 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn(".word XT_LOW, XT_EXIT", out)
+        # the base table still holds the symbol file only
+        self.assertNotIn("XT_LOW", shell._xt_symbols)
+        self.assertNotIn("XT_HIGH", shell._xt_symbols)
+        self.assertEqual(shell._tp_session, {0x500: "XT_LOW", 0x600: "XT_HIGH"})
+
+    def test_empty_ram_forgets_the_session(self):
+        shell = make_shell()
+        self._define_low(shell)
+        shell._serialconn = EchoSerial()
+        shell.send_line("1 2 +")
+        self.assertEqual(shell._tp_session, {0x500: "XT_LOW"})
+        shell.send_line("empty.ram")
+        self.assertEqual(shell._tp_session, {})
+        lines = [
+            (": high", "WW68696768 X00000600 X00001000", []),
+            ("    low ;", "X00000500 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertNotIn("XT_LOW", out)
+
+
 class TestPassthroughAndComments(unittest.TestCase):
     def _run_send(self, source_text):
         shell = make_shell()
@@ -382,6 +434,145 @@ class TestProvenanceAndTargetUpdate(unittest.TestCase):
 
             with self.assertRaises(AMForthException):
                 shell.transpile_file(os.path.join(tmp, "bad.txt"))
+
+    def test_transpile_file_to_writes_output_only(self):
+        shell = make_shell()
+        output = "# transpiling core/src/demo.f on 2026/12/14 12:00:00\n\nNEW OUTPUT\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            shell._amforth_root = tmp
+            src_dir = os.path.join(tmp, "core", "src")
+            words_dir = os.path.join(tmp, "core", "words")
+            os.makedirs(src_dir)
+            os.makedirs(words_dir)
+            src_file = os.path.join(src_dir, "demo.f")
+            with open(src_file, "w") as f:
+                f.write(": demo ;\n")
+            target_file = os.path.join(words_dir, "demo.s")
+            old_target = "# transpiling core/src/demo.f on 2026/12/14 10:00:00\nold\n"
+            with open(target_file, "w") as f:
+                f.write(old_target)
+            shell._filedirs = {"demo.f": [src_dir]}
+            shell._word_files = {"demo.s": [target_file]}
+            shell.transpile_source = lambda sp, display_name=None: output
+
+            # A source with --to: the file holds the output alone, stdout stays empty.
+            out_file = os.path.join(tmp, "out", "demo-other.s")
+            os.makedirs(os.path.dirname(out_file))
+            buf = StringIO()
+            with redirect_stdout(buf):
+                shell.transpile_file(src_file, out_file)
+            self.assertEqual(buf.getvalue(), "")
+            with open(out_file) as f:
+                self.assertEqual(f.read(), output)
+
+            # A target .s with --to: written to the new file, the .s left as it was.
+            out2 = os.path.join(tmp, "out", "demo-target.s")
+            shell.transpile_file(target_file, out2)
+            with open(out2) as f:
+                self.assertEqual(f.read(), output)
+            with open(target_file) as f:
+                self.assertEqual(f.read(), old_target)
+
+    def test_to_option_pairs_and_limits(self):
+        shell = make_shell()
+        argv = ["amforth-shell.py", "--transpile", "a.frt", "--to", "a.s",
+                "--transpile", "b.frt"]
+        with unittest.mock.patch("sys.argv", argv):
+            shell.parse_arg()
+        self.assertEqual(shell._transpile_files, ["a.frt", "b.frt"])
+        self.assertEqual(shell._transpile_to, [os.path.abspath("a.s")])
+
+        argv = ["amforth-shell.py", "--transpile", "a.frt", "--to", "a.s", "--to", "b.s"]
+        with unittest.mock.patch("sys.argv", argv), \
+                unittest.mock.patch("sys.stderr", StringIO()):
+            with self.assertRaises(SystemExit):
+                shell.parse_arg()
+
+
+# While transpiling, the shell takes { ... } anywhere before a line's first \
+# as pass-through: removed from the line, not sent to the target. A brace
+# meant as Forth text (in a string, a ( ) comment or after char) is lost
+# without a warning (common/snag.md 60: lib/fs-fat.frt fat.ok-c?).
+BRACE_OPENER_RE = re.compile(r'(?:^|(?<=\s))(?:(\S*")|(\()|(\[char\]|char))(?=\s)', re.I)
+BRACE_SOURCE_DIRS = ("lib", "core/src", "arm/src", "rv/src", "examples")
+BRACE_SOURCE_EXTS = (".f", ".frt", ".fs", ".fth")
+# Known cases, as (repo path, line text): each must still be there, so a fix
+# shows up here too. Remove an entry when its line is fixed.
+BRACE_KNOWN = {
+    # snag 60: core/words/fs-fat.s carries the fix as a hand edit
+    ("lib/fs-fat.frt", "  >r s\" !#$%&'()-@^_`{}~\" 2dup r> cscan nip swap < nip ;"),
+    ("lib/fs-fat-pretty.frt", "   s\" !#$%&'()-@^_`{}~\" fat.one-of?"),
+}
+
+
+def brace_protected_spans(code):
+    """Spans of code that are Forth text: string bodies, ( ) comments, char words."""
+    spans, pos = [], 0
+    while True:
+        m = BRACE_OPENER_RE.search(code, pos)
+        if not m:
+            return spans
+        start = m.end() + 1
+        if m.group(1) or m.group(2):
+            end = code.find('"' if m.group(1) else ")", start)
+            end = len(code) if end < 0 else end
+            spans.append((start, end))
+            pos = end + 1
+        else:
+            word = re.match(r"\s*(\S+)", code[m.end():])
+            if not word:
+                return spans
+            first = m.end() + word.start(1)
+            spans.append((first, first + len(word.group(1))))
+            pos = first + len(word.group(1))
+
+
+def brace_eaten(line):
+    """True if the shell would take a brace in line that Forth needs."""
+    cut = line.find("\\")
+    code = line if cut < 0 else line[:cut]
+    return any(re.search(r"[{}]", code[a:b]) for a, b in brace_protected_spans(code))
+
+
+class TestBracesEatenByPassthrough(unittest.TestCase):
+    def test_shell_drops_braces_inside_a_string(self):
+        # The mechanism: a string loses its braces on the way to the target.
+        sent, _captured = TestPassthroughAndComments._run_send(
+            None, 's" x{}y" type\n')
+        self.assertEqual(sent, ['s" xy" type'])
+
+    def test_brace_eaten_detector(self):
+        for line in ('s" a{b}c" type', '  ." {" cr', 'abort" no }"',
+                     '[char] { emit', 'char } emit', ': w ( {a} -- ) ;'):
+            self.assertTrue(brace_eaten(line), line)
+        for line in ('{ .if WANT_THROWTXT == YES }', '{ .endif }', '{{', '}}',
+                     'dup { .p2align 2 } 1+ ;', '\\ a { comment }',
+                     'dup \\ s" {" in a comment', 's" no braces" type'):
+            self.assertFalse(brace_eaten(line), line)
+
+    def test_no_new_braces_lost_in_sources(self):
+        # Test files (T{ ... }T) are never transpiled and are skipped.
+        found = set()
+        for top in BRACE_SOURCE_DIRS:
+            for root, _dirs, files in os.walk(os.path.join(REPO_ROOT, top)):
+                for name in files:
+                    if not name.endswith(BRACE_SOURCE_EXTS):
+                        continue
+                    path = os.path.join(root, name)
+                    with open(path, encoding="latin1") as f:
+                        text = f.read()
+                    if "T{" in text or "t{" in text:
+                        continue
+                    rel = os.path.relpath(path, REPO_ROOT)
+                    for line in text.split("\n"):
+                        if brace_eaten(line):
+                            found.add((rel, line.rstrip()))
+        present = {k for k in BRACE_KNOWN
+                   if os.path.exists(os.path.join(REPO_ROOT, k[0]))}
+        self.assertEqual(sorted(found - BRACE_KNOWN), [],
+                         "braces the transpiling shell would drop (snag 60)")
+        self.assertEqual(sorted(present - found), [],
+                         "known cases fixed or changed: update BRACE_KNOWN")
 
 
 if __name__ == "__main__":

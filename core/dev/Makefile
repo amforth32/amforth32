@@ -203,7 +203,7 @@ build/%.sym: build/%.elf
 clean:
 	rm -f build/* words/build-info.s
 
-.PHONY: buildinfo clean config shell test
+.PHONY: buildinfo clean config shell test tests
 
 ## Make distribution tarball for the target (expects VERSION and DIST_TARGET)
 dist: all
@@ -270,6 +270,9 @@ endif
 test:
 	$(TEST_PREP)
 	$(QEMU_TEST_RUN)
+
+## Run the standard test suite (QEMU only): the same as make test
+tests: test
 
 ## Run tests-mcu.frt through amforth-shell on hardware 
 tests-mcu:

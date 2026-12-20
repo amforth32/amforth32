@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/*
+	Raspberry Pi Pico 2 W (RP2350), Arm core: core in QSPI flash, run in
+	place through XIP; flash dictionary written at run time (newpico2.md W).
+	Same layout as rv/mcu/pico2/pico2.ld.
+
+	FLASH    0x10000000  3064K vector table, IMAGE_DEF, core, then the flash
+	                           dictionary (dp0.flash up; words/flash.s)
+	PVFLASH  0x102FE000    8K  pvalue arenas, 2 x 4K sectors (stage W3)
+	FATFLASH 0x10300000    1M  FAT area (common/fat.md): FAT12, the file system;
+	                           written at run time by the FAT words and from
+	                           the host (make fs-flash, make uf2); nothing
+	                           linked into it. No tar area (F9 step 5).
+	RAM      0x20000000  512K  RAM dictionary, stacks, tasks
+
+	SRAM is not zero at power up: the startup clears RAM.
+	OpenOCD's flash work area (0x20010000, 64K, backed up) is inside RAM:
+	reset after flash operations.
+*/
+OUTPUT_FORMAT("elf32-littlearm")
+OUTPUT_ARCH(arm)
+ENTRY( _start )
+
+/* pvalue arenas in flash, just below the FAT: one 4K erase
+   sector per arena (decision 75); written by words/flash.s */
+PVFLASH_PAGE = flash_page;
+PVFLASH_CELL = flash_cell;
+PVFLASH_ERASED = flash_erased;
+PVFLASH_SIZE = 8K;
+
+/* the top 1M of the QSPI flash, right after the pvalue arenas: the FAT
+   area, the file system (common/fat.md; F9 step 5: the tar area is gone,
+   fs.start = fs.end = 0 from core/amforth32.ld). fat.end is the end of
+   the flash and the top of the flash guard (words/flash.s, flash.k).
+   fat.start / fat.end below. FLASH shrinks when FAT_SIZE grows. */
+FAT_SIZE = 1M;
+
+FLASH_ORIGIN = 0x10000000;
+FLASH_SIZE = 4M - FAT_SIZE - PVFLASH_SIZE;
+PVFLASH_ORIGIN = FLASH_ORIGIN + FLASH_SIZE;
+FAT_ORIGIN = PVFLASH_ORIGIN + PVFLASH_SIZE;
+RAM_ORIGIN = 0x20000000;
+RAM_SIZE = 512K;
+
+/* !! Memory regions are defined early and their parameters MUST NOT be computed from object file symbols !! */
+MEMORY
+{
+   FLASH (RX)    : ORIGIN = FLASH_ORIGIN, LENGTH = FLASH_SIZE
+   RAM   (WAIL)  : ORIGIN = RAM_ORIGIN, LENGTH = RAM_SIZE
+   PVFLASH(RW)   : ORIGIN = PVFLASH_ORIGIN, LENGTH = PVFLASH_SIZE
+   FATFLASH (R)  : ORIGIN = FAT_ORIGIN, LENGTH = FAT_SIZE
+}
+
+/* FAT area bounds, as fs.start / fs.end in core/amforth32.ld */
+PROVIDE( fat.start = FAT_ORIGIN );
+PROVIDE( fat.end   = FAT_ORIGIN + FAT_SIZE );
+ASSERT( fat.start % flash_page == 0 && fat.end % flash_page == 0, "*ERROR* FAT area is not flash_page aligned" )
+ASSERT( fat.end <= FLASH_ORIGIN + 4M, "*ERROR* FAT area beyond the end of the flash" )
+ASSERT( fat.start >= PVFLASH_ORIGIN + PVFLASH_SIZE, "*ERROR* FAT area overlaps PVFLASH" )
+
+INCLUDE amforth32.ld

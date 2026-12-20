@@ -34,6 +34,7 @@ NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
 
 _trap_restore:
 
+.ifdef PLIC_CLAIM
      /* complete any claimed PLIC source */
 
      lw      t0, TF_CLAIM(s11)
@@ -41,6 +42,7 @@ _trap_restore:
      li      t1, PLIC_CLAIM
      sw      t0, 0(t1)
 1:
+.endif
 
      lw      t0, TF_MEPC(s11)      # return address and MPIE/MPP of
      csrw    mepc, t0              # this trap, not of a nested one

@@ -54,7 +54,7 @@ fs-clean:
 # Independent of TIMEOUT for make test: make fs-test FS_TIMEOUT=20s
 FS_TIMEOUT ?= 20s
 
-## Run lib/fs.frt tests: builds a test archive, loads lib/fs.frt, runs tests/fs.fr
+## Run lib/fs.frt + lib/fs-tar.frt tests: builds a test archive, loads both, runs tests/fs.fr
 fs-test:
 	$(FS_CHECK)
 	rm -rf build/fstest && mkdir -p build/fstest
@@ -64,25 +64,25 @@ fs-test:
 	cd build/fstest && $(FS_TARENV) tar $(FS_TAROPTS) -cf ../fstest.tar hello.txt empty.bin s511 s512 s513 .hidden
 	rm -rf build/fstest
 	$(MAKE) test FS_TAR=build/fstest.tar TEST=fs TIMEOUT=$(FS_TIMEOUT) \
-	  TESTER="$(AMFORTH)/tests/tester.frt $(AMFORTH)/lib/fs.frt"
+	  TESTER="$(AMFORTH)/tests/tester.frt $(AMFORTH)/lib/fs.frt $(AMFORTH)/lib/fs-tar.frt"
 
-# lib/fs.frt is sent first, then the terminal's input, through cat.
+# lib/fs.frt and lib/fs-tar.frt are sent first, then the terminal's input, through cat.
 # The terminal is put in character mode without local echo (AmForth echoes
 # and edits the line itself), keeping Ctrl-C to quit; its settings are
 # restored on exit. QEMU's output goes through a pipe too: QEMU makes its
 # stdio non-blocking, which on the shared terminal broke the input cat.
 # macOS terminals show a key icon while echo is off (password indicator).
 # With rlwrap installed it is used instead: line editing and history.
-## Like stdio, with lib/fs.frt loaded first ($(FS_TAR) in the area if present); uses rlwrap if installed
+## Like stdio, with lib/fs.frt and lib/fs-tar.frt loaded first ($(FS_TAR) in the area if present); uses rlwrap if installed
 stdio-fs:
 	$(FS_CHECK)
 ifneq ($(shell command -v rlwrap),)
-	@rlwrap sh -c '{ cat $(AMFORTH)/lib/fs.frt; cat -u; } | $(QEMU) -display none -serial stdio $(ARGS) | cat -u'
+	@rlwrap sh -c '{ cat $(AMFORTH)/lib/fs.frt $(AMFORTH)/lib/fs-tar.frt; cat -u; } | $(QEMU) -display none -serial stdio $(ARGS) | cat -u'
 else
 	@old=$$(stty -g 2>/dev/null); \
 	trap '[ -n "$$old" ] && stty "$$old"' EXIT INT TERM; \
 	stty -icanon -echo 2>/dev/null; \
-	{ cat $(AMFORTH)/lib/fs.frt; cat -u; } | $(QEMU) -display none -serial stdio $(ARGS) | cat -u
+	{ cat $(AMFORTH)/lib/fs.frt $(AMFORTH)/lib/fs-tar.frt; cat -u; } | $(QEMU) -display none -serial stdio $(ARGS) | cat -u
 endif
 
 .PHONY: fs fs-check fs-clean fs-test stdio-fs

@@ -119,6 +119,7 @@
 .include "words/qdo.s"
 
 .include "words/init-ram.s"
+.include "words/init-flash.s"   /* values and defers compiled into flash (warm) */
 .include "words/ver.s"
 
 .include "words/count.s"
@@ -181,6 +182,7 @@
 .include "words/semicolon.s"
 .include "words/semicoloni.s"
 .include "words/variable.s"
+.include "words/buffer.s"
 .include "words/wlscope.s"
 .include "words/to-body.s"
 .include "words/greater-zero.s"
