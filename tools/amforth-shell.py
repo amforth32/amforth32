@@ -220,6 +220,8 @@
 #       leading indentation are omitted. Delimiter-only lines are retained
 #       as blank lines to preserve the source line count.
 #       Pass-through content is not sent to amforth but included in transpiled output.
+#       From the command line: --transpile <filename> [--to <file>]; --to
+#       writes that output to <file> alone (progress stays on stdout).
 #
 #   #update-words
 #       This directive is only available in an interactive session.
@@ -585,11 +587,13 @@ class AMForth(object):
 
         self._transpiling = False # set to True when excuting transpile_file()
         self._transpile_files = [] # files requested via --transpile CLI option
+        self._transpile_to = [] # output files for --transpile, by position (--to)
         self._in_debugger = False # indicates whether the debugger is active (based on the response)
         self._sym_file = None # path to symbol table file
         # XT symbols
         self._xt_addresses = [] # array of addresses for bisect searching
         self._xt_symbols = [] # array of names for mapping bisect results
+        self._tp_session = {} # XT address -> name of words transpiled this session
         # RAM area symbols
         self._ram_area_addrs = [] # array of addresses for bisect searching
         self._ram_area_symbols = [] # array of names for mapping bisect results
@@ -677,8 +681,9 @@ class AMForth(object):
                     self.interact()
                 else:
                     self.upload_file(fn, install=True)
-            for fn in self._transpile_files:
-                self.transpile_file(fn)
+            for i, fn in enumerate(self._transpile_files):
+                to = self._transpile_to[i] if i < len(self._transpile_to) else None
+                self.transpile_file(fn, to)
             if interact:
                 self.interact()
         except AMForthException:
@@ -749,6 +754,8 @@ additional definitions (e.g. register names)
             help="Symbol table file (default amforth.sym)")
         parser.add_argument("--transpile", action="append", default=[],
             help="Transpile a Forth source file (or target .s file) and print/update output")
+        parser.add_argument("--to", action="append", default=[],
+            help="Write the output of the --transpile in the same position to this file")
 
         parser.add_argument("files", nargs="*", help="may be found via the environment variable AMFORTH_LIB")
         arg = parser.parse_args()
@@ -764,6 +771,9 @@ additional definitions (e.g. register names)
         self._encoding = arg.encoding
         self._sym_file = arg.sym_file
         self._transpile_files = arg.transpile
+        if len(arg.to) > len(arg.transpile):
+            parser.error("more --to than --transpile")
+        self._transpile_to = [os.path.abspath(t) for t in arg.to]
         if arg.Include:
             self._search_list.extend(arg.Include)
         behavior = self._config.current_behavior
@@ -938,7 +948,7 @@ additional definitions (e.g. register names)
             self.process_transpiled_lines(self._transpiled_lines, source_path)
         return output.getvalue()
 
-    def transpile_file(self, filename):
+    def transpile_file(self, filename, to=None):
         """Transpile a source or update an assembly target, preserving provenance.
 
         The method resolves source and target filenames, enables the target-side
@@ -979,7 +989,11 @@ additional definitions (e.g. register names)
             raise AMForthException("Unsupported #transpile filename extension: " + ext)
 
         result = self.transpile_source(source_path, display_name=filename)
-        if target_path is None:
+        if to is not None:
+            with open(to, "w", encoding=self._encoding) as out:
+                out.write(result)
+            self.progress_callback("Information", None, "Wrote " + to)
+        elif target_path is None:
             print(result, end="")
         else:
             with open(target_path, "w", encoding=self._encoding) as target:
@@ -1440,6 +1454,8 @@ additional definitions (e.g. register names)
         if len(line) > self.max_line_length - 1: # For newline
             raise AMForthException("Input line > %d char"
                                    % self.max_line_length)
+        if "empty.ram" in line.lower().split():
+            self._tp_session = {} # those words are gone from the target
         if self.debug:
             sys.stderr.write("|a(     )" + repr(line)[1:-1] + "\n")
             sys.stderr.write("|s(     )")
@@ -1712,11 +1728,26 @@ additional definitions (e.g. register names)
         orig_xt_symbols = self._xt_symbols
         self._xt_addresses = list(orig_xt_addresses)
         self._xt_symbols = list(orig_xt_symbols)
+        # words transpiled earlier in this session (still on the target) are named too
+        for addr, name in self._tp_session.items():
+            self._set_xt_symbol(addr, name)
         try:
             self._process_transpiled_lines(lines, filename)
         finally:
+            base = dict(zip(orig_xt_addresses, orig_xt_symbols))
+            self._tp_session = {a: n for a, n in zip(self._xt_addresses, self._xt_symbols)
+                                if base.get(a) != n}
             self._xt_addresses = orig_xt_addresses
             self._xt_symbols = orig_xt_symbols
+
+    def _set_xt_symbol(self, addr, name):
+        """Name XT address addr in the (sorted) XT symbol table."""
+        idx = bisect.bisect_left(self._xt_addresses, addr)
+        if idx < len(self._xt_addresses) and self._xt_addresses[idx] == addr:
+            self._xt_symbols[idx] = name
+        else:
+            self._xt_addresses.insert(idx, addr)
+            self._xt_symbols.insert(idx, name)
 
     def _process_transpiled_lines(self, lines, filename):
         lines = self._collapse_adjacent_labels(lines)
@@ -1803,12 +1834,7 @@ additional definitions (e.g. register names)
                 print(f", {symbol}", end="")
                 # XT of the current word follows (from LATEST)
                 addr = int(tokens[1][1:], 16)
-                idx = bisect.bisect_left(self._xt_addresses, addr)
-                if idx < len(self._xt_addresses) and self._xt_addresses[idx] == addr:
-                    self._xt_symbols[idx] = f"XT_{symbol}"
-                else:
-                    self._xt_addresses.insert(idx, addr)
-                    self._xt_symbols.insert(idx, f"XT_{symbol}")
+                self._set_xt_symbol(addr, f"XT_{symbol}")
                 if type == 'W' or type == 'I' or type == 'D':
                     # drop the word XT
                     tokens = tokens[3:]
