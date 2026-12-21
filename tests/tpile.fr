@@ -204,12 +204,20 @@ T{ ' tp3 1 tp.xt= -> true }T
 T{ ' dup 3 tp.xt= -> true }T
 T{ s" END" 5 tp.tok= -> true }T
 
-\ Variable and nvariable ("tpv" = 74 70 76, "tpnv" = 74 70 6E 76)
+\ Variable, noname variable~ ("tpnov" = 74 70 6E 6F 76), and nvariable ("tpv" = 74 70 76, "tpnv" = 74 70 6E 76)
 T{ s" variable tpv" tp.capture -> 0 }T
 T{ tp.count -> 4 }T
 T{ s" WV747076" 0 tp.tok= -> true }T
 T{ ' tpv 1 tp.xt= -> true }T
 T{ s" END" 3 tp.tok= -> true }T
+
+T{ s" variable~ tpnov" tp.capture -> 0 }T
+T{ tp.count -> 4 }T
+T{ s" Wv74706E6F76" 0 tp.tok= -> true }T
+T{ ' tpnov 1 tp.xt= -> true }T
+T{ s" END" 3 tp.tok= -> true }T
+T{ tpnov @ -> 0 }T
+T{ 42 tpnov !  tpnov @ -> 42 }T
 
 T{ s" 4 nvariable tpnv" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
@@ -217,6 +225,15 @@ T{ s" WV74706E76" 0 tp.tok= -> true }T
 T{ ' tpnv 1 tp.xt= -> true }T
 T{ s" #4" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
+
+\ Noname nvariable~ ("tpnonv" = 74 70 6E 6F 6E 76) -- transpiles to NONVAR (Wv + lit)
+T{ s" 4 nvariable~ tpnonv" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" Wv74706E6F6E76" 0 tp.tok= -> true }T
+T{ ' tpnonv 1 tp.xt= -> true }T
+T{ s" #4" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ 99 tpnonv 3 cells + !  tpnonv 3 cells + @ -> 99 }T
 
 \ Constant ("tpc" = 74 70 63)
 T{ s" 42 constant tpc" tp.capture -> 0 }T
@@ -366,6 +383,8 @@ T{ s" symbol SYM_C value~ tpoffnv" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
 T{ s" symbol SYM_C nvariable tpoffn" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
+T{ s" symbol SYM_C nvariable~ tpoffnn" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
 T{ s" 5 constant tpoffk" tp.off-ior -> 0 }T
 T{ tpoffk -> 5 }T
 \ refused before the header: no half-built word is left
@@ -373,6 +392,7 @@ T{ s" tpoffc" find-xt -> 0 }T
 T{ s" tpoffv" find-xt -> 0 }T
 T{ s" tpoffnv" find-xt -> 0 }T
 T{ s" tpoffn" find-xt -> 0 }T
+T{ s" tpoffnn" find-xt -> 0 }T
 T{ s" symbol XT_LATER xdefer tpoffx" tp.off-ior -> 0 }T
 T{ ' tpoffx defer@ -> 0 }T
 T{ tp.symflag -> false }T
@@ -393,6 +413,11 @@ T{ s" END" 4 tp.tok= -> true }T
 T{ tpnusym -> 0 }T
 
 T{ s" symbol SYM_N nvariable tpnvsym" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" ^SYM_N" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+
+T{ s" symbol SYM_N nvariable~ tpnonvsym" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
 T{ s" ^SYM_N" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T

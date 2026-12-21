@@ -98,6 +98,8 @@ class TestNameToSymbol(unittest.TestCase):
         self.assertEqual(nameToSymbol("c!@"), "CBANGAT")
         self.assertEqual(nameToSymbol(":~"), "COLONTILDE")
         self.assertEqual(nameToSymbol("value~"), "VALUETILDE")
+        self.assertEqual(nameToSymbol("variable~"), "VARIABLETILDE")
+        self.assertEqual(nameToSymbol("nvariable~"), "NVARIABLETILDE")
 
     def test_unmapped_character_returns_none(self):
         self.assertIsNone(nameToSymbol("bad\u00e9name"))
@@ -234,13 +236,19 @@ class TestProcessTranspiledLines(unittest.TestCase):
         shell = make_shell()
         lines = [
             ("variable v1", "WV7631 X20000100 X00001090 END", []),
+            ("variable~ nov1", "Wv6E6F7631 X20000110 X00001090 END", []),
             ("16 nvariable nv1", "WV6E7631 X20000120 X00001090 #10 END", []),
             ("symbol BUF_LEN nvariable nv2", "WV6E7632 X20000140 X00001090 ^BUF_LEN END", []),
+            ("16 nvariable~ nonv1", "Wv6E6F6E7631 X20000160 X00001090 #10 END", []),
+            ("symbol BUF_LEN nvariable~ nonv2", "Wv6E6F6E7632 X20000180 X00001090 ^BUF_LEN END", []),
         ]
         out = run_process_lines(shell, lines)
         self.assertIn('VARIABLE "v1", V1\nEND V1\n', out)
+        self.assertIn('NOVAR "nov1", NOV1\nEND NOV1\n', out)
         self.assertIn('NVARIABLE "nv1", NV1, 16\nEND NV1\n', out)
         self.assertIn('NVARIABLE "nv2", NV2, BUF_LEN\nEND NV2\n', out)
+        self.assertIn('NONVAR "nonv1", NONV1, 16\nEND NONV1\n', out)
+        self.assertIn('NONVAR "nonv2", NONV2, BUF_LEN\nEND NONV2\n', out)
 
     def test_value_and_noval(self):
         shell = make_shell()

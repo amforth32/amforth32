@@ -1798,7 +1798,7 @@ additional definitions (e.g. register names)
                 type = token[1]
                 name = bytes.fromhex(token[2:]).decode(self._encoding)
                 is_nvariable = (
-                    type == 'V'
+                    type in ('V', 'v')
                     and len(tokens) > 3
                     and tokens[3][0] in ('#', '^')
                 )
@@ -1811,6 +1811,9 @@ additional definitions (e.g. register names)
                         print(f'IMMED "{name}"', end="")
                     case 'V':
                         macro = 'NVARIABLE' if is_nvariable else 'VARIABLE'
+                        print(f'{macro} "{name}"', end="")
+                    case 'v':
+                        macro = 'NONVAR' if is_nvariable else 'NOVAR'
                         print(f'{macro} "{name}"', end="")
                     case 'C':
                         print(f'CONSTANT "{name}"', end="")

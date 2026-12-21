@@ -1,4 +1,4 @@
-# transpiling core/src/tpile.f on 2026/12/20 20:02:00
+# transpiling core/src/tpile.f on 2026/12/20 20:08:03
 
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -200,11 +200,16 @@ NOCOLON "tpile.noname", TPILEDOTNONAME /* ( -- ) emits noname word token prefix;
             STRING "Ww"
             .word XT_TYPE, XT_DOBRANCH, 3f
 2:
-            # flag.value of ." Wl" endof
-            .word XT_FLAGDOTVALUE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DROP
-            STRING "Wl"
+            # flag.var   of ." Wv" endof
+            .word XT_FLAGDOTVAR, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DROP
+            STRING "Wv"
             .word XT_TYPE, XT_DOBRANCH, 3f
 4:
+            # flag.value of ." Wl" endof
+            .word XT_FLAGDOTVALUE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP
+            STRING "Wl"
+            .word XT_TYPE, XT_DOBRANCH, 3f
+5:
             # ." W?"
             STRING "W?"
             .word XT_TYPE
@@ -212,18 +217,18 @@ NOCOLON "tpile.noname", TPILEDOTNONAME /* ( -- ) emits noname word token prefix;
         .word XT_DROP
 3:
     # else
-    .word XT_DOBRANCH, 5f
+    .word XT_DOBRANCH, 6f
 1:
         # tpile.tos.symbol? if
-        .word XT_TPILEDOTTOSDOTSYMBOLQ, XT_DOCONDBRANCH, 5f
+        .word XT_TPILEDOTTOSDOTSYMBOLQ, XT_DOCONDBRANCH, 6f
             # tpile.kind flag.defer <> if
-            .word XT_TPILEDOTKIND, XT_FLAGDOTDEFER, XT_NOTEQUAL, XT_DOCONDBRANCH, 5f
+            .word XT_TPILEDOTKIND, XT_FLAGDOTDEFER, XT_NOTEQUAL, XT_DOCONDBRANCH, 6f
                 # false to tpile.tos.symbol?
                 .word XT_FALSE, XT_DOTO, XT_TPILEDOTTOSDOTSYMBOLQ
                 # symbol ETPSYM throw
                 .word XT_DOLITERAL, ETPSYM, XT_THROW
             # then
-5:      # then
+6:      # then
     # then ;
     .word XT_EXIT
 END TPILEDOTNONAME

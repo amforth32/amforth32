@@ -1,7 +1,7 @@
 === Description ===
 All Forth word definition kinds: colon, nocolon (:~), immediate (:immed),
-interrupt colon (;i), variable, nvariable, constant, value, noval (value~),
-defer, and user.
+interrupt colon (;i), variable, novar (variable~), nvariable, nonvar
+(nvariable~), constant, value, noval (value~), defer, and user.
 
 === Input ===
 : my-colon \# ( n -- 2n ) double n
@@ -17,8 +17,11 @@ defer, and user.
     dup drop ;i
 
 variable my-var
+variable~ my-novar
 4 nvariable my-nvar
 symbol TEST_NVAR_LEN nvariable my-sym-nvar
+4 nvariable~ my-nonvar
+symbol TEST_NVAR_LEN nvariable~ my-sym-nonvar
 42 constant my-const
 symbol TEST_CONST constant my-sym-const
 255 value my-val
@@ -67,6 +70,11 @@ END MYMINUSISR
 VARIABLE "my-var", MYMINUSVAR
 END MYMINUSVAR
 # ================================================================================
+# variable~ my-novar
+# ================================================================================
+NOVAR "my-novar", MYMINUSNOVAR
+END MYMINUSNOVAR
+# ================================================================================
 # 4 nvariable my-nvar
 # ================================================================================
 NVARIABLE "my-nvar", MYMINUSNVAR, 4
@@ -76,6 +84,16 @@ END MYMINUSNVAR
 # ================================================================================
 NVARIABLE "my-sym-nvar", MYMINUSSYMMINUSNVAR, TEST_NVAR_LEN
 END MYMINUSSYMMINUSNVAR
+# ================================================================================
+# 4 nvariable~ my-nonvar
+# ================================================================================
+NONVAR "my-nonvar", MYMINUSNONVAR, 4
+END MYMINUSNONVAR
+# ================================================================================
+# symbol TEST_NVAR_LEN nvariable~ my-sym-nonvar
+# ================================================================================
+NONVAR "my-sym-nonvar", MYMINUSSYMMINUSNONVAR, TEST_NVAR_LEN
+END MYMINUSSYMMINUSNONVAR
 # ================================================================================
 # 42 constant my-const
 # ================================================================================
