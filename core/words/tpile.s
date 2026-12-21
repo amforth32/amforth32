@@ -1,4 +1,4 @@
-# transpiling core/src/tpile.f on 2026/12/20 19:49:27
+# transpiling core/src/tpile.f on 2026/12/20 20:02:00
 
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -118,9 +118,9 @@ NOCOLON "tpile.word", TPILEDOTWORD /* ( -- ) emits word token prefix indicating 
             STRING "WC"
             .word XT_TYPE, XT_DOBRANCH, 3f
 6:
-            # flag.value of ." WU" endof
+            # flag.value of ." WL" endof
             .word XT_FLAGDOTVALUE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP
-            STRING "WU"
+            STRING "WL"
             .word XT_TYPE, XT_DOBRANCH, 3f
 7:
             # flag.defer of ." WF" endof
@@ -133,9 +133,9 @@ NOCOLON "tpile.word", TPILEDOTWORD /* ( -- ) emits word token prefix indicating 
             STRING "WD"
             .word XT_TYPE, XT_DOBRANCH, 3f
 9:
-            # flag.user  of ." WR" endof
+            # flag.user  of ." WU" endof
             .word XT_FLAGDOTUSER, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 10f, XT_DROP
-            STRING "WR"
+            STRING "WU"
             .word XT_TYPE, XT_DOBRANCH, 3f
 10:
             # ." W?"
@@ -195,14 +195,14 @@ NOCOLON "tpile.noname", TPILEDOTNONAME /* ( -- ) emits noname word token prefix;
         .word XT_FALSE, XT_TPILEDOTDATAQ, XT_STORE
         # tpile.kind case
         .word XT_TPILEDOTKIND
-            # flag.colon of ." WN" endof
+            # flag.colon of ." Ww" endof
             .word XT_FLAGDOTCOLON, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 2f, XT_DROP
-            STRING "WN"
+            STRING "Ww"
             .word XT_TYPE, XT_DOBRANCH, 3f
 2:
-            # flag.value of ." Wu" endof
+            # flag.value of ." Wl" endof
             .word XT_FLAGDOTVALUE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DROP
-            STRING "Wu"
+            STRING "Wl"
             .word XT_TYPE, XT_DOBRANCH, 3f
 4:
             # ." W?"

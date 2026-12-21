@@ -1805,6 +1805,8 @@ additional definitions (e.g. register names)
                 match type:
                     case 'W':
                         print(f'COLON "{name}"', end="")
+                    case 'w':
+                        print(f'NOCOLON "{name}"', end="")
                     case 'I':
                         print(f'IMMED "{name}"', end="")
                     case 'V':
@@ -1812,18 +1814,16 @@ additional definitions (e.g. register names)
                         print(f'{macro} "{name}"', end="")
                     case 'C':
                         print(f'CONSTANT "{name}"', end="")
-                    case 'R':
-                        print(f'UVAR "{name}"', end="")
                     case 'U':
+                        print(f'UVAR "{name}"', end="")
+                    case 'L':
                         print(f'VALUE "{name}"', end="")
-                    case 'u':
+                    case 'l':
                         print(f'NOVAL "{name}"', end="")
                     case 'F':
                         print(f'DEFER "{name}"', end="")
                     case 'D':
                         print(f'DATA "{name}"', end="")
-                    case 'N':
-                        print(f'NOCOLON "{name}"', end="")                    
                     case _:
                         msg = f'Unrecognized word type {type}, word "{name}"'
                         self.progress_callback("Error", None,  msg)
@@ -1840,7 +1840,7 @@ additional definitions (e.g. register names)
                 if type == 'W' or type == 'I' or type == 'D':
                     # drop the word XT
                     tokens = tokens[3:]
-                elif type in ('C', 'U', 'u'):
+                elif type in ('C', 'L', 'l'):
                     # add the value to the definition
                     val = tokens[3]
                     val = val[1:] if val[0] == '^' else f'0x{val[1:]}'
@@ -1852,7 +1852,7 @@ additional definitions (e.g. register names)
                     size = val[1:] if val[0] == '^' else str(int(val[1:], 16))
                     print(f', {size}', end="")
                     tokens = tokens[4:]
-                elif type == 'R':
+                elif type == 'U':
                     # add the user index (decimal; UVAR range-checks it)
                     print(f', {int(tokens[3][1:], 16)}', end="")
                     tokens = tokens[4:]

@@ -51,10 +51,10 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
             flag.immed of ." WI" endof
             flag.var   of ." WV" endof
             flag.con   of ." WC" endof
-            flag.value of ." WU" endof
+            flag.value of ." WL" endof
             flag.defer of ." WF" endof
             flag.code  of ." WD" endof
-            flag.user  of ." WR" endof
+            flag.user  of ." WU" endof
             ." W?"
         endcase
     else
@@ -82,8 +82,8 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
     tpile @ if
         false tpile.data? !
         tpile.kind case
-            flag.colon of ." WN" endof
-            flag.value of ." Wu" endof
+            flag.colon of ." Ww" endof
+            flag.value of ." Wl" endof
             ." W?"
         endcase
     else

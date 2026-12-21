@@ -245,16 +245,35 @@ class TestProcessTranspiledLines(unittest.TestCase):
     def test_value_and_noval(self):
         shell = make_shell()
         lines = [
-            ("255 value v1", "WU7631 X20000100 X000010A0 #FF END", []),
-            ("symbol DEF_V value v2", "WU7632 X20000120 X000010A0 ^DEF_V END", []),
-            ("255 value~ nv1", "Wu6E7631 X20000140 X000010A0 #FF END", []),
-            ("symbol DEF_V value~ nv2", "Wu6E7632 X20000160 X000010A0 ^DEF_V END", []),
+            ("255 value v1", "WL7631 X20000100 X000010A0 #FF END", []),
+            ("symbol DEF_V value v2", "WL7632 X20000120 X000010A0 ^DEF_V END", []),
+            ("255 value~ nv1", "Wl6E7631 X20000140 X000010A0 #FF END", []),
+            ("symbol DEF_V value~ nv2", "Wl6E7632 X20000160 X000010A0 ^DEF_V END", []),
         ]
         out = run_process_lines(shell, lines)
         self.assertIn('VALUE "v1", V1, 0xFF\nEND V1\n', out)
         self.assertIn('VALUE "v2", V2, DEF_V\nEND V2\n', out)
         self.assertIn('NOVAL "nv1", NV1, 0xFF\nEND NV1\n', out)
         self.assertIn('NOVAL "nv2", NV2, DEF_V\nEND NV2\n', out)
+
+    def test_nocolon(self):
+        shell = make_shell()
+        lines = [
+            (":~ helper", "Ww68656C706572 X20000100 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('NOCOLON "helper", HELPER\n', out)
+        self.assertIn("    .word XT_DUP, XT_EXIT\n", out)
+        self.assertIn("END HELPER\n", out)
+
+    def test_uvar(self):
+        shell = make_shell()
+        lines = [
+            ("3 user u1", "WU7531 X20000100 X000010C0 #3 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('UVAR "u1", U1, 3\nEND U1\n', out)
 
     def test_signature_only_word_comments(self):
         shell = make_shell()
