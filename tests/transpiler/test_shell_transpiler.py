@@ -97,6 +97,7 @@ class TestNameToSymbol(unittest.TestCase):
         self.assertEqual(nameToSymbol("s\""), "SQUO")
         self.assertEqual(nameToSymbol("c!@"), "CBANGAT")
         self.assertEqual(nameToSymbol(":~"), "COLONTILDE")
+        self.assertEqual(nameToSymbol(":immed~"), "COLONIMMEDTILDE")
         self.assertEqual(nameToSymbol("value~"), "VALUETILDE")
         self.assertEqual(nameToSymbol("variable~"), "VARIABLETILDE")
         self.assertEqual(nameToSymbol("nvariable~"), "NVARIABLETILDE")
@@ -275,6 +276,20 @@ class TestProcessTranspiledLines(unittest.TestCase):
         self.assertIn('NOCOLON "helper", HELPER\n', out)
         self.assertIn("    .word XT_DUP, XT_EXIT\n", out)
         self.assertIn("END HELPER\n", out)
+
+    def test_immed_and_noimmed(self):
+        shell = make_shell()
+        lines = [
+            (":immed im1", "WI696D31 X20000100 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+            (":immed~ nim1", "Wi6E696D31 X20000120 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('IMMED "im1", IM1\n', out)
+        self.assertIn("END IM1\n", out)
+        self.assertIn('NOIMMED "nim1", NIM1\n', out)
+        self.assertIn("END NIM1\n", out)
 
     def test_uvar(self):
         shell = make_shell()

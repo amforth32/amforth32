@@ -1809,6 +1809,8 @@ additional definitions (e.g. register names)
                         print(f'NOCOLON "{name}"', end="")
                     case 'I':
                         print(f'IMMED "{name}"', end="")
+                    case 'i':
+                        print(f'NOIMMED "{name}"', end="")
                     case 'V':
                         macro = 'NVARIABLE' if is_nvariable else 'VARIABLE'
                         print(f'{macro} "{name}"', end="")

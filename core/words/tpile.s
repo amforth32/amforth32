@@ -1,4 +1,4 @@
-# transpiling core/src/tpile.f on 2026/12/20 20:24:03
+# transpiling core/src/tpile.f on 2026/12/20 20:28:46
 
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -200,21 +200,26 @@ NOCOLON "tpile.noword", TPILEDOTNOWORD /* ( -- ) emits noname word token prefix;
             STRING "Ww"
             .word XT_TYPE, XT_DOBRANCH, 3f
 2:
-            # flag.var   of ." Wv" endof
-            .word XT_FLAGDOTVAR, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DROP
-            STRING "Wv"
+            # flag.immed of ." Wi" endof
+            .word XT_FLAGDOTIMMED, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DROP
+            STRING "Wi"
             .word XT_TYPE, XT_DOBRANCH, 3f
 4:
-            # flag.con   of ." Wc" endof
-            .word XT_FLAGDOTCON, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP
-            STRING "Wc"
+            # flag.var   of ." Wv" endof
+            .word XT_FLAGDOTVAR, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP
+            STRING "Wv"
             .word XT_TYPE, XT_DOBRANCH, 3f
 5:
-            # flag.value of ." Wl" endof
-            .word XT_FLAGDOTVALUE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 6f, XT_DROP
-            STRING "Wl"
+            # flag.con   of ." Wc" endof
+            .word XT_FLAGDOTCON, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 6f, XT_DROP
+            STRING "Wc"
             .word XT_TYPE, XT_DOBRANCH, 3f
 6:
+            # flag.value of ." Wl" endof
+            .word XT_FLAGDOTVALUE, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP
+            STRING "Wl"
+            .word XT_TYPE, XT_DOBRANCH, 3f
+7:
             # ." W?"
             STRING "W?"
             .word XT_TYPE
@@ -222,18 +227,18 @@ NOCOLON "tpile.noword", TPILEDOTNOWORD /* ( -- ) emits noname word token prefix;
         .word XT_DROP
 3:
     # else
-    .word XT_DOBRANCH, 7f
+    .word XT_DOBRANCH, 8f
 1:
         # tpile.tos.symbol? if
-        .word XT_TPILEDOTTOSDOTSYMBOLQ, XT_DOCONDBRANCH, 7f
+        .word XT_TPILEDOTTOSDOTSYMBOLQ, XT_DOCONDBRANCH, 8f
             # tpile.kind flag.defer <> if
-            .word XT_TPILEDOTKIND, XT_FLAGDOTDEFER, XT_NOTEQUAL, XT_DOCONDBRANCH, 7f
+            .word XT_TPILEDOTKIND, XT_FLAGDOTDEFER, XT_NOTEQUAL, XT_DOCONDBRANCH, 8f
                 # false to tpile.tos.symbol?
                 .word XT_FALSE, XT_DOTO, XT_TPILEDOTTOSDOTSYMBOLQ
                 # symbol ETPSYM throw
                 .word XT_DOLITERAL, ETPSYM, XT_THROW
             # then
-7:      # then
+8:      # then
     # then ;
     .word XT_EXIT
 END TPILEDOTNOWORD

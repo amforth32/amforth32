@@ -83,6 +83,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
         false tpile.data? !
         tpile.kind case
             flag.colon of ." Ww" endof
+            flag.immed of ." Wi" endof
             flag.var   of ." Wv" endof
             flag.con   of ." Wc" endof
             flag.value of ." Wl" endof

@@ -204,6 +204,14 @@ T{ ' tp3 1 tp.xt= -> true }T
 T{ ' dup 3 tp.xt= -> true }T
 T{ s" END" 5 tp.tok= -> true }T
 
+\ Noname immediate colon word :immed~  ("tp3n" = 74 70 33 6E)
+T{ s" :immed~ tp3n dup ;" tp.capture -> 0 }T
+T{ tp.count -> 6 }T
+T{ s" Wi7470336E" 0 tp.tok= -> true }T
+T{ ' tp3n 1 tp.xt= -> true }T
+T{ ' dup 3 tp.xt= -> true }T
+T{ s" END" 5 tp.tok= -> true }T
+
 \ Variable, noname variable~ ("tpnov" = 74 70 6E 6F 76), and nvariable ("tpv" = 74 70 76, "tpnv" = 74 70 6E 76)
 T{ s" variable tpv" tp.capture -> 0 }T
 T{ tp.count -> 4 }T

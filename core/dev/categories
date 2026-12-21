@@ -79,7 +79,7 @@ TOOLS:
     .s .k .rs .bt .itc .ip dump ?ascii vdump
     || see show show.flash show.page show.ram show.tasks
     break debug+ debug- debug.break ;d debug.next debug.rdepth debug.step debug_buf
-    tpile+ tpile- tpile tpile.data? symbol :~ value~ variable~ nvariable~ constant~
+    tpile+ tpile- tpile tpile.data? symbol :~ :immed~ value~ variable~ nvariable~ constant~
 FLASH:
     flash.cell flash.page flash.erased flash.start flash.low flash.max flash.erase flush naligned !i init.dp.flash
     pv.do pv.init vaddr pv.store pvp pv.reset-hard 2!pvf

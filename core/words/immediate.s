@@ -37,6 +37,20 @@ COLON ":immed", COLONIMMED /* ( -- ) define an immediate word (for mcu that's ca
 	.word XT_EXIT
 END COLONIMMED
 # ----------------------------------------------------------------------
+COLON ":immed~", COLONIMMEDTILDE /* ( -- ) define an immediate word that will transpile as NOIMMED */
+/* Equivalent to :immed; the only difference is that it will transpile as NOIMMED. */
+	.word XT_FLAGDOTIMMED
+	.word XT_DOTO
+	.word XT_FLAGDOTHEADER
+.if WANT_TRANSPILER == YES
+    .word XT_TPILEDOTNOWORD
+.endif
+	.word XT_DOCREATE
+	.word XT_COLONNONAME
+	.word XT_DROP
+	.word XT_EXIT
+END COLONIMMEDTILDE
+# ----------------------------------------------------------------------
 COLON "immediate", IMMEDIATE /* ( -- ) set FFA of last created word to immediate (RAM words only) */
 	.word XT_MEMMODE
 	.word XT_DOCONDBRANCH,IMMEDIATE_0001 /* if */

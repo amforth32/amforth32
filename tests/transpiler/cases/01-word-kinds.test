@@ -1,8 +1,8 @@
 === Description ===
 All Forth word definition kinds: colon, nocolon (:~), immediate (:immed),
-interrupt colon (;i), variable, novar (variable~), nvariable, nonvar
-(nvariable~), constant, nocon (constant~), value, noval (value~), defer,
-and user.
+noimmed (:immed~), interrupt colon (;i), variable, novar (variable~),
+nvariable, nonvar (nvariable~), constant, nocon (constant~), value, noval
+(value~), defer, and user.
 
 === Input ===
 : my-colon \# ( n -- 2n ) double n
@@ -12,6 +12,9 @@ and user.
     1+ ;
 
 :immed my-immed \# ( -- ) immediate word
+    dup drop ;
+
+:immed~ my-noimmed \# ( -- ) internal immediate word
     dup drop ;
 
 : my-isr \# ( -- ) interrupt handler
@@ -58,6 +61,14 @@ IMMED "my-immed", MYMINUSIMMED /* ( -- ) immediate word */
     # dup drop ;
     .word XT_DUP, XT_DROP, XT_EXIT
 END MYMINUSIMMED
+
+# ================================================================================
+# :immed~ my-noimmed \# ( -- ) internal immediate word
+# ================================================================================
+NOIMMED "my-noimmed", MYMINUSNOIMMED /* ( -- ) internal immediate word */
+    # dup drop ;
+    .word XT_DUP, XT_DROP, XT_EXIT
+END MYMINUSNOIMMED
 
 # ================================================================================
 # : my-isr \# ( -- ) interrupt handler
