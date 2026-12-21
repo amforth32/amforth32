@@ -243,6 +243,15 @@ T{ ' tpc 1 tp.xt= -> true }T
 T{ s" #2A" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 
+\ Noname constant~ ("tpnc" = 74 70 6E 63) -- transpiles to NOCON (Wc)
+T{ s" 42 constant~ tpnc" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" Wc74706E63" 0 tp.tok= -> true }T
+T{ ' tpnc 1 tp.xt= -> true }T
+T{ s" #2A" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ tpnc -> 42 }T
+
 \ Value ("tpu" = 74 70 75) -- flag.init must be masked off to produce WL
 T{ s" 255 value tpu" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
@@ -377,6 +386,8 @@ T{ tp.check-symoff -> 0 0 true -1000 }T
 : tp.off-ior ( addr u -- ior )  tp.cap-off dup if nip nip then ;
 T{ s" symbol SYM_C constant tpoffc" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
+T{ s" symbol SYM_C constant~ tpoffnc" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
 T{ s" symbol SYM_C value tpoffv" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
 T{ s" symbol SYM_C value~ tpoffnv" tp.off-ior -> -1000 }T
@@ -389,6 +400,7 @@ T{ s" 5 constant tpoffk" tp.off-ior -> 0 }T
 T{ tpoffk -> 5 }T
 \ refused before the header: no half-built word is left
 T{ s" tpoffc" find-xt -> 0 }T
+T{ s" tpoffnc" find-xt -> 0 }T
 T{ s" tpoffv" find-xt -> 0 }T
 T{ s" tpoffnv" find-xt -> 0 }T
 T{ s" tpoffn" find-xt -> 0 }T
@@ -402,6 +414,11 @@ T{ s" symbol SYM_C constant tpcsym" tp.capture -> 0 }T
 T{ s" ^SYM_C" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 T{ tpcsym -> 0 }T
+
+T{ s" symbol SYM_C constant~ tpncsym" tp.capture -> 0 }T
+T{ s" ^SYM_C" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ tpncsym -> 0 }T
 
 T{ s" symbol SYM_V value tpusym" tp.capture -> 0 }T
 T{ s" ^SYM_V" 3 tp.tok= -> true }T

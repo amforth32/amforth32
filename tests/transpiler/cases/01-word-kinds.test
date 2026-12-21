@@ -1,7 +1,8 @@
 === Description ===
 All Forth word definition kinds: colon, nocolon (:~), immediate (:immed),
 interrupt colon (;i), variable, novar (variable~), nvariable, nonvar
-(nvariable~), constant, value, noval (value~), defer, and user.
+(nvariable~), constant, nocon (constant~), value, noval (value~), defer,
+and user.
 
 === Input ===
 : my-colon \# ( n -- 2n ) double n
@@ -24,6 +25,8 @@ symbol TEST_NVAR_LEN nvariable my-sym-nvar
 symbol TEST_NVAR_LEN nvariable~ my-sym-nonvar
 42 constant my-const
 symbol TEST_CONST constant my-sym-const
+42 constant~ my-nocon
+symbol TEST_CONST constant~ my-sym-nocon
 255 value my-val
 symbol TEST_VAL value my-sym-val
 255 value~ my-noval
@@ -104,6 +107,16 @@ END MYMINUSCONST
 # ================================================================================
 CONSTANT "my-sym-const", MYMINUSSYMMINUSCONST, TEST_CONST
 END MYMINUSSYMMINUSCONST
+# ================================================================================
+# 42 constant~ my-nocon
+# ================================================================================
+NOCON "my-nocon", MYMINUSNOCON, 0x2A
+END MYMINUSNOCON
+# ================================================================================
+# symbol TEST_CONST constant~ my-sym-nocon
+# ================================================================================
+NOCON "my-sym-nocon", MYMINUSSYMMINUSNOCON, TEST_CONST
+END MYMINUSSYMMINUSNOCON
 # ================================================================================
 # 255 value my-val
 # ================================================================================

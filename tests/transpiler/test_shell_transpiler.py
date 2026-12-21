@@ -100,6 +100,7 @@ class TestNameToSymbol(unittest.TestCase):
         self.assertEqual(nameToSymbol("value~"), "VALUETILDE")
         self.assertEqual(nameToSymbol("variable~"), "VARIABLETILDE")
         self.assertEqual(nameToSymbol("nvariable~"), "NVARIABLETILDE")
+        self.assertEqual(nameToSymbol("constant~"), "CONSTANTTILDE")
 
     def test_unmapped_character_returns_none(self):
         self.assertIsNone(nameToSymbol("bad\u00e9name"))
@@ -282,6 +283,20 @@ class TestProcessTranspiledLines(unittest.TestCase):
         ]
         out = run_process_lines(shell, lines)
         self.assertIn('UVAR "u1", U1, 3\nEND U1\n', out)
+
+    def test_constant_and_nocon(self):
+        shell = make_shell()
+        lines = [
+            ("42 constant c1", "WC6331 X20000100 X20000000 #2A END", []),
+            ("symbol DEF_C constant c2", "WC6332 X20000120 X20000000 ^DEF_C END", []),
+            ("42 constant~ nc1", "Wc6E6331 X20000140 X20000000 #2A END", []),
+            ("symbol DEF_C constant~ nc2", "Wc6E6332 X20000160 X20000000 ^DEF_C END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('CONSTANT "c1", C1, 0x2A\nEND C1\n', out)
+        self.assertIn('CONSTANT "c2", C2, DEF_C\nEND C2\n', out)
+        self.assertIn('NOCON "nc1", NC1, 0x2A\nEND NC1\n', out)
+        self.assertIn('NOCON "nc2", NC2, DEF_C\nEND NC2\n', out)
 
     def test_signature_only_word_comments(self):
         shell = make_shell()

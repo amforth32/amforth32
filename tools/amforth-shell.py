@@ -1817,6 +1817,8 @@ additional definitions (e.g. register names)
                         print(f'{macro} "{name}"', end="")
                     case 'C':
                         print(f'CONSTANT "{name}"', end="")
+                    case 'c':
+                        print(f'NOCON "{name}"', end="")
                     case 'U':
                         print(f'UVAR "{name}"', end="")
                     case 'L':
@@ -1843,7 +1845,7 @@ additional definitions (e.g. register names)
                 if type == 'W' or type == 'I' or type == 'D':
                     # drop the word XT
                     tokens = tokens[3:]
-                elif type in ('C', 'L', 'l'):
+                elif type in ('C', 'c', 'L', 'l'):
                     # add the value to the definition
                     val = tokens[3]
                     val = val[1:] if val[0] == '^' else f'0x{val[1:]}'
