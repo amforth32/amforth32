@@ -32,7 +32,7 @@ COLON "variable~", VARIABLETILDE /* ( "<spaces>name" -- ) create a variable that
       .word XT_DOTO
       .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-      .word XT_TPILEDOTNONAME
+      .word XT_TPILEDOTNOWORD
 .endif
       .word XT_VARIABLEDOTCOMPILE
       .word XT_EXIT
@@ -75,7 +75,7 @@ COLON "nvariable~", NVARIABLETILDE /* ( n "<spaces>name" -- ) create an nvariabl
       .word XT_DOTO
       .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-      .word XT_TPILEDOTNONAME
+      .word XT_TPILEDOTNOWORD
 .endif
       .word XT_NVARIABLEDOTCOMPILE
       .word XT_EXIT

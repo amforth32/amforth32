@@ -1,4 +1,4 @@
-# transpiling core/src/tpile.f on 2026/12/20 20:08:03
+# transpiling core/src/tpile.f on 2026/12/20 20:18:32
 
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -186,9 +186,9 @@ NOCOLON "tpile.name", TPILEDOTNAME /* ( s -- s ) called from header to append th
 END TPILEDOTNAME
 
 # ==============================================================================================
-# :~ tpile.noname ( -- ) \ emits noname word token prefix; refuses a symbol when not transpiling
+# :~ tpile.noword ( -- ) \ emits noname word token prefix; refuses a symbol when not transpiling
 # ==============================================================================================
-NOCOLON "tpile.noname", TPILEDOTNONAME /* ( -- ) emits noname word token prefix; refuses a symbol when not transpiling */
+NOCOLON "tpile.noword", TPILEDOTNOWORD /* ( -- ) emits noname word token prefix; refuses a symbol when not transpiling */
     # tpile @ if
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
         # false tpile.data? !
@@ -231,7 +231,7 @@ NOCOLON "tpile.noname", TPILEDOTNONAME /* ( -- ) emits noname word token prefix;
 6:      # then
     # then ;
     .word XT_EXIT
-END TPILEDOTNONAME
+END TPILEDOTNOWORD
 
 # ========================================================================================
 # :~ tpile.wxt ( -- ) \ called after word token is emitted, emits XT token of current word

@@ -36,6 +36,6 @@
 : value~ ( x "name" -- ) \ create a value that will transpile as NOVAL
     flag.value flag.init or to flag.header
 { .if WANT_TRANSPILER == YES }
-    tpile.noname
+    tpile.noword
 { .endif }
     value.compile ;

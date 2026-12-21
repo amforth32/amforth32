@@ -22,7 +22,7 @@ COLON ":~", COLONTILDE /* ( "name" -- ) start a colon word that will transpile a
     .word XT_DOTO
     .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-    .word XT_TPILEDOTNONAME
+    .word XT_TPILEDOTNOWORD
 .endif
     .word XT_DOCREATE
     .word XT_COLONNONAME

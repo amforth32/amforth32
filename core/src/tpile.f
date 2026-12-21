@@ -78,7 +78,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
         space
     then ;
 
-:~ tpile.noname ( -- ) \ emits noname word token prefix; refuses a symbol when not transpiling
+:~ tpile.noword ( -- ) \ emits noname word token prefix; refuses a symbol when not transpiling
     tpile @ if
         false tpile.data? !
         tpile.kind case

@@ -74,8 +74,8 @@ COLON "value~", VALUETILDE /* ( x "name" -- ) create a value that will transpile
     # flag.value flag.init or to flag.header
     .word XT_FLAGDOTVALUE, XT_FLAGDOTINIT, XT_OR, XT_DOTO, XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-    # tpile.noname
-    .word XT_TPILEDOTNONAME
+    # tpile.noword
+    .word XT_TPILEDOTNOWORD
 .endif
     # value.compile ;
     .word XT_VALUEDOTCOMPILE, XT_EXIT
