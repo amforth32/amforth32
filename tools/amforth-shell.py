@@ -1816,6 +1816,8 @@ additional definitions (e.g. register names)
                         print(f'UVAR "{name}"', end="")
                     case 'U':
                         print(f'VALUE "{name}"', end="")
+                    case 'u':
+                        print(f'NOVAL "{name}"', end="")
                     case 'F':
                         print(f'DEFER "{name}"', end="")
                     case 'D':
@@ -1838,7 +1840,7 @@ additional definitions (e.g. register names)
                 if type == 'W' or type == 'I' or type == 'D':
                     # drop the word XT
                     tokens = tokens[3:]
-                elif type == 'C' or type == 'U':
+                elif type in ('C', 'U', 'u'):
                     # add the value to the definition
                     val = tokens[3]
                     val = val[1:] if val[0] == '^' else f'0x{val[1:]}'

@@ -5,7 +5,7 @@ COLON "variable", VARIABLE /* ( "<spaces>name" -- ) create variable definition f
       .word XT_DOTO
       .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-      .word XT_TPILE_WORD
+      .word XT_TPILEDOTWORD
 .endif
       .word XT_DOCREATE
       .word XT_REVEAL
@@ -16,7 +16,7 @@ COLON "variable", VARIABLE /* ( "<spaces>name" -- ) create variable definition f
       .word XT_LBRACKET
       .word XT_FLASHDOTFLUSH
 .if WANT_TRANSPILER == YES
-      .word XT_TPILE_END
+      .word XT_TPILEDOTEND
 .endif
       .word XT_EXIT 
 END VARIABLE
@@ -27,14 +27,14 @@ COLON "nvariable", NVARIABLE /* ( n "<spaces>name" -- ) create variable definiti
       .word XT_DOTO
       .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-      .word XT_TPILE_WORD
+      .word XT_TPILEDOTWORD
 .endif
       .word XT_DOCREATE
       .word XT_REVEAL
       .word XT_COMPILE
       .word PFA_DOVARIABLE
 .if WANT_TRANSPILER == YES
-      .word XT_TPILE_LIT
+      .word XT_TPILEDOTLIT
 .endif
       .word XT_ZERO
       .word XT_SWAP
@@ -42,7 +42,7 @@ COLON "nvariable", NVARIABLE /* ( n "<spaces>name" -- ) create variable definiti
       .word XT_LBRACKET
       .word XT_FLASHDOTFLUSH
 .if WANT_TRANSPILER == YES
-      .word XT_TPILE_END
+      .word XT_TPILEDOTEND
 .endif
       .word XT_EXIT 
 END NVARIABLE

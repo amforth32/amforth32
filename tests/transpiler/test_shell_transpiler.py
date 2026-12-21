@@ -97,6 +97,7 @@ class TestNameToSymbol(unittest.TestCase):
         self.assertEqual(nameToSymbol("s\""), "SQUO")
         self.assertEqual(nameToSymbol("c!@"), "CBANGAT")
         self.assertEqual(nameToSymbol(":~"), "COLONTILDE")
+        self.assertEqual(nameToSymbol("value~"), "VALUETILDE")
 
     def test_unmapped_character_returns_none(self):
         self.assertIsNone(nameToSymbol("bad\u00e9name"))
@@ -240,6 +241,20 @@ class TestProcessTranspiledLines(unittest.TestCase):
         self.assertIn('VARIABLE "v1", V1\nEND V1\n', out)
         self.assertIn('NVARIABLE "nv1", NV1, 16\nEND NV1\n', out)
         self.assertIn('NVARIABLE "nv2", NV2, BUF_LEN\nEND NV2\n', out)
+
+    def test_value_and_noval(self):
+        shell = make_shell()
+        lines = [
+            ("255 value v1", "WU7631 X20000100 X000010A0 #FF END", []),
+            ("symbol DEF_V value v2", "WU7632 X20000120 X000010A0 ^DEF_V END", []),
+            ("255 value~ nv1", "Wu6E7631 X20000140 X000010A0 #FF END", []),
+            ("symbol DEF_V value~ nv2", "Wu6E7632 X20000160 X000010A0 ^DEF_V END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('VALUE "v1", V1, 0xFF\nEND V1\n', out)
+        self.assertIn('VALUE "v2", V2, DEF_V\nEND V2\n', out)
+        self.assertIn('NOVAL "nv1", NV1, 0xFF\nEND NV1\n', out)
+        self.assertIn('NOVAL "nv2", NV2, DEF_V\nEND NV2\n', out)
 
     def test_signature_only_word_comments(self):
         shell = make_shell()

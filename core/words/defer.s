@@ -5,7 +5,7 @@ COLON "defer", DEFER /* ( "name" -- ) create deferred word "name" */
     .word XT_DOTO
     .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_WORD
+    .word XT_TPILEDOTWORD
 .endif
     .word XT_DOCREATE
     .word XT_REVEAL
@@ -16,7 +16,7 @@ COLON "defer", DEFER /* ( "name" -- ) create deferred word "name" */
     .word XT_LBRACKET
     .word XT_FLASHDOTFLUSH
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_END
+    .word XT_TPILEDOTEND
 .endif
     .word XT_EXIT
 END DEFER

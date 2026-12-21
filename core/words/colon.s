@@ -5,7 +5,7 @@ COLON ":", COLON /* ( "name" -- ) create a colon word entry in the dictionary */
     .word XT_DOTO
     .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_WORD
+    .word XT_TPILEDOTWORD
 .endif
     .word XT_DOCREATE
     .word XT_COLONNONAME
@@ -22,7 +22,7 @@ COLON ":~", COLONTILDE /* ( "name" -- ) start a colon word that will transpile a
     .word XT_DOTO
     .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_NOCOLON
+    .word XT_TPILEDOTNONAME
 .endif
     .word XT_DOCREATE
     .word XT_COLONNONAME

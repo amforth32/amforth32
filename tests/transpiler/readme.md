@@ -11,7 +11,7 @@ This test suite covers both halves across three complementary layers.
 
 | Layer | Files | How to Run | What It Tests |
 | :--- | :--- | :--- | :--- |
-| **1. Forth token tests** | `tests/tpile.fr` (included in `tests/tests.frt`) | `make test TEST=tpile` (or `make test`) in `arm/mcu/qemu` or `rv/mcu/qemu` | `tpile+`/`tpile-` lifecycle & search-order restore, `symbol` (`ETPSYM` throw & interpret mode), `tpile.data?` transitions, and exact token emission (`WW`/`WN`/`WI`/`WV`/`WC`/`WU`/`WF`/`WR`/`WD`, `X`, `#`, `$`, `^`, `` ` ``, `S`, `F`, `B`, `L`, `END`). Skipped automatically on targets with `WANT_TRANSPILER = NO`. |
+| **1. Forth token tests** | `tests/tpile.fr` (included in `tests/tests.frt`) | `make test TEST=tpile` (or `make test`) in `arm/mcu/qemu` or `rv/mcu/qemu` | `tpile+`/`tpile-` lifecycle & search-order restore, `symbol` (`ETPSYM` throw & interpret mode), `tpile.data?` transitions, and exact token emission (`WW`/`WN`/`WI`/`WV`/`WC`/`WU`/`Wu`/`WF`/`WR`/`WD`, `X`, `#`, `$`, `^`, `` ` ``, `S`, `F`, `B`, `L`, `END`). Skipped automatically on targets with `WANT_TRANSPILER = NO`. |
 | **2. End-to-end fixtures + GAS check** | `tests/transpiler/cases/*.test`, `tests/transpiler/asm_stubs.inc`, `tools/run-transpiler-tests.py` | `make test-transpiler` in `arm/mcu/qemu` or `rv/mcu/qemu` | Full Forth → QEMU target tokens → `amforth-shell.py` → ITC `.s` output compared against readable, address-independent fixtures, then assembled with the target cross-assembler (`$(AS) --warn --fatal-warnings`). |
 | **3. Host Python unit tests** | `tests/transpiler/test_shell_transpiler.py` | `python3 -m unittest discover -s tests/transpiler -v` (also run by `make test-transpiler`) | Pure-host `amforth-shell.py` logic (`nameToSymbol`, `_translate_address`, `_collapse_adjacent_labels`, `process_transpiled_lines`, pass-through/comment parsing, provenance `#transpile target.s` rewriting, and error paths) without QEMU. |
 
@@ -88,7 +88,7 @@ By default, `make test-transpiler` wraps every passing fixture's transpiled outp
 - `tests/transpiler/asm_stubs.inc` (stub `.equ` constants for test-only symbols such as `TEST_SYM`, `TEST_BYTE_SYM`, and `WANT_TEST_FEATURE`);
 - `STARTDICT` followed by `.include "<transpiled-output>"`.
 
-The harness is assembled with the target cross-assembler (`$(AS) --warn --fatal-warnings -o /dev/null ...`), guaranteeing that every generated macro invocation (`COLON`, `NOCOLON`, `IMMED`, `VARIABLE`, `CONSTANT`, `VALUE`, `DEFER`, `UVAR`, `DATA`, `STRING`, `END`), local label (`1f`/`1b`/`1:`), and `.word`/`.byte` directive is valid ARM and RISC-V GNU Assembler syntax.
+The harness is assembled with the target cross-assembler (`$(AS) --warn --fatal-warnings -o /dev/null ...`), guaranteeing that every generated macro invocation (`COLON`, `NOCOLON`, `IMMED`, `VARIABLE`, `CONSTANT`, `VALUE`, `NOVAL`, `DEFER`, `UVAR`, `DATA`, `STRING`, `END`), local label (`1f`/`1b`/`1:`), and `.word`/`.byte` directive is valid ARM and RISC-V GNU Assembler syntax.
 
 ## Adding a New Fixture
 
