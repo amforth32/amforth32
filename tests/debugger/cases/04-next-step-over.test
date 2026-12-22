@@ -8,7 +8,7 @@ n steps over nested colon calls without stopping inside them.
 	ok
 > : top break mid 2 + ;
 	ok
-> debug+
+> +debug
 	ok
 > 4 top
 	DS(1): 4

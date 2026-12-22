@@ -4,7 +4,7 @@ An exception in debugger expression eval unwinds cleanly back to normal prompt.
 === Session ===
 > : errw 42 break 1+ ;
 	ok
-> debug+
+> +debug
 	ok
 > errw
 	DS(1): 42

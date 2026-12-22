@@ -1,5 +1,5 @@
 === Description ===
-debug- disables break; debug+ enables break; c resumes to completion.
+-debug disables break; +debug enables break; c resumes to completion.
 
 === Session ===
 > debug.break @ .
@@ -8,7 +8,7 @@ debug- disables break; debug+ enables break; c resumes to completion.
 	ok
 > w1 .
 	20 ok
-> debug+
+> +debug
 	ok
 > debug.break @ 0<> .
 	-1 ok
@@ -24,7 +24,7 @@ debug- disables break; debug+ enables break; c resumes to completion.
 	20 ok
 > debug.next @ .
 	0 ok
-> debug-
+> -debug
 	ok
 > w1 .
 	20 ok

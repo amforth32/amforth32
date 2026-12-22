@@ -4,7 +4,7 @@ n, r, and c track return-stack depth properly across recursive calls.
 === Session ===
 > : rsum dup 1 <= if exit then dup 1- break recurse + ;
 	ok
-> debug+
+> +debug
 	ok
 > 3 rsum
 	DS(2): 2 3

@@ -4,7 +4,7 @@ c resumes execution until the next break, then completes.
 === Session ===
 > : two-breaks 1 break 1+ break 1+ ;
 	ok
-> debug+
+> +debug
 	ok
 > two-breaks
 	DS(1): 1

@@ -2,13 +2,13 @@
 || skips compilation when disabled and compiles when enabled.
 
 === Session ===
-> debug-
+> -debug
 	ok
 > : no-dbg 7 || break 1+
 	ok
 > ;
 	ok
-> debug+
+> +debug
 	ok
 > no-dbg .
 	7 ok

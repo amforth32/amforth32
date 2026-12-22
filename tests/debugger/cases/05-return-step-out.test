@@ -8,7 +8,7 @@ r steps out of the current word back to its caller frame.
 	ok
 > : top break mid 1+ ;
 	ok
-> debug+
+> +debug
 	ok
 > 3 top
 	DS(1): 3

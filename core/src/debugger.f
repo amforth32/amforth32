@@ -50,7 +50,7 @@
 \
 \ `debug.break` is kind of a defer for the debugger word (but a user variable
 \ instead). It can be used to disable the debugger by setting it to 0. Words
-\ `debug+` and `debug-` do just that.
+\ `+debug` and `-debug` do just that.
 
 \ testing words
 \ : tt ?dup if 1- recurse else 0 break then ;
@@ -97,8 +97,8 @@
     again
 ;d
 
-: debug+ \# ( -- ) enable debugger, break will interrupt execution
+: +debug \# ( -- ) enable debugger, break will interrupt execution
     ['] debugger debug.break ! ;
 
-: debug- \# ( -- ) disable debugger, break will do nothing
+: -debug \# ( -- ) disable debugger, break will do nothing
     0 debug.break ! ;

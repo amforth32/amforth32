@@ -401,7 +401,7 @@ class DebugSession:
         if self.shell is None or self.proc is None or self.proc.poll() is not None:
             return False
         try:
-            self.shell.send_line("debug- 0 debug.next ! sp0 sp! empty.ram")
+            self.shell.send_line("-debug 0 debug.next ! sp0 sp! empty.ram")
             resp = self.shell.read_response_interactive()
             if self.shell._in_debugger or not resp.endswith(" ok"):
                 return False

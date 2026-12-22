@@ -6,7 +6,7 @@ s single-steps into called words, through each word, and back out.
 	ok
 > : outer 2 + break inner 1- ;
 	ok
-> debug+
+> +debug
 	ok
 > 3 outer
 	DS(1): 5

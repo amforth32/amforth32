@@ -52,7 +52,7 @@
 #
 # `debug.break` is kind of a defer for the debugger word (but a user variable
 # instead). It can be used to disable the debugger by setting it to 0. Words
-# `debug+` and `debug-` do just that.
+# `+debug` and `-debug` do just that.
 
 # testing words
 # : tt ?dup if 1- recurse else 0 break then ;
@@ -144,17 +144,17 @@ NOCOLON "debugger", DEBUGGER /* ( -- ) implements debug actions */
     .word XT_EXITD
 
 # ================================================================================
-# : debug+ \# ( -- ) enable debugger, break will interrupt execution
+# : +debug \# ( -- ) enable debugger, break will interrupt execution
 # ================================================================================
-COLON "debug+", DEBUGPLUS /* ( -- ) enable debugger, break will interrupt execution */
+COLON "+debug", PLUSDEBUG /* ( -- ) enable debugger, break will interrupt execution */
     # ['] debugger debug.break ! ;
     .word XT_DOXLITERAL, XT_DEBUGGER, XT_DEBUG_BREAK, XT_STORE, XT_EXIT
-END DEBUGPLUS
+END PLUSDEBUG
 
 # ================================================================================
-# : debug- \# ( -- ) disable debugger, break will do nothing
+# : -debug \# ( -- ) disable debugger, break will do nothing
 # ================================================================================
-COLON "debug-", DEBUGMINUS /* ( -- ) disable debugger, break will do nothing */
+COLON "-debug", MINUSDEBUG /* ( -- ) disable debugger, break will do nothing */
     # 0 debug.break ! ;
     .word XT_ZERO, XT_DEBUG_BREAK, XT_STORE, XT_EXIT
-END DEBUGMINUS
+END MINUSDEBUG

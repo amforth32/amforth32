@@ -4,7 +4,7 @@ Forth expressions evaluated at the debugger prompt inspect and mutate live state
 === Session ===
 > : target 10 break dup + ;
 	ok
-> debug+
+> +debug
 	ok
 > target
 	DS(1): 10

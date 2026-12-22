@@ -2,7 +2,7 @@
 
 The AmForth 32 debugger spans two halves:
 
-1. **Target side (Forth + VM hook):** `arm/interpreter.s` / `rv/interpreter.s` (`DO_NEXT` debug hook, `break`, `(exitd)`, `debug_buf`), `core/words/debugger.s` / `debugger2.s` / `barbar.s` (`debug+`, `debug-`, `debug.step`, `debug.rdepth`, `debug.next`, `debug.break`, `||`, `debugger`), and `core/words/backtrace.s` (`.bt`, `.itc`).
+1. **Target side (Forth + VM hook):** `arm/interpreter.s` / `rv/interpreter.s` (`DO_NEXT` debug hook, `break`, `(exitd)`, `debug_buf`), `core/words/debugger.s` / `debugger2.s` / `barbar.s` (`+debug`, `-debug`, `debug.step`, `debug.rdepth`, `debug.next`, `debug.break`, `||`, `debugger`), and `core/words/backtrace.s` (`.bt`, `.itc`).
 2. **Host side (Python):** `tools/amforth-shell.py`, which parses `|D ` debugger output lines in `read_response_interactive()`, translates return-stack and ITC addresses via `build/amforth.sym`, and switches the interactive prompt between `>` and `#`.
 
 This test suite covers both halves across three complementary layers.
@@ -11,8 +11,8 @@ This test suite covers both halves across three complementary layers.
 
 | Layer | Files | How to Run | What It Tests |
 | :--- | :--- | :--- | :--- |
-| **1. Forth unit tests** | `tests/debugger.fr` (included in `tests/tests.frt`) | `make test TEST=debugger` (or `make test`) in `arm/mcu/qemu` or `rv/mcu/qemu` | Non-interactive debugger state: default disabled state, `debug+`/`debug-`, `debug.step`/`debug.rdepth`, `break` no-op when disabled, `||` conditional compilation, `debug_buf`, and `debug.next`. Skipped automatically on targets with `WANT_DEBUGGER = NO`. |
-| **2. End-to-end transcript fixtures** | `tests/debugger/cases/*.test`, `tools/run-debugger-tests.py` | `make test-debugger` in `arm/mcu/qemu` or `rv/mcu/qemu` | Live interactive debugging sessions through `amforth-shell.py` against QEMU compared against normalized, address-independent `.test` session transcripts covering `debug+`/`debug-`, `||`, `s`, `n`, `r`, `c`, live Forth expression evaluation & stack mutation, recursion (`rdepth` tracking), `break` while stepping/nexting, and exception recovery during eval. |
+| **1. Forth unit tests** | `tests/debugger.fr` (included in `tests/tests.frt`) | `make test TEST=debugger` (or `make test`) in `arm/mcu/qemu` or `rv/mcu/qemu` | Non-interactive debugger state: default disabled state, `+debug`/`-debug`, `debug.step`/`debug.rdepth`, `break` no-op when disabled, `||` conditional compilation, `debug_buf`, and `debug.next`. Skipped automatically on targets with `WANT_DEBUGGER = NO`. |
+| **2. End-to-end transcript fixtures** | `tests/debugger/cases/*.test`, `tools/run-debugger-tests.py` | `make test-debugger` in `arm/mcu/qemu` or `rv/mcu/qemu` | Live interactive debugging sessions through `amforth-shell.py` against QEMU compared against normalized, address-independent `.test` session transcripts covering `+debug`/`-debug`, `||`, `s`, `n`, `r`, `c`, live Forth expression evaluation & stack mutation, recursion (`rdepth` tracking), `break` while stepping/nexting, and exception recovery during eval. |
 | **3. Host Python unit tests** | `tests/debugger/test_shell_debugger.py` | `python3 -m unittest discover -s tests/debugger -v` (also run by `make test-debugger`) | Pure-host `amforth-shell.py` `read_response_interactive()` parsing (`|D DS:`, `|D RS:` symbol translation, `|D <addr> <xt>` ITC lines, `|D <eval>`, >10-item truncation, and `_in_debugger` state transitions) without QEMU. |
 
 ## Running the Tests
@@ -58,7 +58,7 @@ Optional human-readable description of what this fixture covers.
 === Session ===
 > : w1 10 break dup + ;
 	ok
-> debug+
+> +debug
 	ok
 > w1
 	DS(1): 10

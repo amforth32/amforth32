@@ -43,7 +43,7 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
 .if WANT_DEBUGGER == YES
   /* initialize debugger to disabled state,
     needs UP initialized so after INIT_RAM! */
-  .word XT_DEBUGMINUS
+  .word XT_MINUSDEBUG
 .endif
 
 .if WANT_TRANSPILER == YES

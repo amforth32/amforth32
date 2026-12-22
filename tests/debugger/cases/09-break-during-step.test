@@ -8,7 +8,7 @@ break is ignored while DEBUG is already active (during n or s).
 	ok
 > : seq break break 1+ ;
 	ok
-> debug+
+> +debug
 	ok
 > 10 caller
 	DS(1): 10

@@ -6,7 +6,7 @@
 \ Interactive debug actions (s, n, r, c, eval, recursion) are covered by
 \ tools/run-debugger-tests.py (`make test-debugger`).
 
-[defined] debug+ [if]
+[defined] +debug [if]
 
 TESTING debugger state and words
 
@@ -17,29 +17,29 @@ T{ debug.break @ -> 0 }T
 T{ debug.step -> 1 }T
 T{ debug.rdepth -> 2 }T
 
-\ debug+ installs debugger XT from no-wordlist into debug.break; debug- clears it
+\ +debug installs debugger XT from no-wordlist into debug.break; -debug clears it
 : dbg.noxt ( addr u -- xt )
     no-wordlist search-wordlist 0= if drop 0 then ;
 
-T{ debug+ debug.break @ s" debugger" dbg.noxt = -> true }T
-T{ debug- debug.break @ -> 0 }T
+T{ +debug debug.break @ s" debugger" dbg.noxt = -> true }T
+T{ -debug debug.break @ -> 0 }T
 
 \ break is a no-op when debugger is disabled
 : dbg.noop-brk 10 break 5 + ;
-T{ debug- dbg.noop-brk -> 15 }T
+T{ -debug dbg.noop-brk -> 15 }T
 T{ debug.next @ -> 0 }T
 
 \ || ignores the rest of the line during compilation when debugger is disabled
-debug-
+-debug
 : dbg.barbar-off 10 || 99 +
     5 + ;
 T{ dbg.barbar-off -> 15 }T
 
 \ || compiles the rest of the line when debugger is enabled
-debug+
++debug
 : dbg.barbar-on 10 || 5 +
     ;
-debug-
+-debug
 T{ dbg.barbar-on -> 15 }T
 
 \ debug_buf points to a writable per-task buffer
@@ -52,6 +52,6 @@ T{ debug.step debug.next ! debug.next @ -> 1 }T
 T{ 0 debug.next ! debug.next @ -> 0 }T
 
 \ Leave debugger disabled for subsequent tests
-T{ debug- debug.break @ -> 0 }T
+T{ -debug debug.break @ -> 0 }T
 
 [then]
