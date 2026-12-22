@@ -77,6 +77,10 @@ THROWERR ENTASK,   -262 , "invalid task number"
 THROWERR ENOISR,   -263 , "no isr handler"
 THROWERR ETFAIL,   -264 , "failed task"
 THROWERR ETACTV,   -265 , "active task"
+THROWERR EMEM,     -272 , "memory management fault"
+THROWERR EBUS,     -273 , "bus fault"
+THROWERR EUSAGE,   -274 , "usage fault"
+THROWERR EHARD,    -275 , "hard fault"
 
 .if WANT_TRANSPILER == YES
 THROWERR ETPSYM,   -1000 , "tpile: raw symbol"

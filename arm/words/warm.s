@@ -11,6 +11,10 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
   /* disable interrupts */
   .word XT_MINUSINT
 
+.if CORTEXM == YES
+  .word XT_ARMFAULTSNOTREADY
+.endif
+
   /* initialize values and defers to their defaults */
   .word XT_INIT_RAM
 
@@ -47,6 +51,11 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
   /* find the end of the used flash and set DP;
     do it after first-boot-done so that the first-boot page is erased already */
   .word XT_INIT_DP_FLASH
+
+.if CORTEXM == YES
+  /* Fault vectors may enter THROW only once the VM is fully initialized. */
+  .word XT_ARMFAULTSREADY
+.endif
 
   .word XT_LBRACKET   
   .word XT_TURNKEY    

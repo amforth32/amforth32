@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/11 23:36:02
+# transpiling core/src/mtask.f on 2026/12/18 20:44:29
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -623,25 +623,36 @@ COLON "show.tasks", SHOWDOTTASKS /* ( -- ) show all tasks */
 3:  .word XT_EXIT
 END SHOWDOTTASKS
 
+.if WANT_THROWTXT == YES 
+
+# ================================================================================
+# : trace.stack \# ( -- a-addr ) address of saved trace_stack header
+# ================================================================================
+COLON "trace.stack", TRACEDOTSTACK /* ( -- a-addr ) address of saved trace_stack header */
+/*
+   Return the address of the two-cell saved trace header (throw code, then task/depth).
+*/
+    # symbol RAM_upper_trace_stack 2 cells - ;
+    .word XT_DOLITERAL, RAM_upper_trace_stack, XT_TWO, XT_CELLS, XT_MINUS, XT_EXIT
+END TRACEDOTSTACK
+
 # ================================================================================
 # : trace.bt \# ( -- ) show saved backtrace from trace_stack
 # ================================================================================
-.if WANT_THROWTXT == YES
 COLON "trace.bt", TRACEDOTBT /* ( -- ) show saved backtrace from trace_stack */
 /*
-   Decodes header (task/ISR id, depth), throw code, and return-stack frames
-   stored in trace_stack by trace.save without consulting live UA state.
+   Show saved backtrace from trace_stack (self-contained, independent of UA).
 */
-    # symbol RAM_upper_trace_stack cell- @ ( hdr )
-    .word XT_DOLITERAL, RAM_upper_trace_stack - cellsize, XT_FETCH
-    # dup $ffff and ?dup 0= if
-    .word XT_DUP, XT_DOLITERAL, 0xffff, XT_AND, XT_QDUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f
+    # symbol RAM_upper_trace_stack cell- @        \ ( hdr )
+    .word XT_DOLITERAL, RAM_upper_trace_stack, XT_CELLMINUS, XT_FETCH
+    # dup $ffff and ?dup 0= if                    \ ( hdr )
+    .word XT_DUP, XT_DOLITERAL, 0xFFFF, XT_AND, XT_QDUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f
         # drop s" BT: (empty)" type exit
         .word XT_DROP
         STRING "BT: (empty)"
-        .word XT_TYPE, XT_EXIT
-1:
-    # swap ( depth hdr )
+        .word XT_TYPE, XT_FINISH
+    # then                                        \ ( hdr depth )
+1:  # swap                                        \ ( depth hdr )
     .word XT_SWAP
     # base @ >r decimal
     .word XT_BASE, XT_FETCH, XT_TO_R, XT_DECIMAL
@@ -649,27 +660,28 @@ COLON "trace.bt", TRACEDOTBT /* ( -- ) show saved backtrace from trace_stack */
     STRING "BT: ["
     .word XT_TYPE
     # dup 0< if [char] I else [char] T then emit
-    .word XT_DUP, XT_ZEROLESS, XT_DOCONDBRANCH, 2f
-        .word XT_DOLITERAL, 0x49
-        .word XT_DOBRANCH, 3f
-2:
-        .word XT_DOLITERAL, 0x54
-3:
-    .word XT_EMIT
-    # 16 rshift $7fff and 0 u.r space ( depth )
-    .word XT_DOLITERAL, 16, XT_RSHIFT, XT_DOLITERAL, 0x7fff, XT_AND, XT_ZERO, XT_UDOTR, XT_SPACE
+    .word XT_DUP, XT_ZEROLESS, XT_DOCONDBRANCH, 2f, XT_DOLITERAL, 0x69, XT_DOBRANCH, 3f
+2:  .word XT_DOLITERAL, 0x54
+3:  .word XT_EMIT
+    # 16 rshift $7fff and 0 u.r space             \ ( depth )
+    .word XT_DOLITERAL, 0x10, XT_RSHIFT, XT_DOLITERAL, 0x7FFF, XT_AND, XT_ZERO, XT_UDOTR, XT_SPACE
     # symbol RAM_upper_trace_stack 2 cells - @ s>d 0 d.r
-    .word XT_DOLITERAL, RAM_upper_trace_stack - trace_header_size, XT_FETCH, XT_S2D, XT_ZERO, XT_DDOTR
+    .word XT_DOLITERAL, RAM_upper_trace_stack, XT_TWO, XT_CELLS, XT_MINUS, XT_FETCH, XT_S2D, XT_ZERO, XT_DDOTR
     # s" ] " type
     STRING "] "
     .word XT_TYPE
-    # r> base ! ( depth )
+    # r> base !                                   \ ( depth )
     .word XT_R_FROM, XT_BASE, XT_STORE
-    # cells symbol RAM_upper_trace_stack 2 cells - tuck swap - ( base top )
-    .word XT_CELLS, XT_DOLITERAL, RAM_upper_trace_stack - trace_header_size, XT_TUCK, XT_SWAP, XT_MINUS
+    # cells                                       \ ( depth_bytes )
+    .word XT_CELLS
+    # symbol RAM_upper_trace_stack 2 cells -      \ ( depth_bytes base )
+    .word XT_DOLITERAL, RAM_upper_trace_stack, XT_TWO, XT_CELLS, XT_MINUS
+    # tuck swap -                                 \ ( base top )
+    .word XT_TUCK, XT_SWAP, XT_MINUS
     # ?do i @ .ip cell +loop ;
     .word XT_QDOCHECK, XT_DOCONDBRANCH, 4f, XT_DODO
 5:  .word XT_I, XT_FETCH, XT_DOTIP, XT_CELL, XT_DOPLUSLOOP, 5b
 4:  .word XT_EXIT
 END TRACEDOTBT
-.endif
+
+.endif 

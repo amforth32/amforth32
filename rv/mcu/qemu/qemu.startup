@@ -29,6 +29,7 @@
 .equ TF_CLAIM   , 104
 .equ TF_MEPC    , 108
 .equ TF_MSTATUS , 112
+.equ TF_TOS     , 72
 .equ TF_SLOT    , 116
 .equ TF_HANDLER , 120
 
@@ -45,6 +46,12 @@ _start:
 	la sp, _eusrstack
 
 	la s11, isr_stack_top
+
+	# Faults stay on the spin path until WARM opens the VM-ready gate.
+	la t0, RAM_rv_fault_ready
+	sw zero, 0(t0)
+	la t0, RAM_rv_fault_active
+	sw zero, 0(t0)
 
 	la t0, RAM_lower_ram_vector    # clear the trap! table
 	la t1, RAM_upper_ram_vector
