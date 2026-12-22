@@ -1,0 +1,29 @@
+=== Description ===
+Forth expressions evaluated at the debugger prompt inspect and mutate live state.
+
+=== Session ===
+> : target 10 break dup + ;
+	ok
+> debug+
+	ok
+> target
+	DS(1): 10
+	RS(+0): target+4 ...
+	dup <<(IP)<<
+	+
+	XT_EXIT
+# dup .
+	10 ok
+# 2 3 + .
+	5 ok
+# drop 25
+	ok
+# s
+	DS(2): 25 25
+	RS(+0): target+5 ...
+	+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	50 ok

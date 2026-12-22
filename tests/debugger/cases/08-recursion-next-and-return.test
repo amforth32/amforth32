@@ -1,0 +1,62 @@
+=== Description ===
+n, r, and c track return-stack depth properly across recursive calls.
+
+=== Session ===
+> : rsum dup 1 <= if exit then dup 1- break recurse + ;
+	ok
+> debug+
+	ok
+> 3 rsum
+	DS(2): 2 3
+	RS(+0): rsum+10 ...
+	rsum <<(IP)<<
+	+
+	XT_EXIT
+# n
+	DS(2): 3 3
+	RS(+0): rsum+11 ...
+	+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	6 ok
+> 3 rsum
+	DS(2): 2 3
+	RS(+0): rsum+10 ...
+	rsum <<(IP)<<
+	+
+	XT_EXIT
+# s
+	DS(2): 2 3
+	RS(+1): rsum+1 rsum+11 ...
+	dup <<(IP)<<
+	1
+	<=
+	XT_DOCONDBRANCH
+	<addr>
+# r
+	DS(2): 3 3
+	RS(+0): rsum+11 ...
+	+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	6 ok
+> 3 rsum
+	DS(2): 2 3
+	RS(+0): rsum+10 ...
+	rsum <<(IP)<<
+	+
+	XT_EXIT
+# c
+	DS(3): 1 2 3
+	RS(+1): rsum+10 rsum+11 ...
+	rsum <<(IP)<<
+	+
+	XT_EXIT
+# c
+	ok
+> .
+	6 ok

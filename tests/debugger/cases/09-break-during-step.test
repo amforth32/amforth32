@@ -1,0 +1,42 @@
+=== Description ===
+break is ignored while DEBUG is already active (during n or s).
+
+=== Session ===
+> : has-brk 1+ break 1+ ;
+	ok
+> : caller break has-brk 1+ ;
+	ok
+> : seq break break 1+ ;
+	ok
+> debug+
+	ok
+> 10 caller
+	DS(1): 10
+	RS(+0): caller+2 ...
+	has-brk <<(IP)<<
+	1+
+	XT_EXIT
+# n
+	DS(1): 12
+	RS(+0): caller+3 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	13 ok
+> 5 seq
+	DS(1): 5
+	RS(+0): seq+2 ...
+	break <<(IP)<<
+	1+
+	XT_EXIT
+# s
+	DS(1): 5
+	RS(+0): seq+3 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	6 ok

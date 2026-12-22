@@ -1,0 +1,29 @@
+=== Description ===
+|| skips compilation when disabled and compiles when enabled.
+
+=== Session ===
+> debug-
+	ok
+> : no-dbg 7 || break 1+
+	ok
+> ;
+	ok
+> debug+
+	ok
+> no-dbg .
+	7 ok
+> : with-dbg 7
+	ok
+> || break
+	ok
+> 1+ ;
+	ok
+> with-dbg
+	DS(1): 7
+	RS(+0): with-dbg+4 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	8 ok

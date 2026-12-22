@@ -1,0 +1,30 @@
+=== Description ===
+debug- disables break; debug+ enables break; c resumes to completion.
+
+=== Session ===
+> debug.break @ .
+	0 ok
+> : w1 10 break dup + ;
+	ok
+> w1 .
+	20 ok
+> debug+
+	ok
+> debug.break @ 0<> .
+	-1 ok
+> w1
+	DS(1): 10
+	RS(+0): w1+4 ...
+	dup <<(IP)<<
+	+
+	XT_EXIT
+# c
+	ok
+> .
+	20 ok
+> debug.next @ .
+	0 ok
+> debug-
+	ok
+> w1 .
+	20 ok

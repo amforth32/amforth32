@@ -1,0 +1,51 @@
+=== Description ===
+s single-steps into called words, through each word, and back out.
+
+=== Session ===
+> : inner 1+ dup + ;
+	ok
+> : outer 2 + break inner 1- ;
+	ok
+> debug+
+	ok
+> 3 outer
+	DS(1): 5
+	RS(+0): outer+4 ...
+	inner <<(IP)<<
+	1-
+	XT_EXIT
+# s
+	DS(1): 5
+	RS(+1): inner+1 outer+5 ...
+	1+ <<(IP)<<
+	dup
+	+
+	XT_EXIT
+# s
+	DS(1): 6
+	RS(+1): inner+2 outer+5 ...
+	dup <<(IP)<<
+	+
+	XT_EXIT
+# s
+	DS(2): 6 6
+	RS(+1): inner+3 outer+5 ...
+	+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 12
+	RS(+1): inner+4 outer+5 ...
+	<<(IP)<<
+# s
+	DS(1): 12
+	RS(+0): outer+5 ...
+	1- <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 11
+	RS(+0): outer+6 ...
+	<<(IP)<<
+# c
+	ok
+> .
+	11 ok
