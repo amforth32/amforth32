@@ -38,14 +38,18 @@
 :~ manhan.emit \# ( c-char -- ) send a character, no pause
     begin serial-emit? until serial-emit ;
 
-:~ manhan.type \# ( s-text -- ) send a string, no pause
-    bounds ?do i c@ manhan.emit loop ;
-
 :~ manhan.csi \# ( -- ) start an ANSI control sequence: ESC [
     manhan.esc manhan.emit [char] [ manhan.emit ;
 
-:~ manhan.n \# ( u-n -- ) send u-n in decimal, no space, BASE kept
-    base @ >r decimal 0 <# #s #> manhan.type r> base ! ;
+\ Not <# #s #>: the operator's emit calls this, and the hold buffer is the
+\ one a number being typed (. hex. u.r) is still in. 0 to 999, BASE not used.
+:~ manhan.digit \# ( u-0-9 -- ) send one decimal digit
+    [char] 0 + manhan.emit ;
+
+:~ manhan.n \# ( u-n -- ) send u-n, 0 to 999, in decimal, no space
+    dup #99 > if dup #100 / manhan.digit then
+    dup #9 > if dup #10 / #10 mod manhan.digit then
+    #10 mod manhan.digit ;
 
 :~ manhan.sep.n \# ( u-n -- ) send ; and u-n
     [char] ; manhan.emit manhan.n ;
@@ -268,7 +272,8 @@ variable hanoi.row
 #154 constant mandel.dx
 #-4915 constant mandel.top
 #308 constant mandel.dy
-#40 constant mandel.delay
+\ ms after each row; 0 to mandel.pace runs the Mandelbrot flat out
+#40 value mandel.pace
 
 :~ mandel.x \# ( u-col -- n-x ) a column's real part, -2.2 to 0.77
     mandel.dx * mandel.left + ;
@@ -346,7 +351,8 @@ variable mandel.last
 
 \ task 1
 
-:~ manhan.hanoi \# ( -- ) task 1
+\ named, not :~, so show.tasks can show it
+: manhan.hanoi \# ( -- ) Hanoi, run as task 1
     ['] manhan.emit to emit manhan.disks hanoi.run ;
 
 \ task 2: each row starts at the bottom of its box, where its cr scrolls
@@ -365,10 +371,11 @@ variable mandel.last
         0 manhan.bottom 1- manhan.at
         mandel.send
         manhan.unlock
-        mandel.delay ms
+        mandel.pace ms
     loop ;
 
-:~ manhan.mandel \# ( -- ) task 2 or hart 1: the colours turn each pass
+\ named, not :~, so show.tasks and show.harts can show it
+: manhan.mandel \# ( -- ) the Mandelbrot, run as task 2 or on hart 1
     ['] manhan.emit to emit
     0 mandel.shift !
     begin manhan.run @ while

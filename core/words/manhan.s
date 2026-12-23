@@ -1,4 +1,4 @@
-# transpiling core/src/manhan.f on 2026/12/23 22:44:57
+# transpiling core/src/manhan.f on 2026/12/23 23:10:56
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # manhan: the Tower of Hanoi and a rolling Mandelbrot as two tasks on the
@@ -50,16 +50,6 @@ NOCOLON "manhan.emit", MANHANDOTEMIT /* ( c-char -- ) send a character, no pause
 END MANHANDOTEMIT
 
 # ================================================================================
-# :~ manhan.type \# ( s-text -- ) send a string, no pause
-# ================================================================================
-NOCOLON "manhan.type", MANHANDOTTYPE /* ( s-text -- ) send a string, no pause */
-    # bounds ?do i c@ manhan.emit loop ;
-    .word XT_BOUNDS, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
-2:  .word XT_I, XT_CFETCH, XT_MANHANDOTEMIT, XT_DOLOOP, 2b
-1:  .word XT_EXIT
-END MANHANDOTTYPE
-
-# ================================================================================
 # :~ manhan.csi \# ( -- ) start an ANSI control sequence: ESC [
 # ================================================================================
 NOCOLON "manhan.csi", MANHANDOTCSI /* ( -- ) start an ANSI control sequence: ESC [ */
@@ -68,11 +58,29 @@ NOCOLON "manhan.csi", MANHANDOTCSI /* ( -- ) start an ANSI control sequence: ESC
 END MANHANDOTCSI
 
 # ================================================================================
-# :~ manhan.n \# ( u-n -- ) send u-n in decimal, no space, BASE kept
+# :~ manhan.digit \# ( u-0-9 -- ) send one decimal digit
 # ================================================================================
-NOCOLON "manhan.n", MANHANDOTN /* ( u-n -- ) send u-n in decimal, no space, BASE kept */
-    # base @ >r decimal 0 <# #s #> manhan.type r> base ! ;
-    .word XT_BASE, XT_FETCH, XT_TO_R, XT_DECIMAL, XT_ZERO, XT_L_SHARP, XT_SHARP_S, XT_SHARP_G, XT_MANHANDOTTYPE, XT_R_FROM, XT_BASE, XT_STORE, XT_EXIT
+NOCOLON "manhan.digit", MANHANDOTDIGIT /* ( u-0-9 -- ) send one decimal digit */
+/*
+   Not <# #s #>: the operator's emit calls this, and the hold buffer is the
+   one a number being typed (. hex. u.r) is still in. 0 to 999, BASE not used.
+*/
+    # [char] 0 + manhan.emit ;
+    .word XT_DOLITERAL, 0x30, XT_PLUS, XT_MANHANDOTEMIT, XT_EXIT
+END MANHANDOTDIGIT
+
+# ================================================================================
+# :~ manhan.n \# ( u-n -- ) send u-n, 0 to 999, in decimal, no space
+# ================================================================================
+NOCOLON "manhan.n", MANHANDOTN /* ( u-n -- ) send u-n, 0 to 999, in decimal, no space */
+    # dup #99 > if dup #100 / manhan.digit then
+    .word XT_DUP, XT_DOLITERAL, 0x63, XT_GREATER, XT_DOCONDBRANCH, 1f, XT_DUP, XT_DOLITERAL, 0x64, XT_SLASH, XT_MANHANDOTDIGIT
+1:
+    # dup #9 > if dup #10 / #10 mod manhan.digit then
+    .word XT_DUP, XT_DOLITERAL, 0x9, XT_GREATER, XT_DOCONDBRANCH, 2f, XT_DUP, XT_DOLITERAL, 0xA, XT_SLASH, XT_DOLITERAL, 0xA, XT_MOD, XT_MANHANDOTDIGIT
+2:
+    # #10 mod manhan.digit ;
+    .word XT_DOLITERAL, 0xA, XT_MOD, XT_MANHANDOTDIGIT, XT_EXIT
 END MANHANDOTN
 
 # ================================================================================
@@ -678,10 +686,13 @@ END MANDELDOTTOP
 CONSTANT "mandel.dy", MANDELDOTDY, 0x134
 END MANDELDOTDY
 # ================================================================================
-# #40 constant mandel.delay
+# #40 value mandel.pace
 # ================================================================================
-CONSTANT "mandel.delay", MANDELDOTDELAY, 0x28
-END MANDELDOTDELAY
+VALUE "mandel.pace", MANDELDOTPACE, 0x28
+/*
+   ms after each row; 0 to mandel.pace runs the Mandelbrot flat out
+*/
+END MANDELDOTPACE
 
 # ================================================================================
 # :~ mandel.x \# ( u-col -- n-x ) a column's real part, -2.2 to 0.77
@@ -899,9 +910,12 @@ END MANHANDOTDIVIDER
 # task 1
 
 # ================================================================================
-# :~ manhan.hanoi \# ( -- ) task 1
+# : manhan.hanoi \# ( -- ) Hanoi, run as task 1
 # ================================================================================
-NOCOLON "manhan.hanoi", MANHANDOTHANOI /* ( -- ) task 1 */
+COLON "manhan.hanoi", MANHANDOTHANOI /* ( -- ) Hanoi, run as task 1 */
+/*
+   named, not :~, so show.tasks can show it
+*/
     # ['] manhan.emit to emit manhan.disks hanoi.run ;
     .word XT_DOXLITERAL, XT_MANHANDOTEMIT, XT_DOTO, XT_EMIT, XT_MANHANDOTDISKS, XT_HANOIDOTRUN, XT_EXIT
 END MANHANDOTHANOI
@@ -941,17 +955,20 @@ NOCOLON "manhan.pass", MANHANDOTPASS /* ( -- ) the Mandelbrot, top to bottom, on
         .word XT_MANDELDOTSEND
         # manhan.unlock
         .word XT_MANHANDOTUNLOCK
-        # mandel.delay ms
-        .word XT_MANDELDOTDELAY, XT_MS
+        # mandel.pace ms
+        .word XT_MANDELDOTPACE, XT_MS
     # loop ;
     .word XT_DOLOOP, 2b
 1:  .word XT_EXIT
 END MANHANDOTPASS
 
 # ================================================================================
-# :~ manhan.mandel \# ( -- ) task 2 or hart 1: the colours turn each pass
+# : manhan.mandel \# ( -- ) the Mandelbrot, run as task 2 or on hart 1
 # ================================================================================
-NOCOLON "manhan.mandel", MANHANDOTMANDEL /* ( -- ) task 2 or hart 1: the colours turn each pass */
+COLON "manhan.mandel", MANHANDOTMANDEL /* ( -- ) the Mandelbrot, run as task 2 or on hart 1 */
+/*
+   named, not :~, so show.tasks and show.harts can show it
+*/
     # ['] manhan.emit to emit
     .word XT_DOXLITERAL, XT_MANHANDOTEMIT, XT_DOTO, XT_EMIT
     # 0 mandel.shift !
