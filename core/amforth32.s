@@ -10,14 +10,8 @@
 RAMALLOT ram_vector, ram_vector_size, pad
 RAMALLOT ISR_stack, isr_stack_size, pad
 
-# Hart block: the state one hart keeps for itself. HARTS holds one block
-# per hart, hart h's at HARTS + h * hart_size, found by HART_BLOCK
-# (rv/macros.inc, arm/macros.inc). Fields are only appended, inside
-# hart_size, so the layout never moves.
-.equ HART_ISR_TOP , 0 * cellsize   /* top of its ISR stack (RV s11, Arm MSP) */
-.equ HART_SP_TOP  , 1 * cellsize   /* top of its C stack (sp) */
-.equ HART_UP0     , 2 * cellsize   /* its first task's user area */
-.equ hart_size    , 16 * cellsize  /* room for the fields still to come */
+# Hart blocks (fields in core/config.inc): HARTS holds one per hart,
+# hart h's at HARTS + h * hart_size, found by HART_BLOCK.
 
 # Harts 1 to HARTN-1: their ISR stacks and C stacks, one after another
 # (hart h's top at the base + h * size), and the hart blocks; below TASK0:

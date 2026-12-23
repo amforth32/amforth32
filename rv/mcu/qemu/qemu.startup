@@ -42,16 +42,37 @@
 
 .section .init
 _start:
+.if HARTN > 1
+	csrr t0, mhartid               # only hart 0 starts AmForth: the
+	beqz t0, 2f                    # others wait here to be launched
+1:	wfi
+	j 1b
+2:
+.endif
 	la gp, __global_pointer$
 	la sp, _eusrstack
 
 	la s11, isr_stack_top
 
 	# Faults stay on the spin path until WARM opens the VM-ready gate.
+.if HARTN > 1
+	la t0, RAM_lower_HARTS         # hart 0's block (core/amforth32.s),
+	la t1, isr_stack_top           # its fault flags and in-isr? clear
+	sw t1, HART_ISR_TOP(t0)
+	la t1, _eusrstack
+	sw t1, HART_SP_TOP(t0)
+	la t1, RAM_TASK0
+	sw t1, HART_UP0(t0)
+	sw zero, HART_INISR(t0)
+	sw zero, HART_FAULT_READY(t0)
+	sw zero, HART_FAULT_ACTIVE(t0)
+	csrw mscratch, t0              # HART_BLOCK reads it
+.else
 	la t0, RAM_rv_fault_ready
 	sw zero, 0(t0)
 	la t0, RAM_rv_fault_active
 	sw zero, 0(t0)
+.endif
 
 	la t0, RAM_lower_ram_vector    # clear the trap! table
 	la t1, RAM_upper_ram_vector
@@ -59,8 +80,10 @@ _start:
 	addi t0, t0, cellsize
 	bltu t0, t1, 1b
 
+.if HARTN == 1
 	la t0, IN_ISRQ_ram             # not in any isr
 	sw zero, 0(t0)
+.endif
 
 	li t0, PLIC_THRESHOLD          # let any enabled PLIC source through
 	sw zero, 0(t0)

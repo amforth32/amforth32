@@ -89,6 +89,19 @@
 .set TASKNH , 0
 .global TASKNH
 
+# Hart block: the state one hart keeps for itself (core/amforth32.s puts
+# one per hart in HARTS; HART_BLOCK in rv/macros.inc, arm/macros.inc finds
+# it). Here, not with the RAM: a start-up file uses the fields before
+# core/amforth32.s. Fields are only appended, inside hart_size, so the
+# layout never moves.
+.equ HART_ISR_TOP      , 0 * cellsize  /* top of its ISR stack (RV s11, Arm MSP) */
+.equ HART_SP_TOP       , 1 * cellsize  /* top of its C stack (sp) */
+.equ HART_UP0          , 2 * cellsize  /* its first task's user area */
+.equ HART_INISR        , 3 * cellsize  /* in-isr?: its Forth handlers running */
+.equ HART_FAULT_READY  , 4 * cellsize  /* rv/isr.s: fault THROW allowed */
+.equ HART_FAULT_ACTIVE , 5 * cellsize  /* rv/isr.s: a fault being thrown */
+.equ hart_size         , 16 * cellsize /* room for the fields still to come */
+
 # Feature flags
 
 .equ YES , 1

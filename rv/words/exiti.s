@@ -11,7 +11,7 @@ NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
 
      /* one less Forth handler running (in-isr? is a count) */
 
-     la      t0, IN_ISRQ_ram
+     HART_VAR t0, HART_INISR, IN_ISRQ_ram
      lw      t1, 0(t0)
      addi    t1, t1, -1
      sw      t1, 0(t0)
@@ -84,7 +84,7 @@ END EXITI
 
 CODEWORD "isr#", ISRNUM /* ( -- n ) current interrupt vector slot, or 0 if not in ISR */
      savetos
-     la      t0, IN_ISRQ_ram
+     HART_VAR t0, HART_INISR, IN_ISRQ_ram
      lw      t1, 0(t0)
      beqz    t1, 1f
      lw      s3, TF_SLOT(s11)

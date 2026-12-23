@@ -50,7 +50,7 @@ NOCODE "trace.save", TRACE_SAVE /* ( n -- ) save return stack snapshot with thro
     csrrci  t6, mstatus, 0x8            # save mstatus and clear MIE for atomic snapshot
 
     # Select task vs. ISR return stack based on in-isr? nesting count.
-    la      t0, IN_ISRQ_ram
+    HART_VAR t0, HART_INISR, IN_ISRQ_ram
     lw      t0, 0(t0)
     bnez    t0, .Ltrace_isr
 
@@ -145,7 +145,7 @@ NOCODE "mtpause", MTPAUSE
     /* No task switch inside an interrupt handler: in-isr? counts the
        Forth handlers that are running (+1 in isrstub, -1 in (exiti)) */
 
-    la      t0, IN_ISRQ_ram
+    HART_VAR t0, HART_INISR, IN_ISRQ_ram
     lw      t1, 0(t0)
     bnez    t1, MTPAUSE_done
 
