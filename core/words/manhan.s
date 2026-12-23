@@ -1,4 +1,4 @@
-# transpiling core/src/manhan.f on 2026/12/23 21:04:04
+# transpiling core/src/manhan.f on 2026/12/23 22:44:57
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # manhan: the Tower of Hanoi and a rolling Mandelbrot as two tasks on the
@@ -18,6 +18,8 @@
 #
 # usage:  manhan        start; the prompt carries on on the right
 # manhan.stop   stop both tasks, the prompt gets the whole screen
+# manhan2       built with HARTN > 1: the same, the Mandelbrot on hart 1
+# manhan2.stop  stop manhan2
 # clear         clear the right half (the whole screen without manhan)
 #
 # The tasks' emit, manhan.emit, does not pause, so they switch only in ms:
@@ -25,7 +27,9 @@
 # manhan.op.emit, pauses once a character and then sends its margins, rows,
 # place and the character in one go. Every burst sets the margins and rows
 # it needs and places the cursor first, so none moves the cursor under
-# another.
+# another. With a second hart drawing, not pausing is not enough: every
+# burst takes the screen lock (manhan.lock). The { .if HARTN > 1 } lines
+# go to manhan.s as they are: the hart words exist only in such a build.
 
 # ANSI: manhan carries its own; lib/hardware/vt100.frt is not in the image.
 # Sent with manhan.emit, not emit: in the operator, emit is manhan.op.emit,
@@ -193,6 +197,53 @@ NOCOLON "manhan.cursor.on", MANHANDOTCURSORDOTON /* ( -- ) show the cursor */
     # #25 [char] h manhan.mode ;
     .word XT_DOLITERAL, 0x19, XT_DOLITERAL, 0x68, XT_MANHANDOTMODE, XT_EXIT
 END MANHANDOTCURSORDOTON
+
+# the screen lock: one burst at a time
+
+# ================================================================================
+# variable manhan.held
+# ================================================================================
+VARIABLE "manhan.held", MANHANDOTHELD
+END MANHANDOTHELD
+# ================================================================================
+# variable manhan.run
+# ================================================================================
+VARIABLE "manhan.run", MANHANDOTRUN
+END MANHANDOTRUN
+
+.if HARTN > 1
+# ================================================================================
+# :~ manhan.lock \# ( -- ) take the screen for one burst
+# ================================================================================
+NOCOLON "manhan.lock", MANHANDOTLOCK /* ( -- ) take the screen for one burst */
+    # manhan.held hart.lock ;
+    .word XT_MANHANDOTHELD, XT_HARTLOCK, XT_EXIT
+END MANHANDOTLOCK
+
+# ================================================================================
+# :~ manhan.unlock \# ( -- ) give the screen back
+# ================================================================================
+NOCOLON "manhan.unlock", MANHANDOTUNLOCK /* ( -- ) give the screen back */
+    # manhan.held hart.unlock ;
+    .word XT_MANHANDOTHELD, XT_HARTUNLOCK, XT_EXIT
+END MANHANDOTUNLOCK
+.else
+# ==================================================================================
+# :~ manhan.lock \# ( -- ) one hart: tasks that do not pause in a burst need no lock
+# ==================================================================================
+NOCOLON "manhan.lock", MANHANDOTLOCK /* ( -- ) one hart: tasks that do not pause in a burst need no lock */
+    # ;
+    .word XT_EXIT
+END MANHANDOTLOCK
+
+# ================================================================================
+# :~ manhan.unlock \# ( -- ) one hart: nothing to give back
+# ================================================================================
+NOCOLON "manhan.unlock", MANHANDOTUNLOCK /* ( -- ) one hart: nothing to give back */
+    # ;
+    .word XT_EXIT
+END MANHANDOTUNLOCK
+.endif
 
 # Hanoi: pegs 0 1 2, a disk's height 0 is the bottom one
 
@@ -416,12 +467,16 @@ END HANOIDOTMEND
 # :~ hanoi.step \# ( n-dcol n-drow -- ) move the disk one place
 # ================================================================================
 NOCOLON "hanoi.step", HANOIDOTSTEP /* ( n-dcol n-drow -- ) move the disk one place */
+    # manhan.lock
+    .word XT_MANHANDOTLOCK
     # hanoi.here hanoi.hide hanoi.mend
     .word XT_HANOIDOTHERE, XT_HANOIDOTHIDE, XT_HANOIDOTMEND
     # hanoi.row +! hanoi.col +!
     .word XT_HANOIDOTROW, XT_PLUSSTORE, XT_HANOIDOTCOL, XT_PLUSSTORE
     # hanoi.here hanoi.show
     .word XT_HANOIDOTHERE, XT_HANOIDOTSHOW
+    # manhan.unlock
+    .word XT_MANHANDOTUNLOCK
     # hanoi.delay ms ;
     .word XT_HANOIDOTDELAY, XT_MS, XT_EXIT
 END HANOIDOTSTEP
@@ -546,12 +601,16 @@ END HANOIDOTSTACK
 # :~ hanoi.setup \# ( u-n -- ) floor, poles and the disks
 # ================================================================================
 NOCOLON "hanoi.setup", HANOIDOTSETUP /* ( u-n -- ) floor, poles and the disks */
+    # manhan.lock
+    .word XT_MANHANDOTLOCK
     # hanoi.floor hanoi.poles
     .word XT_HANOIDOTFLOOR, XT_HANOIDOTPOLES
     # hanoi.heights 3 cells 0 fill
     .word XT_HANOIDOTHEIGHTS, XT_DOLITERAL, 0x3, XT_CELLS, XT_ZERO, XT_FILL
-    # hanoi.stack ;
-    .word XT_HANOIDOTSTACK, XT_EXIT
+    # hanoi.stack
+    .word XT_HANOIDOTSTACK
+    # manhan.unlock ;
+    .word XT_MANHANDOTUNLOCK, XT_EXIT
 END HANOIDOTSETUP
 
 # ================================================================================
@@ -755,22 +814,45 @@ NOCOLON "mandel.paint", MANDELDOTPAINT /* ( u-colour -- ) one point */
 END MANDELDOTPAINT
 
 # ================================================================================
-# :~ mandel.row \# ( n-y -- ) one row of points, then cr
+# #20 nvariable mandel.buf
 # ================================================================================
-NOCOLON "mandel.row", MANDELDOTROW /* ( n-y -- ) one row of points, then cr */
-    # -1 mandel.last !
-    .word XT_MINUSONE, XT_MANDELDOTLAST, XT_STORE
+NVARIABLE "mandel.buf", MANDELDOTBUF, 20
+/*
+   a row is worked out first, then sent: on hart 1 the sum needs no lock
+*/
+END MANDELDOTBUF
+
+# ================================================================================
+# :~ mandel.calc \# ( n-y -- ) a row's colours into mandel.buf, one byte a point
+# ================================================================================
+NOCOLON "mandel.calc", MANDELDOTCALC /* ( n-y -- ) a row's colours into mandel.buf, one byte a point */
     # mandel.cols 0 ?do
     .word XT_MANDELDOTCOLS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
 2:
-        # i mandel.x over mandel.count mandel.colour mandel.paint
-        .word XT_I, XT_MANDELDOTX, XT_OVER, XT_MANDELDOTCOUNT, XT_MANDELDOTCOLOUR, XT_MANDELDOTPAINT
+        # i mandel.x over mandel.count mandel.colour
+        .word XT_I, XT_MANDELDOTX, XT_OVER, XT_MANDELDOTCOUNT, XT_MANDELDOTCOLOUR
+        # mandel.buf i + c!
+        .word XT_MANDELDOTBUF, XT_I, XT_PLUS, XT_CSTORE
     # loop
     .word XT_DOLOOP, 2b
 1:
-    # drop manhan.normal cr ;
-    .word XT_DROP, XT_MANHANDOTNORMAL, XT_CR, XT_EXIT
-END MANDELDOTROW
+    # drop ;
+    .word XT_DROP, XT_EXIT
+END MANDELDOTCALC
+
+# ================================================================================
+# :~ mandel.send \# ( -- ) the row in mandel.buf, then cr
+# ================================================================================
+NOCOLON "mandel.send", MANDELDOTSEND /* ( -- ) the row in mandel.buf, then cr */
+    # -1 mandel.last !
+    .word XT_MINUSONE, XT_MANDELDOTLAST, XT_STORE
+    # mandel.cols 0 ?do mandel.buf i + c@ mandel.paint loop
+    .word XT_MANDELDOTCOLS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2:  .word XT_MANDELDOTBUF, XT_I, XT_PLUS, XT_CFETCH, XT_MANDELDOTPAINT, XT_DOLOOP, 2b
+1:
+    # manhan.normal cr ;
+    .word XT_MANHANDOTNORMAL, XT_CR, XT_EXIT
+END MANDELDOTSEND
 
 # the screen
 
@@ -838,18 +920,27 @@ NOCOLON "manhan.mandel.box", MANHANDOTMANDELDOTBOX /* ( -- ) margins and rows of
 END MANHANDOTMANDELDOTBOX
 
 # ================================================================================
-# :~ manhan.pass \# ( -- ) the Mandelbrot, top to bottom, once
+# :~ manhan.pass \# ( -- ) the Mandelbrot, top to bottom, once, while manhan.run
 # ================================================================================
-NOCOLON "manhan.pass", MANHANDOTPASS /* ( -- ) the Mandelbrot, top to bottom, once */
+NOCOLON "manhan.pass", MANHANDOTPASS /* ( -- ) the Mandelbrot, top to bottom, once, while manhan.run */
     # mandel.rows 0 ?do
     .word XT_MANDELDOTROWS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
 2:
+        # manhan.run @ 0= if leave then
+        .word XT_MANHANDOTRUN, XT_FETCH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 3f, XT_UNLOOP, XT_DOBRANCH, 1f
+3:
+        # i mandel.y mandel.calc
+        .word XT_I, XT_MANDELDOTY, XT_MANDELDOTCALC
+        # manhan.lock
+        .word XT_MANHANDOTLOCK
         # manhan.mandel.box
         .word XT_MANHANDOTMANDELDOTBOX
         # 0 manhan.bottom 1- manhan.at
         .word XT_ZERO, XT_MANHANDOTBOTTOM, XT_1MINUS, XT_MANHANDOTAT
-        # i mandel.y mandel.row
-        .word XT_I, XT_MANDELDOTY, XT_MANDELDOTROW
+        # mandel.send
+        .word XT_MANDELDOTSEND
+        # manhan.unlock
+        .word XT_MANHANDOTUNLOCK
         # mandel.delay ms
         .word XT_MANDELDOTDELAY, XT_MS
     # loop ;
@@ -858,20 +949,22 @@ NOCOLON "manhan.pass", MANHANDOTPASS /* ( -- ) the Mandelbrot, top to bottom, on
 END MANHANDOTPASS
 
 # ================================================================================
-# :~ manhan.mandel \# ( -- ) task 2: the colours turn each pass
+# :~ manhan.mandel \# ( -- ) task 2 or hart 1: the colours turn each pass
 # ================================================================================
-NOCOLON "manhan.mandel", MANHANDOTMANDEL /* ( -- ) task 2: the colours turn each pass */
+NOCOLON "manhan.mandel", MANHANDOTMANDEL /* ( -- ) task 2 or hart 1: the colours turn each pass */
     # ['] manhan.emit to emit
     .word XT_DOXLITERAL, XT_MANHANDOTEMIT, XT_DOTO, XT_EMIT
     # 0 mandel.shift !
     .word XT_ZERO, XT_MANDELDOTSHIFT, XT_STORE
-    # begin
-1:      # manhan.pass
+    # begin manhan.run @ while
+1:  .word XT_MANHANDOTRUN, XT_FETCH, XT_DOCONDBRANCH, 2f
+        # manhan.pass
         .word XT_MANHANDOTPASS
         # 1 mandel.shift +!
         .word XT_ONE, XT_MANDELDOTSHIFT, XT_PLUSSTORE
-    # again ;
-    .word XT_DOBRANCH, 1b, XT_EXIT
+    # repeat ;
+    .word XT_DOBRANCH, 1b
+2:  .word XT_EXIT
 END MANHANDOTMANDEL
 
 # the operator's box: its own cursor, from 1
@@ -963,6 +1056,8 @@ END MANHANDOTOPDOTCHAR
 NOCOLON "manhan.op.emit", MANHANDOTOPDOTEMIT /* ( c-char -- ) the operator's emit: the right half */
     # pause
     .word XT_PAUSE
+    # manhan.lock
+    .word XT_MANHANDOTLOCK
     # case
         # #10 of manhan.op.lf endof
         .word XT_DOLITERAL, 0xA, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_MANHANDOTOPDOTLF, XT_DOBRANCH, 2f
@@ -975,9 +1070,11 @@ NOCOLON "manhan.op.emit", MANHANDOTOPDOTEMIT /* ( c-char -- ) the operator's emi
 4:
         # dup manhan.op.char
         .word XT_DUP, XT_MANHANDOTOPDOTCHAR
-    # endcase ;
+    # endcase
     .word XT_DROP
-2:  .word XT_EXIT
+2:
+    # manhan.unlock ;
+    .word XT_MANHANDOTUNLOCK, XT_EXIT
 END MANHANDOTOPDOTEMIT
 
 # clear: blanks the operator's box only; ESC [ 2 J would clear the whole
@@ -1019,6 +1116,8 @@ END MANHANDOTOPDOTONQ
 # : clear \# ( -- ) clear the right half under manhan, else the whole screen
 # ================================================================================
 COLON "clear", CLEAR /* ( -- ) clear the right half under manhan, else the whole screen */
+    # manhan.lock
+    .word XT_MANHANDOTLOCK
     # manhan.op.on? if
     .word XT_MANHANDOTOPDOTONQ, XT_DOCONDBRANCH, 1f
         # manhan.op.blank manhan.op.cr 1 manhan.op.row !
@@ -1028,8 +1127,9 @@ COLON "clear", CLEAR /* ( -- ) clear the right half under manhan, else the whole
 1:
         # manhan.page
         .word XT_MANHANDOTPAGE
-    # then ;
-2:  .word XT_EXIT
+    # then
+2:  # manhan.unlock ;
+    .word XT_MANHANDOTUNLOCK, XT_EXIT
 END CLEAR
 
 # start and stop, run by the operator
@@ -1042,36 +1142,64 @@ NOCOLON "manhan.screen", MANHANDOTSCREEN /* ( -- ) clear, margins on, cursor off
     .word XT_MANHANDOTPAGE, XT_MANHANDOTMARGINSDOTON, XT_MANHANDOTCURSORDOTOFF, XT_MANHANDOTDIVIDER, XT_EXIT
 END MANHANDOTSCREEN
 
-# ================================================================================
-# :~ manhan.start \# ( -- ) start tasks 1 and 2
-# ================================================================================
-NOCOLON "manhan.start", MANHANDOTSTART /* ( -- ) start tasks 1 and 2 */
-    # ['] manhan.hanoi 1 task!
-    .word XT_DOXLITERAL, XT_MANHANDOTHANOI, XT_ONE, XT_TASKBANG
-    # 1 +task
-    .word XT_ONE, XT_PLUSTASK
-    # ['] manhan.mandel 2 task!
-    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_TWO, XT_TASKBANG
-    # 2 +task
-    .word XT_TWO, XT_PLUSTASK
-    # multi ;
-    .word XT_MULTI, XT_EXIT
-END MANHANDOTSTART
-
-# ===================================================================================
-# : manhan \# ( -- ) Hanoi and a Mandelbrot on the left half, the prompt on the right
-# ===================================================================================
-COLON "manhan", MANHAN /* ( -- ) Hanoi and a Mandelbrot on the left half, the prompt on the right */
+# ======================================================================================
+# :~ manhan.begin \# ( -- ) the screen and the operator's box, before the drawing starts
+# ======================================================================================
+NOCOLON "manhan.begin", MANHANDOTBEGIN /* ( -- ) the screen and the operator's box, before the drawing starts */
     # single
     .word XT_SINGLE
     # manhan.screen
     .word XT_MANHANDOTSCREEN
     # manhan.op.cr manhan.bottom manhan.op.row !
     .word XT_MANHANDOTOPDOTCR, XT_MANHANDOTBOTTOM, XT_MANHANDOTOPDOTROW, XT_STORE
-    # manhan.start
-    .word XT_MANHANDOTSTART
+    # true manhan.run ! ;
+    .word XT_TRUE, XT_MANHANDOTRUN, XT_STORE, XT_EXIT
+END MANHANDOTBEGIN
+
+# ================================================================================
+# :~ manhan.task1 \# ( -- ) Hanoi as task 1
+# ================================================================================
+NOCOLON "manhan.task1", MANHANDOTTASK1 /* ( -- ) Hanoi as task 1 */
+    # ['] manhan.hanoi 1 task!
+    .word XT_DOXLITERAL, XT_MANHANDOTHANOI, XT_ONE, XT_TASKBANG
+    # 1 +task ;
+    .word XT_ONE, XT_PLUSTASK, XT_EXIT
+END MANHANDOTTASK1
+
+# ================================================================================
+# :~ manhan.end \# ( -- ) the drawing runs, the prompt goes on the right
+# ================================================================================
+NOCOLON "manhan.end", MANHANDOTEND /* ( -- ) the drawing runs, the prompt goes on the right */
+    # multi
+    .word XT_MULTI
     # ['] manhan.op.emit to emit ;
     .word XT_DOXLITERAL, XT_MANHANDOTOPDOTEMIT, XT_DOTO, XT_EMIT, XT_EXIT
+END MANHANDOTEND
+
+# ================================================================================
+# :~ manhan.finish \# ( -- ) the prompt gets the whole screen back
+# ================================================================================
+NOCOLON "manhan.finish", MANHANDOTFINISH /* ( -- ) the prompt gets the whole screen back */
+    # ['] serial-emit-pause to emit
+    .word XT_DOXLITERAL, XT_SERIAL_EMIT_PAUSE, XT_DOTO, XT_EMIT
+    # manhan.margins.off manhan.region.off manhan.cursor.on manhan.page ;
+    .word XT_MANHANDOTMARGINSDOTOFF, XT_MANHANDOTREGIONDOTOFF, XT_MANHANDOTCURSORDOTON, XT_MANHANDOTPAGE, XT_EXIT
+END MANHANDOTFINISH
+
+# ===================================================================================
+# : manhan \# ( -- ) Hanoi and a Mandelbrot on the left half, the prompt on the right
+# ===================================================================================
+COLON "manhan", MANHAN /* ( -- ) Hanoi and a Mandelbrot on the left half, the prompt on the right */
+    # manhan.begin
+    .word XT_MANHANDOTBEGIN
+    # manhan.task1
+    .word XT_MANHANDOTTASK1
+    # ['] manhan.mandel 2 task!
+    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_TWO, XT_TASKBANG
+    # 2 +task
+    .word XT_TWO, XT_PLUSTASK
+    # manhan.end ;
+    .word XT_MANHANDOTEND, XT_EXIT
 END MANHAN
 
 # ================================================================================
@@ -1080,12 +1208,69 @@ END MANHAN
 COLON "manhan.stop", MANHANDOTSTOP /* ( -- ) stop manhan, the prompt gets the whole screen back */
     # single
     .word XT_SINGLE
+    # false manhan.run !
+    .word XT_FALSE, XT_MANHANDOTRUN, XT_STORE
     # 1 -task
     .word XT_ONE, XT_MINUSTASK
     # 2 -task
     .word XT_TWO, XT_MINUSTASK
-    # ['] serial-emit-pause to emit
-    .word XT_DOXLITERAL, XT_SERIAL_EMIT_PAUSE, XT_DOTO, XT_EMIT
-    # manhan.margins.off manhan.region.off manhan.cursor.on manhan.page ;
-    .word XT_MANHANDOTMARGINSDOTOFF, XT_MANHANDOTREGIONDOTOFF, XT_MANHANDOTCURSORDOTON, XT_MANHANDOTPAGE, XT_EXIT
+    # manhan.finish ;
+    .word XT_MANHANDOTFINISH, XT_EXIT
 END MANHANDOTSTOP
+
+.if HARTN > 1
+
+# manhan2: the Mandelbrot on hart 1; Hanoi as task 1 and the prompt on hart 0
+
+# ================================================================================
+# :~ manhan.hart \# ( -- ) Forth on hart 1, unless it runs already
+# ================================================================================
+NOCOLON "manhan.hart", MANHANDOTHART /* ( -- ) Forth on hart 1, unless it runs already */
+    # 1 ['] hart.start catch if drop then ;
+    .word XT_ONE, XT_DOXLITERAL, XT_HARTSTART, XT_CATCH, XT_DOCONDBRANCH, 1f, XT_DROP
+1:  .word XT_EXIT
+END MANHANDOTHART
+
+# ================================================================================
+# :~ manhan.none \# ( -- ) for hart.call: back at once
+# ================================================================================
+NOCOLON "manhan.none", MANHANDOTNONE /* ( -- ) for hart.call: back at once */
+    # ;
+    .word XT_EXIT
+END MANHANDOTNONE
+
+# ================================================================================
+# : manhan2 \# ( -- ) as manhan, with the Mandelbrot on hart 1
+# ================================================================================
+COLON "manhan2", MANHAN2 /* ( -- ) as manhan, with the Mandelbrot on hart 1 */
+    # manhan.begin
+    .word XT_MANHANDOTBEGIN
+    # manhan.hart
+    .word XT_MANHANDOTHART
+    # ['] manhan.mandel 1 hart.send
+    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_ONE, XT_HARTSEND
+    # manhan.task1
+    .word XT_MANHANDOTTASK1
+    # manhan.end ;
+    .word XT_MANHANDOTEND, XT_EXIT
+END MANHAN2
+
+# ================================================================================
+# : manhan2.stop \# ( -- ) stop manhan2, the prompt gets the whole screen back
+# ================================================================================
+COLON "manhan2.stop", MANHAN2DOTSTOP /* ( -- ) stop manhan2, the prompt gets the whole screen back */
+/*
+   hart.call returns only once hart 1 has left manhan.mandel
+*/
+    # false manhan.run !
+    .word XT_FALSE, XT_MANHANDOTRUN, XT_STORE
+    # ['] manhan.none 1 hart.call
+    .word XT_DOXLITERAL, XT_MANHANDOTNONE, XT_ONE, XT_HARTCALL
+    # single
+    .word XT_SINGLE
+    # 1 -task
+    .word XT_ONE, XT_MINUSTASK
+    # manhan.finish ;
+    .word XT_MANHANDOTFINISH, XT_EXIT
+END MANHAN2DOTSTOP
+.endif

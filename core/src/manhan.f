@@ -16,6 +16,8 @@
 \
 \ usage:  manhan        start; the prompt carries on on the right
 \         manhan.stop   stop both tasks, the prompt gets the whole screen
+\         manhan2       built with HARTN > 1: the same, the Mandelbrot on hart 1
+\         manhan2.stop  stop manhan2
 \         clear         clear the right half (the whole screen without manhan)
 \
 \ The tasks' emit, manhan.emit, does not pause, so they switch only in ms:
@@ -23,7 +25,9 @@
 \ manhan.op.emit, pauses once a character and then sends its margins, rows,
 \ place and the character in one go. Every burst sets the margins and rows
 \ it needs and places the cursor first, so none moves the cursor under
-\ another.
+\ another. With a second hart drawing, not pausing is not enough: every
+\ burst takes the screen lock (manhan.lock). The { .if HARTN > 1 } lines
+\ go to manhan.s as they are: the hart words exist only in such a build.
 
 \ ANSI: manhan carries its own; lib/hardware/vt100.frt is not in the image.
 \ Sent with manhan.emit, not emit: in the operator, emit is manhan.op.emit,
@@ -88,6 +92,25 @@
 
 :~ manhan.cursor.on \# ( -- ) show the cursor
     #25 [char] h manhan.mode ;
+
+\ the screen lock: one burst at a time
+
+variable manhan.held
+variable manhan.run
+
+{ .if HARTN > 1 }
+:~ manhan.lock \# ( -- ) take the screen for one burst
+    manhan.held hart.lock ;
+
+:~ manhan.unlock \# ( -- ) give the screen back
+    manhan.held hart.unlock ;
+{ .else }
+:~ manhan.lock \# ( -- ) one hart: tasks that do not pause in a burst need no lock
+    ;
+
+:~ manhan.unlock \# ( -- ) one hart: nothing to give back
+    ;
+{ .endif }
 
 \ Hanoi: pegs 0 1 2, a disk's height 0 is the bottom one
 
@@ -168,9 +191,11 @@ variable hanoi.row
     hanoi.col @ hanoi.row @ manhan.at [char] | emit ;
 
 :~ hanoi.step \# ( n-dcol n-drow -- ) move the disk one place
+    manhan.lock
     hanoi.here hanoi.hide hanoi.mend
     hanoi.row +! hanoi.col +!
     hanoi.here hanoi.show
+    manhan.unlock
     hanoi.delay ms ;
 
 :~ hanoi.rise \# ( -- ) lift the disk above the poles
@@ -218,9 +243,11 @@ variable hanoi.row
     begin ?dup while dup 0 hanoi.place 1- repeat ;
 
 :~ hanoi.setup \# ( u-n -- ) floor, poles and the disks
+    manhan.lock
     hanoi.floor hanoi.poles
     hanoi.heights 3 cells 0 fill
-    hanoi.stack ;
+    hanoi.stack
+    manhan.unlock ;
 
 :~ hanoi.run \# ( u-n -- ) move n disks back and forth; never returns
     1 max hanoi.max min
@@ -289,12 +316,20 @@ variable mandel.last
     then
     drop space ;
 
-:~ mandel.row \# ( n-y -- ) one row of points, then cr
-    -1 mandel.last !
+\ a row is worked out first, then sent: on hart 1 the sum needs no lock
+#20 nvariable mandel.buf
+
+:~ mandel.calc \# ( n-y -- ) a row's colours into mandel.buf, one byte a point
     mandel.cols 0 ?do
-        i mandel.x over mandel.count mandel.colour mandel.paint
+        i mandel.x over mandel.count mandel.colour
+        mandel.buf i + c!
     loop
-    drop manhan.normal cr ;
+    drop ;
+
+:~ mandel.send \# ( -- ) the row in mandel.buf, then cr
+    -1 mandel.last !
+    mandel.cols 0 ?do mandel.buf i + c@ mandel.paint loop
+    manhan.normal cr ;
 
 \ the screen
 
@@ -321,21 +356,25 @@ variable mandel.last
     1 manhan.split 1- manhan.margins
     manhan.mandel.top manhan.bottom manhan.region ;
 
-:~ manhan.pass \# ( -- ) the Mandelbrot, top to bottom, once
+:~ manhan.pass \# ( -- ) the Mandelbrot, top to bottom, once, while manhan.run
     mandel.rows 0 ?do
+        manhan.run @ 0= if leave then
+        i mandel.y mandel.calc
+        manhan.lock
         manhan.mandel.box
         0 manhan.bottom 1- manhan.at
-        i mandel.y mandel.row
+        mandel.send
+        manhan.unlock
         mandel.delay ms
     loop ;
 
-:~ manhan.mandel \# ( -- ) task 2: the colours turn each pass
+:~ manhan.mandel \# ( -- ) task 2 or hart 1: the colours turn each pass
     ['] manhan.emit to emit
     0 mandel.shift !
-    begin
+    begin manhan.run @ while
         manhan.pass
         1 mandel.shift +!
-    again ;
+    repeat ;
 
 \ the operator's box: its own cursor, from 1
 
@@ -370,12 +409,14 @@ variable manhan.op.row
 
 :~ manhan.op.emit \# ( c-char -- ) the operator's emit: the right half
     pause
+    manhan.lock
     case
         #10 of manhan.op.lf endof
         #13 of manhan.op.cr endof
         8 of manhan.op.bs endof
         dup manhan.op.char
-    endcase ;
+    endcase
+    manhan.unlock ;
 
 \ clear: blanks the operator's box only; ESC [ 2 J would clear the whole
 \ screen, margins or not
@@ -393,34 +434,73 @@ variable manhan.op.row
     ['] emit >body @ Udefer@ ['] manhan.op.emit = ;
 
 : clear \# ( -- ) clear the right half under manhan, else the whole screen
+    manhan.lock
     manhan.op.on? if
         manhan.op.blank manhan.op.cr 1 manhan.op.row !
     else
         manhan.page
-    then ;
+    then
+    manhan.unlock ;
 
 \ start and stop, run by the operator
 
 :~ manhan.screen \# ( -- ) clear, margins on, cursor off, the divider
     manhan.page manhan.margins.on manhan.cursor.off manhan.divider ;
 
-:~ manhan.start \# ( -- ) start tasks 1 and 2
-    ['] manhan.hanoi 1 task!
-    1 +task
-    ['] manhan.mandel 2 task!
-    2 +task
-    multi ;
-
-: manhan \# ( -- ) Hanoi and a Mandelbrot on the left half, the prompt on the right
+:~ manhan.begin \# ( -- ) the screen and the operator's box, before the drawing starts
     single
     manhan.screen
     manhan.op.cr manhan.bottom manhan.op.row !
-    manhan.start
+    true manhan.run ! ;
+
+:~ manhan.task1 \# ( -- ) Hanoi as task 1
+    ['] manhan.hanoi 1 task!
+    1 +task ;
+
+:~ manhan.end \# ( -- ) the drawing runs, the prompt goes on the right
+    multi
     ['] manhan.op.emit to emit ;
+
+:~ manhan.finish \# ( -- ) the prompt gets the whole screen back
+    ['] serial-emit-pause to emit
+    manhan.margins.off manhan.region.off manhan.cursor.on manhan.page ;
+
+: manhan \# ( -- ) Hanoi and a Mandelbrot on the left half, the prompt on the right
+    manhan.begin
+    manhan.task1
+    ['] manhan.mandel 2 task!
+    2 +task
+    manhan.end ;
 
 : manhan.stop \# ( -- ) stop manhan, the prompt gets the whole screen back
     single
+    false manhan.run !
     1 -task
     2 -task
-    ['] serial-emit-pause to emit
-    manhan.margins.off manhan.region.off manhan.cursor.on manhan.page ;
+    manhan.finish ;
+
+{ .if HARTN > 1 }
+
+\ manhan2: the Mandelbrot on hart 1; Hanoi as task 1 and the prompt on hart 0
+
+:~ manhan.hart \# ( -- ) Forth on hart 1, unless it runs already
+    1 ['] hart.start catch if drop then ;
+
+:~ manhan.none \# ( -- ) for hart.call: back at once
+    ;
+
+: manhan2 \# ( -- ) as manhan, with the Mandelbrot on hart 1
+    manhan.begin
+    manhan.hart
+    ['] manhan.mandel 1 hart.send
+    manhan.task1
+    manhan.end ;
+
+\ hart.call returns only once hart 1 has left manhan.mandel
+: manhan2.stop \# ( -- ) stop manhan2, the prompt gets the whole screen back
+    false manhan.run !
+    ['] manhan.none 1 hart.call
+    single
+    1 -task
+    manhan.finish ;
+{ .endif }
