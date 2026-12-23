@@ -9,3 +9,6 @@
 .include "words/systick.s"   # faux SysTick (rv/words/systick.s), needs irq.s
 
 .include "words/fs.s"        # core/words/fs.s: fs.start, fs.end (area in qemu.ld)
+
+.include "words/manhan.s"    # core/src/manhan.f transpiled: manhan, Hanoi and a Mandelbrot
+.include "words/hist.s"      # core/src/hist.f transpiled: +hist, line editing and history
