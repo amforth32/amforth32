@@ -172,10 +172,10 @@ variable irq_saved_emit
    else drop then ;
 : irq_cap_bt ( -- )
    0 irq_cap_len !
-   ['] emit defer@ irq_saved_emit !
-   ['] irq_cap_emit is emit
+   ['] emit >body @ Udefer@ irq_saved_emit !
+   ['] irq_cap_emit to emit
    ['] trace.bt catch
-   irq_saved_emit @ is emit
+   irq_saved_emit @ to emit
    throw ;
 : irq_cap_has? ( c-addr u -- f )
    irq_cap irq_cap_len @ 2swap search nip nip ;

@@ -53,6 +53,7 @@
     r@ symbol USER_RP0 +  r@ symbol USER_RP + !
     r@ symbol USER_LP0 +  r@ symbol USER_LP + !
     task.ready            r@ symbol USER_STATUS + !
+    r@ udefer.init        \ its console: emit emit? key key? defaults
     rdrop ;
 
 :~ init-uvars \# ( n -- ) zero the user-index slots of task n

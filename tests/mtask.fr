@@ -25,10 +25,10 @@ create mt_buf 128 allot
     1 mt_emitted +! ;
 : mt_capture ( ... xt -- ... err )
     0 mt_emitted !
-    ['] emit defer@ mt_old_emit !
-    ['] mt_cap_emit is emit
+    ['] emit >body @ Udefer@ mt_old_emit !
+    ['] mt_cap_emit to emit
     catch
-    mt_old_emit @ is emit ;
+    mt_old_emit @ to emit ;
 : mt_cap_has? ( c-addr u -- f )
     mt_buf mt_emitted @ 128 min 2swap search nip nip ;
 

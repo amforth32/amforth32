@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-DEFER "key", KEY, XT_SERIAL_KEY_PAUSE /* ( -- c ) receive single character, pause until available */
+UDEFER "key", KEY, XT_SERIAL_KEY_PAUSE /* ( -- c ) receive single character, pause until available */
 END KEY
 
 COLON "serial-key-pause" , SERIAL_KEY_PAUSE /* ( -- c ) receive single character, pause until available */

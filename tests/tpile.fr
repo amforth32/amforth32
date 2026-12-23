@@ -43,12 +43,12 @@ create tp.xbuf 16 allot
 \ even if `evaluate` throws an exception.
 : tp.capture ( addr u -- ior )
     0 tp.len !
-    ['] emit defer@ tp.saved-emit !
-    ['] tp.emit is emit
+    ['] emit >body @ Udefer@ tp.saved-emit !
+    ['] tp.emit to emit
     tpile+
     ['] evaluate catch
     tpile-
-    tp.saved-emit @ is emit ;
+    tp.saved-emit @ to emit ;
 
 \ Like tp.capture, but first copies ( addr u ) into tp.src (max 256 bytes)
 \ and replaces every `~` with ASCII 34 (`"`).  This lets tests pass Forth
@@ -161,10 +161,10 @@ T{ tp.check-lifecycle -> true false false true false true }T
 \ normal compilation emits zero bytes when tpile is off.
 : tp.cap-off ( addr u -- ior )
     0 tp.len !
-    ['] emit defer@ tp.saved-emit !
-    ['] tp.emit is emit
+    ['] emit >body @ Udefer@ tp.saved-emit !
+    ['] tp.emit to emit
     ['] evaluate catch
-    tp.saved-emit @ is emit ;
+    tp.saved-emit @ to emit ;
 
 T{ s" : tp.silent 1 2 + ;" tp.cap-off  tp.len @ -> 0 0 }T
 T{ tp.silent -> 3 }T
