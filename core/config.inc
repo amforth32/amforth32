@@ -106,10 +106,17 @@
 .equ HART_FAULT_READY  , 4 * cellsize  /* rv/isr.s: fault THROW allowed */
 .equ HART_FAULT_ACTIVE , 5 * cellsize  /* rv/isr.s: a fault being thrown */
 .equ HART_MTVEC        , 6 * cellsize  /* its trap entry (hart 0's) */
-.equ HART_GO           , 7 * cellsize  /* launch: non-zero lets it start */
+.equ HART_GO           , 7 * cellsize  /* launch: its entry, 0 = wait */
 .equ HART_STARTED      , 8 * cellsize  /* true once it runs (hart?) */
 .equ HART_ALIVE        , 9 * cellsize  /* hart_idle counts here */
-.equ hart_size         , 16 * cellsize /* room for the fields still to come */
+.equ HART_RUN          , 10 * cellsize /* hart_idle calls this code, 0 = none */
+.equ HART_WAKES        , 11 * cellsize /* hart_idle counts its wakes here */
+.equ HART_IN_LOCK      , 12 * cellsize /* inbox: senders take this lock */
+.equ HART_IN_HEAD      , 13 * cellsize /* inbox: cells taken, the receiver's */
+.equ HART_IN_TAIL      , 14 * cellsize /* inbox: cells put, the senders' */
+.equ HART_IN_SLOTS     , 15 * cellsize /* inbox: HART_IN_SIZE cells */
+.equ HART_IN_SIZE      , 4             /* inbox depth, a power of 2 */
+.equ hart_size         , 32 * cellsize /* room for the fields still to come */
 
 # Feature flags
 

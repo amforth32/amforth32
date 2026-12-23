@@ -9,3 +9,7 @@
 .include "words/systick.s"   # faux SysTick (rv/words/systick.s), needs irq.s
 
 .include "words/fs.s"        # core/words/fs.s: fs.start, fs.end (area in qemu.ld)
+
+.if HARTN > 1
+.include "words/hart-wake.s" # hart.wake, hart_unwake: CLINT msip
+.endif

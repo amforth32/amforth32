@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# Words on the harts (multi-core.md), built with HARTN > 1. hart# ( -- h )
-# is per architecture (rv/words/hart-num.s).
+# Words on the harts (multi-core.md), built with HARTN > 1. hart# ( -- h ),
+# hart.lock? hart.unlock (hart.fence) are per architecture (rv/words/),
+# hart.wake ( h -- ) per target.
 
 # : hart@ ( h -- a ) hart_size * HARTS + ;
 COLON "hart@", HARTAT /* ( h -- a ) the block of hart h, as task@ for tasks */
@@ -12,3 +13,75 @@ END HARTAT
 COLON "hart?", HARTQ /* ( h -- f ) has hart h started */
     .word XT_HARTAT, XT_DOLITERAL, HART_STARTED, XT_PLUS, XT_FETCH, XT_EXIT
 END HARTQ
+
+# : hart.lock ( a-lock -- ) begin dup hart.lock? 0= while pause repeat drop ;
+COLON "hart.lock", HARTLOCK /* ( a-lock -- ) take the lock, pausing while busy */
+1:  .word XT_DUP, XT_HARTLOCKQ, XT_DOCONDBRANCH, 2f, XT_DROP, XT_EXIT
+2:  .word XT_PAUSE, XT_DOBRANCH, 1b
+END HARTLOCK
+
+# : hart.mail? ( -- f ) hart# hart@ dup HART_IN_TAIL + @ swap HART_IN_HEAD + @ <> ;
+COLON "hart.mail?", HARTMAILQ /* ( -- f-mail ) is anything in my inbox */
+    .word XT_HARTNUM, XT_HARTAT, XT_DUP, XT_DOLITERAL, HART_IN_TAIL, XT_PLUS
+    .word XT_FETCH, XT_SWAP, XT_DOLITERAL, HART_IN_HEAD, XT_PLUS, XT_FETCH
+    .word XT_NOTEQUAL, XT_EXIT
+END HARTMAILQ
+
+# The inbox: a ring of HART_IN_SIZE cells in each hart block. Tail counts
+# the cells put, head the cells taken; tail - head is the number waiting.
+# Senders (any hart, any task) put under HART_IN_LOCK; only the hart
+# itself takes, so taking needs no lock. (hart.fence): a slot is written
+# before the tail moves past it, and read before the head does.
+
+# : hart.send ( x h -- )
+#   dup >r hart@ >r                        \ R: h a
+#   begin r@ HART_IN_LOCK + hart.lock
+#     r@ HART_IN_TAIL + @ r@ HART_IN_HEAD + @ - HART_IN_SIZE u< 0=
+#   while r@ HART_IN_LOCK + hart.unlock pause repeat
+#   (hart.fence)
+#   r@ HART_IN_TAIL + @ HART_IN_SIZE 1- and cells r@ + HART_IN_SLOTS + !
+#   (hart.fence)
+#   1 r@ HART_IN_TAIL + +!
+#   r> HART_IN_LOCK + hart.unlock
+#   r> dup hart# <> if hart.wake else drop then ;
+COLON "hart.send", HARTSEND /* ( x h -- ) send x to hart h: waits while full, wakes h */
+    .word XT_DUP, XT_TO_R, XT_HARTAT, XT_TO_R
+1:  .word XT_R_FETCH, XT_DOLITERAL, HART_IN_LOCK, XT_PLUS, XT_HARTLOCK
+    .word XT_R_FETCH, XT_DOLITERAL, HART_IN_TAIL, XT_PLUS, XT_FETCH
+    .word XT_R_FETCH, XT_DOLITERAL, HART_IN_HEAD, XT_PLUS, XT_FETCH
+    .word XT_MINUS, XT_DOLITERAL, HART_IN_SIZE, XT_ULESS, XT_ZEROEQUAL
+    .word XT_DOCONDBRANCH, 2f
+    .word XT_R_FETCH, XT_DOLITERAL, HART_IN_LOCK, XT_PLUS, XT_HARTUNLOCK
+    .word XT_PAUSE, XT_DOBRANCH, 1b
+2:  .word XT_HARTFENCE
+    .word XT_R_FETCH, XT_DOLITERAL, HART_IN_TAIL, XT_PLUS, XT_FETCH
+    .word XT_DOLITERAL, HART_IN_SIZE - 1, XT_AND, XT_CELLS, XT_R_FETCH, XT_PLUS
+    .word XT_DOLITERAL, HART_IN_SLOTS, XT_PLUS, XT_STORE
+    .word XT_HARTFENCE
+    .word XT_DOLITERAL, 1, XT_R_FETCH, XT_DOLITERAL, HART_IN_TAIL, XT_PLUS
+    .word XT_PLUSSTORE
+    .word XT_R_FROM, XT_DOLITERAL, HART_IN_LOCK, XT_PLUS, XT_HARTUNLOCK
+    .word XT_R_FROM, XT_DUP, XT_HARTNUM, XT_NOTEQUAL, XT_DOCONDBRANCH, 3f
+    .word XT_HARTWAKE, XT_EXIT
+3:  .word XT_DROP, XT_EXIT
+END HARTSEND
+
+# : hart.receive ( -- x )
+#   begin hart.mail? 0= while pause repeat
+#   (hart.fence)
+#   hart# hart@ >r
+#   r@ HART_IN_HEAD + @ HART_IN_SIZE 1- and cells r@ + HART_IN_SLOTS + @
+#   (hart.fence)
+#   1 r> HART_IN_HEAD + +! ;
+COLON "hart.receive", HARTRECEIVE /* ( -- x ) next cell from my inbox, waits */
+1:  .word XT_HARTMAILQ, XT_ZEROEQUAL, XT_DOCONDBRANCH, 2f
+    .word XT_PAUSE, XT_DOBRANCH, 1b
+2:  .word XT_HARTFENCE
+    .word XT_HARTNUM, XT_HARTAT, XT_TO_R
+    .word XT_R_FETCH, XT_DOLITERAL, HART_IN_HEAD, XT_PLUS, XT_FETCH
+    .word XT_DOLITERAL, HART_IN_SIZE - 1, XT_AND, XT_CELLS, XT_R_FETCH, XT_PLUS
+    .word XT_DOLITERAL, HART_IN_SLOTS, XT_PLUS, XT_FETCH
+    .word XT_HARTFENCE
+    .word XT_DOLITERAL, 1, XT_R_FROM, XT_DOLITERAL, HART_IN_HEAD, XT_PLUS
+    .word XT_PLUSSTORE, XT_EXIT
+END HARTRECEIVE

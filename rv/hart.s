@@ -74,13 +74,56 @@ hart_entry:
     csrw    mtvec, t0
     li      t0, -1
     sw      t0, HART_STARTED(a0)    # hart? sees it
+    lw      t0, HART_GO(a0)         # the entry the launch gave
+    jr      t0
 
-# hart_idle: a stand-in for the Forth VM (multi-core.md stage 5, which
-# replaces only this): counts HART_ALIVE, so a running hart can be seen.
+# hart_idle: a0 = its block. The default entry and a stand-in for the
+# Forth VM (stage 5 passes its own entry in HART_GO). Each pass:
+# - counts HART_ALIVE, so a running hart can be seen;
+# - a wake (mip.MSIP, hart.wake) counts HART_WAKES, cleared by
+#   hart_unwake (the target's);
+# - code in HART_RUN is called once (a0 = its block, ABI rules): a job
+#   for a hart that runs no Forth, as the lock test below.
 hart_idle:
     lw      t0, HART_ALIVE(a0)
     addi    t0, t0, 1
     sw      t0, HART_ALIVE(a0)
+    csrr    t0, mip
+    andi    t0, t0, 0x8             # MSIP: woken (mie.MSIE off: no trap)
+    beqz    t0, 1f
+    lw      t0, HART_WAKES(a0)
+    addi    t0, t0, 1
+    sw      t0, HART_WAKES(a0)
+    call    hart_unwake             # keeps a0
+1:  lw      t0, HART_RUN(a0)
+    beqz    t0, hart_idle
+    sw      zero, HART_RUN(a0)
+    fence   rw, rw                  # the job's data, as its sender left it
+    jalr    t0
+    csrr    a0, mscratch
     j       hart_idle
+
+# hart_locktest: a HART_RUN job, the lock test (tests/hart.fr). In
+# hart_test: the lock, the counter, n, done. Adds 1 to the counter n
+# times, each under the lock, then sets done; hart 0 meanwhile does the
+# same in Forth with hart.lock. Without the lock the total falls short.
+RAMALLOT hart_test, 4 * cellsize
+hart_locktest:
+    la      t0, RAM_lower_hart_test
+    lw      t1, 2 * cellsize(t0)    # n
+    li      t3, 1
+1:  beqz    t1, 3f
+2:  amoswap.w.aq t2, t3, (t0)       # hart.lock?
+    bnez    t2, 2b
+    lw      t2, 1 * cellsize(t0)
+    addi    t2, t2, 1
+    sw      t2, 1 * cellsize(t0)
+    amoswap.w.rl zero, zero, (t0)   # hart.unlock
+    addi    t1, t1, -1
+    j       1b
+3:  fence   rw, rw
+    li      t1, -1
+    sw      t1, 3 * cellsize(t0)    # done
+    ret
 
 .option pop

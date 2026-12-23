@@ -252,6 +252,9 @@ endif
 # WARNING: some of the tests can run destructive operations,
 # don't run against real MCUs without reviewing the tests.
 SKIP_OPTS := -w -E --no-line-commands -x assembler-with-cpp -DTARGET_$(TARGET)
+ifdef HARTN
+SKIP_OPTS += -DHARTN=$(HARTN)
+endif
 ifdef HAMMER
 SKIP_OPTS += -DIRQ_HAMMER
 endif
