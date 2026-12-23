@@ -81,3 +81,18 @@ variable h.single
 T{ single ' pause defer@ h.single !  multi ' pause defer@ h.single @ <> -> -1 }T
 T{ single ' pause defer@ h.single @ = -> -1 }T
 T{ h.was @ ' pause defer! -> }T
+
+\ stage 7: the flash lockout. hart.park parks every other started hart
+\ (hart_park, in RAM); its count stops; hart.unpark lets it go on.
+: h.parked ( u-hart -- a-flag ) hart@ #20 cells + ;
+: h.still ( u-hart -- f-stopped ) \ its count does not move a while
+    h.alive dup @ #10000 0 do over @ over <> if 2drop 0 unloop exit then loop
+    2drop -1 ;
+T{ 1 h.parked @  1 h.still -> 0 0 }T
+T{ hart.park  1 h.parked @  1 h.still -> -1 -1 }T
+T{ hart.unpark  1 h.parked @  1 h.alive @ 1 h.alive h.until -> 0 -1 }T
+: h.cycle ( u-times -- f-ok ) \ park and unpark u times
+    -1 swap 0 do
+        hart.park  1 h.parked @ and  hart.unpark  1 h.parked @ 0= and
+    loop ;
+T{ #20 h.cycle -> -1 }T

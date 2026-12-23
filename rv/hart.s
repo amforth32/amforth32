@@ -82,6 +82,7 @@ hart_entry:
 # - counts HART_ALIVE, so a running hart can be seen;
 # - a wake (mip.MSIP, hart.wake) counts HART_WAKES, cleared by
 #   hart_unwake (the target's);
+# - a park request (HART_PARK, hart.park) parks it in hart_park;
 # - code in HART_RUN is called once (a0 = its block, ABI rules): a job
 #   for a hart that runs no Forth, as the lock test below.
 hart_idle:
@@ -95,13 +96,38 @@ hart_idle:
     addi    t0, t0, 1
     sw      t0, HART_WAKES(a0)
     call    hart_unwake             # keeps a0
-1:  lw      t0, HART_RUN(a0)
+1:  lw      t0, HART_PARK(a0)
+    beqz    t0, 2f
+    la      t0, hart_park           # in RAM: hart 0 writes flash
+    jalr    t0                      # keeps a0
+2:  lw      t0, HART_RUN(a0)
     beqz    t0, hart_idle
     sw      zero, HART_RUN(a0)
     fence   rw, rw                  # the job's data, as its sender left it
     jalr    t0
     csrr    a0, mscratch
     j       hart_idle
+
+# hart_park: a0 = its block; uses t0, t1, keeps a0. Parks this hart
+# while hart 0 writes flash (multi-core.md stage 7): runs from RAM
+# (amres, copied at start-up) with interrupts off, so it fetches nothing
+# from flash. Sets HART_PARKED, spins while HART_PARK, clears HART_PARKED.
+# Callers: hart_idle; at stage 5 also the wake interrupt.
+.pushsection amres, "ax"
+.balign 4
+hart_park:
+    csrrci  t1, mstatus, 0x8        # interrupts off, old MIE in t1
+    fence   rw, rw
+    li      t0, -1
+    sw      t0, HART_PARKED(a0)     # hart.park sees it
+1:  lw      t0, HART_PARK(a0)
+    bnez    t0, 1b
+    fence   rw, rw
+    sw      zero, HART_PARKED(a0)   # hart.unpark sees it
+    andi    t1, t1, 0x8
+    csrs    mstatus, t1
+    ret
+.popsection
 
 # hart_locktest: a HART_RUN job, the lock test (tests/hart.fr). In
 # hart_test: the lock, the counter, n, done. Adds 1 to the counter n

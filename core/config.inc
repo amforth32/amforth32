@@ -116,6 +116,8 @@
 .equ HART_IN_TAIL      , 14 * cellsize /* inbox: cells put, the senders' */
 .equ HART_IN_SLOTS     , 15 * cellsize /* inbox: HART_IN_SIZE cells */
 .equ HART_IN_SIZE      , 4             /* inbox depth, a power of 2 */
+.equ HART_PARK         , 19 * cellsize /* hart.park: true asks it to park */
+.equ HART_PARKED       , 20 * cellsize /* hart_park: true while parked */
 .equ hart_size         , 32 * cellsize /* room for the fields still to come */
 
 # Feature flags

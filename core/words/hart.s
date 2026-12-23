@@ -85,3 +85,43 @@ COLON "hart.receive", HARTRECEIVE /* ( -- x ) next cell from my inbox, waits */
     .word XT_DOLITERAL, 1, XT_R_FROM, XT_DOLITERAL, HART_IN_HEAD, XT_PLUS
     .word XT_PLUSSTORE, XT_EXIT
 END HARTRECEIVE
+
+# Flash lockout (multi-core.md stage 7): only hart 0 writes flash; while
+# it does, the other started harts wait in hart_park, in RAM.
+
+# : hart.park ( -- )
+#   hart# if EUNSUP throw then
+#   HARTN 1 ?do i hart? if -1 i hart@ HART_PARK + !  i hart.wake then loop
+#   HARTN 1 ?do i hart? if
+#     begin i hart@ HART_PARKED + @ 0= while pause repeat
+#   then loop ;
+COLON "hart.park", HARTPARK /* ( -- ) park the other harts, for a flash write */
+    .word XT_HARTNUM, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EUNSUP, XT_THROW
+1:  .word XT_DOLITERAL, HARTN, XT_ONE, XT_DODO
+2:  .word XT_I, XT_HARTQ, XT_DOCONDBRANCH, 3f
+    .word XT_TRUE, XT_I, XT_HARTAT, XT_DOLITERAL, HART_PARK, XT_PLUS, XT_STORE
+    .word XT_I, XT_HARTWAKE
+3:  .word XT_DOLOOP, 2b
+    .word XT_DOLITERAL, HARTN, XT_ONE, XT_DODO
+4:  .word XT_I, XT_HARTQ, XT_DOCONDBRANCH, 6f
+5:  .word XT_I, XT_HARTAT, XT_DOLITERAL, HART_PARKED, XT_PLUS, XT_FETCH
+    .word XT_ZEROEQUAL, XT_DOCONDBRANCH, 6f, XT_PAUSE, XT_DOBRANCH, 5b
+6:  .word XT_DOLOOP, 4b
+    .word XT_EXIT
+END HARTPARK
+
+# : hart.unpark ( -- )
+#   HARTN 1 ?do 0 i hart@ HART_PARK + ! loop
+#   HARTN 1 ?do
+#     begin i hart@ HART_PARKED + @ while pause repeat
+#   loop ;
+COLON "hart.unpark", HARTUNPARK /* ( -- ) let the parked harts go on */
+    .word XT_DOLITERAL, HARTN, XT_ONE, XT_DODO
+1:  .word XT_ZERO, XT_I, XT_HARTAT, XT_DOLITERAL, HART_PARK, XT_PLUS, XT_STORE
+    .word XT_DOLOOP, 1b
+    .word XT_DOLITERAL, HARTN, XT_ONE, XT_DODO
+2:  .word XT_I, XT_HARTAT, XT_DOLITERAL, HART_PARKED, XT_PLUS, XT_FETCH
+    .word XT_DOCONDBRANCH, 3f, XT_PAUSE, XT_DOBRANCH, 2b
+3:  .word XT_DOLOOP, 2b
+    .word XT_EXIT
+END HARTUNPARK
