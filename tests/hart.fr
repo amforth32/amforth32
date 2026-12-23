@@ -65,3 +65,19 @@ T{ 0 0 h.t !  0 1 h.t !  h.n 2 h.t !  0 3 h.t !  (hart.fence) -> }T
 T{ (hart.locktest) 1 h.run !  h.count  0 3 h.t h.until -> -1 }T
 T{ 1 h.t @ -> h.n 2* }T
 T{ 1 h.run @ -> 0 }T
+
+\ stage 4: hart 0 stays the operator; pause stays one defer; the ring
+\ words refuse other harts' tasks (numbered from taskn up): ENTASK
+: h.try ( n-task xt -- n-err ) catch dup if nip then ;
+: h.try2 ( x n-task xt -- n-err ) catch dup if nip nip then ;
+T{ operator? -> -1 }T
+T{ taskn ' +task h.try -> #-262 }T
+T{ taskn ' -task h.try -> #-262 }T
+T{ taskn ' task.warm h.try -> #-262 }T
+T{ ' nop taskn ' task! h.try2 -> #-262 }T
+T{ ' pause defer@ h.was ! -> }T
+\ (not ' nop: the core tests define a NOP of their own)
+variable h.single
+T{ single ' pause defer@ h.single !  multi ' pause defer@ h.single @ <> -> -1 }T
+T{ single ' pause defer@ h.single @ = -> -1 }T
+T{ h.was @ ' pause defer! -> }T
