@@ -145,3 +145,11 @@ PFA_NOP:
     cmp  r0, r1
     blo  1b
 .endm
+
+# HART_BLOCK reg: this hart's block (core/amforth32.s: in HARTS) into
+# reg. The Cortex-M has no core number of its own: a multi-core target
+# defines it (the RP2350: HARTS + SIO CPUID * hart_size). Only for
+# HARTN > 1.
+.macro HART_BLOCK reg
+    .error "HART_BLOCK: this target has no hart number"
+.endm

@@ -81,6 +81,14 @@
 .set TASKN , 4
 .global TASKN
 
+# Harts (cores) running AmForth: 1, or more on a multi-core MCU. TASKNH:
+# the tasks of each hart above 0, numbered on from hart 0's in the same
+# task array (core/amforth32.s). HARTN 1 allocates nothing more.
+.set HARTN , 1
+.global HARTN
+.set TASKNH , 0
+.global TASKNH
+
 # Feature flags
 
 .equ YES , 1
