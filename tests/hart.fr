@@ -158,3 +158,19 @@ T{ 0 h.order !  ' h.first 1 hart.send  ' h.second 1 hart.call  h.order @ -> 2 }T
 : h.litter ( -- ) 1 2 3 ;
 : h.depth ( -- ) depth h.v ! ;
 T{ ' h.litter 1 hart.call  -1 h.v !  ' h.depth 1 hart.call  h.v @ -> 0 }T
+
+\ udefer: hart.warm gives hart 1's own emit emit? key key? their defaults
+: h.slot ( xt-udefer -- xt-action ) >body @ Udefer@ ;
+: h.default ( xt-udefer -- xt-default ) >body cell+ @ ;
+\ both flags come from =
+: h.defaults ( -- )
+    ['] emit h.slot ['] emit h.default =
+    ['] key h.slot ['] key h.default = and h.v ! ;
+T{ 0 h.v !  ' h.defaults 1 hart.call  h.v @ -> -1 }T
+\ an emit set on hart 1 is hart 1's alone
+: h.mute ( -- ) ['] drop to emit ;
+: h.unmute ( -- ) ['] emit h.default to emit ;
+: h.now ( -- ) ['] emit h.slot h.v ! ;
+T{ ' h.mute 1 hart.call  ' h.now 1 hart.call  h.v @ -> ' drop }T
+T{ ' emit h.slot ' emit h.default = -> -1 }T
+T{ ' h.unmute 1 hart.call  ' h.now 1 hart.call  h.v @ ' emit h.default = -> -1 }T
