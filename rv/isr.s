@@ -202,6 +202,26 @@ isrstub:
 1:	slli t0, t0, 1                 # drop the interrupt bit
 	srli t0, t0, 1                 # t0 has the interrupt code
 
+.if HARTN > 1
+	# A hart above 0: its software interrupt is its wake (hart.wake),
+	# handled here, never in Forth: count it, clear it, park if asked
+	# (hart.park, the RAM routine hart_park). Hart 0's is as before.
+	li t1, 3                       # machine software interrupt
+	bne t0, t1, 3f
+	HART_BLOCK a0
+	la t1, RAM_lower_HARTS
+	beq a0, t1, 3f
+	lw t1, HART_WAKES(a0)
+	addi t1, t1, 1
+	sw t1, HART_WAKES(a0)
+	call hart_unwake               # keeps a0
+	lw t1, HART_PARK(a0)
+	beqz t1, _trap_return
+	la t1, hart_park
+	jalr t1                        # keeps a0
+	j _trap_return
+3:
+.endif
 	li t1, MCAUSE_MEI
 	bne t0, t1, 2f
 

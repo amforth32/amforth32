@@ -129,6 +129,32 @@ hart_park:
     ret
 .popsection
 
+# hart_forth: a HART_RUN job that never returns (hart.start, multi-core.md
+# stage 5): this hart runs Forth, in its first task (HART_UP0), a ring
+# of one. As cold, for one hart: a0 = its block, interrupts off.
+hart_forth:
+    lw      s6, HART_UP0(a0)        # UP
+    addi    t0, s6, cellsize        # a fresh user area: all 0 but the link
+    li      t1, userarea_size
+    add     t1, t1, s6
+1:  sw      zero, 0(t0)
+    addi    t0, t0, cellsize
+    bltu    t0, t1, 1b
+    sw      s6, USER_LINK(s6)       # a ring of one
+    li      t0, USER_SP0
+    add     s4, s6, t0
+    li      t0, USER_RP0
+    add     s5, s6, t0
+    li      s3, 0
+.if WANT_DEBUGGER == YES
+    mv      s7, zero
+.endif
+    csrsi   mie, 0x8                # its wake interrupt (MIE: hart.warm)
+    li      t0, -1
+    sw      t0, HART_FORTH(a0)
+    la      s1, XT_HARTWARM
+    j       DO_EXECUTE
+
 # hart_locktest: a HART_RUN job, the lock test (tests/hart.fr). In
 # hart_test: the lock, the counter, n, done. Adds 1 to the counter n
 # times, each under the lock, then sets done; hart 0 meanwhile does the

@@ -125,3 +125,31 @@ COLON "hart.unpark", HARTUNPARK /* ( -- ) let the parked harts go on */
 3:  .word XT_DOLOOP, 2b
     .word XT_EXIT
 END HARTUNPARK
+
+# Forth on the harts above 0 (multi-core.md stage 5): hart.start makes
+# hart_idle run hart_forth (rv/hart.s), then hart.warm, then hart.serve.
+
+# : hart.serve ( -- )
+#   begin hart.receive catch ?dup if hart# hart@ HART_ERROR + ! then again ;
+COLON "hart.serve", HARTSERVE /* ( -- ) run each xt from my inbox; a throw kept */
+1:  .word XT_HARTRECEIVE, XT_CATCH, XT_QDUP, XT_DOCONDBRANCH, 1b
+    .word XT_HARTNUM, XT_HARTAT, XT_DOLITERAL, HART_ERROR, XT_PLUS, XT_STORE
+    .word XT_DOBRANCH, 1b
+END HARTSERVE
+
+# : hart.start ( h -- )
+#   TASKNH 0= if EUNSUP throw then
+#   dup 1 HARTN within 0= if EARGN throw then
+#   dup hart@ HART_FORTH + @ if ETACTV throw then
+#   hart_forth swap hart@ HART_RUN + ! ;
+COLON "hart.start", HARTSTART /* ( h -- ) hart h runs Forth: hart.serve */
+.if TASKNH == 0
+    .word XT_DOLITERAL, EUNSUP, XT_THROW
+.endif
+    .word XT_DUP, XT_ONE, XT_DOLITERAL, HARTN, XT_WITHIN, XT_ZEROEQUAL
+    .word XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EARGN, XT_THROW
+1:  .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_FORTH, XT_PLUS, XT_FETCH
+    .word XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETACTV, XT_THROW
+2:  .word XT_DOLITERAL, hart_forth, XT_SWAP, XT_HARTAT
+    .word XT_DOLITERAL, HART_RUN, XT_PLUS, XT_STORE, XT_EXIT
+END HARTSTART

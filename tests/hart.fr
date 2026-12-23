@@ -96,3 +96,41 @@ T{ hart.unpark  1 h.parked @  1 h.alive @ 1 h.alive h.until -> 0 -1 }T
         hart.park  1 h.parked @ and  hart.unpark  1 h.parked @ 0= and
     loop ;
 T{ #20 h.cycle -> -1 }T
+
+\ stage 5: hart 1 runs Forth (hart.start: hart_forth, hart.warm,
+\ hart.serve); each cell sent to it is an xt it runs
+: h.forth ( u-hart -- a-flag ) hart@ #21 cells + ;
+: h.error ( u-hart -- a-code ) hart@ #22 cells + ;
+variable h.v
+: h.job1 ( -- ) #42 h.v ! ;
+: h.job2 ( -- ) hart# h.v ! ;
+: h.job3 ( -- ) #-77 throw ;
+T{ 0 ' hart.start h.try -> #-24 }T
+T{ 1 h.forth @ -> 0 }T
+T{ 1 hart.start  0 1 h.forth h.until -> -1 }T
+T{ 1 ' hart.start h.try -> #-265 }T
+T{ 0 h.v !  ' h.job1 1 hart.send  0 h.v h.until  h.v @ -> -1 #42 }T
+T{ -1 h.v !  ' h.job2 1 hart.send  -1 h.v h.until  h.v @ -> -1 1 }T
+T{ ' h.job3 1 hart.send  0 1 h.error h.until  1 h.error @ -> -1 #-77 }T
+\ after a throw it serves on
+T{ 0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
+
+\ the lock race, Forth on both harts
+variable h.c
+variable h.done
+: h.add ( -- ) h.n 0 do 0 h.t hart.lock  1 h.c +!  0 h.t hart.unlock loop ;
+: h.addjob ( -- ) h.add -1 h.done ! ;
+T{ 0 h.c !  0 h.done !  0 0 h.t ! -> }T
+T{ ' h.addjob 1 hart.send  h.add  0 h.done h.until  h.c @ -> -1 h.n 2* }T
+
+\ park while hart 1 runs a loop that never pauses: the wake interrupt
+\ parks it; its count stops, then moves again
+variable h.spin
+variable h.stop
+: h.busy ( -- ) begin 1 h.spin +! h.stop @ until ;
+: h.held ( -- f-stopped ) h.spin @ #10000 0 do loop h.spin @ = ;
+T{ 0 h.spin !  0 h.stop !  ' h.busy 1 hart.send  0 h.spin h.until -> -1 }T
+T{ h.held -> 0 }T
+T{ hart.park  1 h.parked @  h.held -> -1 -1 }T
+T{ hart.unpark  h.spin @ h.spin h.until -> -1 }T
+T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T

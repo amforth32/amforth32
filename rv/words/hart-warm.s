@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# A hart above 0 starts Forth (multi-core.md stage 5), built with
+# HARTN > 1: hart_forth (rv/hart.s) sets the VM registers and a fresh
+# user area, then runs hart.warm. The dictionary, pvalues and flash are
+# hart 0's: none of that here. emit and key stay the shared defers: a job
+# on a hart above 0 must not print or read (it would garble or steal the
+# operator's console).
+
+# : hart.warm ( -- )
+#   #10 base !  up@ USER_LP0 + up@ USER_LP + !
+#   (rv-faults-ready) +int hart.serve ;
+COLON "hart.warm", HARTWARM /* ( -- ) a hart above 0: its own warm, then hart.serve */
+    .word XT_DOLITERAL, 10, XT_BASE, XT_STORE
+    .word XT_UP_FETCH, XT_DOLITERAL, USER_LP0, XT_PLUS
+    .word XT_UP_FETCH, XT_DOLITERAL, USER_LP, XT_PLUS, XT_STORE
+    .word XT_RVFAULTSREADY, XT_PLUSINT, XT_HARTSERVE, XT_EXIT
+END HARTWARM

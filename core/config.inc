@@ -118,6 +118,8 @@
 .equ HART_IN_SIZE      , 4             /* inbox depth, a power of 2 */
 .equ HART_PARK         , 19 * cellsize /* hart.park: true asks it to park */
 .equ HART_PARKED       , 20 * cellsize /* hart_park: true while parked */
+.equ HART_FORTH        , 21 * cellsize /* true once it runs Forth (hart.start) */
+.equ HART_ERROR        , 22 * cellsize /* hart.serve: the last job's throw */
 .equ hart_size         , 32 * cellsize /* room for the fields still to come */
 
 # Feature flags
