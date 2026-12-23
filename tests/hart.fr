@@ -134,3 +134,27 @@ T{ h.held -> 0 }T
 T{ hart.park  1 h.parked @  h.held -> -1 -1 }T
 T{ hart.unpark  h.spin @ h.spin h.until -> -1 }T
 T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
+
+\ stage 6: hart.call runs an xt on hart 1 and waits; its throw comes
+\ back; what the job wrote is there when hart.call returns
+: h.slow ( -- ) #200000 0 do loop #42 h.v ! ;
+T{ 0 h.v !  ' h.slow 1 hart.call  h.v @ -> #42 }T
+T{ ' h.job3 1 ' hart.call h.try2 -> #-77 }T
+T{ 0 h.v !  ' h.job1 1 hart.call  h.v @ -> #42 }T
+\ hart 0 calling itself: EARGN; hart 1 calling hart 0 (no hart.serve): EUNSUP
+T{ ' h.job1 0 ' hart.call h.try2 -> #-24 }T
+: h.to0 ( -- ) ['] h.job1 0 ['] hart.call catch h.v !  2drop ;
+T{ 0 h.v !  ' h.to0 1 hart.call  h.v @ -> #-21 }T
+T{ ' h.job1 #99 ' hart.call h.try2 -> #-24 }T
+\ a job on hart 1 that calls hart 1 itself: EARGN, kept for us
+: h.self ( -- ) ['] h.job1 1 ['] hart.call catch h.v !  2drop ;
+T{ 0 h.v !  ' h.self 1 hart.call  h.v @ -> #-24 }T
+\ a slow job sent, then a call: both done, in order
+variable h.order
+: h.first ( -- ) #200000 0 do loop 1 h.order ! ;
+: h.second ( -- ) h.order @ 2* h.order ! ;
+T{ 0 h.order !  ' h.first 1 hart.send  ' h.second 1 hart.call  h.order @ -> 2 }T
+\ cells a job leaves are cleared before the next
+: h.litter ( -- ) 1 2 3 ;
+: h.depth ( -- ) depth h.v ! ;
+T{ ' h.litter 1 hart.call  -1 h.v !  ' h.depth 1 hart.call  h.v @ -> 0 }T

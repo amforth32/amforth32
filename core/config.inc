@@ -120,6 +120,10 @@
 .equ HART_PARKED       , 20 * cellsize /* hart_park: true while parked */
 .equ HART_FORTH        , 21 * cellsize /* true once it runs Forth (hart.start) */
 .equ HART_ERROR        , 22 * cellsize /* hart.serve: the last job's throw */
+.equ HART_CALL_LOCK    , 23 * cellsize /* hart.call: one call at a time */
+.equ HART_CALL_XT      , 24 * cellsize /* hart.call: the xt to run */
+.equ HART_CALL_DONE    , 25 * cellsize /* hart.call: true once it has run */
+.equ HART_CALL_ERROR   , 26 * cellsize /* hart.call: its throw, 0 = none */
 .equ hart_size         , 32 * cellsize /* room for the fields still to come */
 
 # Feature flags

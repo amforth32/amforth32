@@ -130,9 +130,13 @@ END HARTUNPARK
 # hart_idle run hart_forth (rv/hart.s), then hart.warm, then hart.serve.
 
 # : hart.serve ( -- )
-#   begin hart.receive catch ?dup if hart# hart@ HART_ERROR + ! then again ;
+#   begin
+#     begin depth while drop repeat          \ jobs are ( -- )
+#     hart.receive catch ?dup if hart# hart@ HART_ERROR + ! then
+#   again ;
 COLON "hart.serve", HARTSERVE /* ( -- ) run each xt from my inbox; a throw kept */
-1:  .word XT_HARTRECEIVE, XT_CATCH, XT_QDUP, XT_DOCONDBRANCH, 1b
+1:  .word XT_DEPTH, XT_DOCONDBRANCH, 2f, XT_DROP, XT_DOBRANCH, 1b
+2:  .word XT_HARTRECEIVE, XT_CATCH, XT_QDUP, XT_DOCONDBRANCH, 1b
     .word XT_HARTNUM, XT_HARTAT, XT_DOLITERAL, HART_ERROR, XT_PLUS, XT_STORE
     .word XT_DOBRANCH, 1b
 END HARTSERVE
@@ -153,3 +157,55 @@ COLON "hart.start", HARTSTART /* ( h -- ) hart h runs Forth: hart.serve */
 2:  .word XT_DOLITERAL, hart_forth, XT_SWAP, XT_HARTAT
     .word XT_DOLITERAL, HART_RUN, XT_PLUS, XT_STORE, XT_EXIT
 END HARTSTART
+
+# The call (multi-core.md stage 6): run an xt on another hart and wait.
+# One call slot per hart block; its lock keeps one call at a time. The
+# fence before HART_CALL_DONE makes all the job wrote visible to the
+# caller once hart.call returns.
+
+# : (hart.call) ( -- )
+#   hart# hart@ >r
+#   r@ HART_CALL_XT + @ catch r@ HART_CALL_ERROR + !
+#   (hart.fence) -1 r> HART_CALL_DONE + ! ;
+COLON "(hart.call)", PHARTCALL /* ( -- ) on the called hart: run the call slot's xt */
+    .word XT_HARTNUM, XT_HARTAT, XT_TO_R
+    .word XT_R_FETCH, XT_DOLITERAL, HART_CALL_XT, XT_PLUS, XT_FETCH, XT_CATCH
+    .word XT_R_FETCH, XT_DOLITERAL, HART_CALL_ERROR, XT_PLUS, XT_STORE
+    .word XT_HARTFENCE, XT_TRUE, XT_R_FROM, XT_DOLITERAL, HART_CALL_DONE, XT_PLUS
+    .word XT_STORE, XT_EXIT
+END PHARTCALL
+
+# : hart.call ( xt h -- )
+#   dup HARTN u< 0= if EARGN throw then
+#   dup hart# = if EARGN throw then
+#   dup hart@ HART_FORTH + @ 0= if EUNSUP throw then
+#   dup >r hart@ >r                                \ R: h a
+#   r@ HART_CALL_LOCK + hart.lock
+#   r@ HART_CALL_XT + !  0 r@ HART_CALL_ERROR + !  0 r@ HART_CALL_DONE + !
+#   ['] (hart.call) r> r@ swap >r hart.send
+#   begin r@ HART_CALL_DONE + @ 0= while pause repeat
+#   (hart.fence) r@ HART_CALL_ERROR + @
+#   r> HART_CALL_LOCK + hart.unlock rdrop
+#   ?dup if throw then ;
+COLON "hart.call", HARTCALL /* ( xt h -- ) run xt on hart h and wait; its throw here */
+    .word XT_DUP, XT_DOLITERAL, HARTN, XT_ULESS, XT_ZEROEQUAL
+    .word XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EARGN, XT_THROW
+1:  .word XT_DUP, XT_HARTNUM, XT_EQUAL
+    .word XT_DOCONDBRANCH, 2f, XT_DOLITERAL, EARGN, XT_THROW
+2:  .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_FORTH, XT_PLUS, XT_FETCH
+    .word XT_ZEROEQUAL, XT_DOCONDBRANCH, 3f, XT_DOLITERAL, EUNSUP, XT_THROW
+3:  .word XT_DUP, XT_TO_R, XT_HARTAT, XT_TO_R
+    .word XT_R_FETCH, XT_DOLITERAL, HART_CALL_LOCK, XT_PLUS, XT_HARTLOCK
+    .word XT_R_FETCH, XT_DOLITERAL, HART_CALL_XT, XT_PLUS, XT_STORE
+    .word XT_ZERO, XT_R_FETCH, XT_DOLITERAL, HART_CALL_ERROR, XT_PLUS, XT_STORE
+    .word XT_ZERO, XT_R_FETCH, XT_DOLITERAL, HART_CALL_DONE, XT_PLUS, XT_STORE
+    .word XT_DOXLITERAL, XT_PHARTCALL, XT_R_FROM, XT_R_FETCH, XT_SWAP, XT_TO_R
+    .word XT_HARTSEND
+4:  .word XT_R_FETCH, XT_DOLITERAL, HART_CALL_DONE, XT_PLUS, XT_FETCH
+    .word XT_ZEROEQUAL, XT_DOCONDBRANCH, 5f, XT_PAUSE, XT_DOBRANCH, 4b
+5:  .word XT_HARTFENCE
+    .word XT_R_FETCH, XT_DOLITERAL, HART_CALL_ERROR, XT_PLUS, XT_FETCH
+    .word XT_R_FROM, XT_DOLITERAL, HART_CALL_LOCK, XT_PLUS, XT_HARTUNLOCK, XT_RDROP
+    .word XT_QDUP, XT_DOCONDBRANCH, 6f, XT_THROW
+6:  .word XT_EXIT
+END HARTCALL

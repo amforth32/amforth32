@@ -48,6 +48,11 @@ QEMU = $(QEMU_RV32) -M virt $(QEMU_SMP) -bios none -device loader,file=build/amf
 stdio:
 	$(QEMU) -display none -serial stdio
 
+## Like stdio, with 2 harts (an image built with HARTN=2 TASKNH=1)
+stdio2:
+	$(QEMU_RV32) -M virt -smp 2 -accel tcg$(comma)thread=multi -bios none \
+	  -device loader,file=build/amforth.elf,cpu-num=0 -display none -serial stdio
+
 ## Start AmForth under QEMU with operator uart connected to a pty
 pty:
 	$(QEMU) -nographic -serial pty
