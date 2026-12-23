@@ -145,8 +145,8 @@ TESTING dump
 \ dump prints, which results.awk cannot parse: run it with emit silenced;
 \ emit is restored even if dump throws, then the error is passed on
 : dump.quiet ( a u -- )
-   ['] emit defer@ >r  ['] drop ['] emit defer!
-   ['] dump catch  r> ['] emit defer!  throw ;
+   ['] emit >body @ Udefer@ >r  ['] drop to emit
+   ['] dump catch  r> to emit  throw ;
 T{ here 1 dump.quiet -> }T               \ one line, stack clean
 T{ here 0 dump.quiet -> }T               \ 0 lines: header only, returns
 

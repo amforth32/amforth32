@@ -338,10 +338,15 @@ PFA_\Label:
    .word XT_STORE
 .endm
 
-# see user.inc for valid labels
+# A user defer: its xt is in the running task's user area, at
+# USER_<Label> (core/user.inc), so each task has its own. Laid out as
+# xdefer: user area offset, default, getter, setter (to calls the
+# setter). No Flag_init: (inits) would store through the offset; each
+# task's slot gets the default at task set-up (udefer.init,
+# core/words/udefer.s).
 .macro UDEFER Name, Label, XT
-    HEADER Flag_defer|Flag_init, "\Name", \Label, PFA_DODEFER
-   .word USER_\Label 
+    HEADER Flag_defer, "\Name", \Label, PFA_DOUDEFER
+   .word USER_\Label
    .word \XT
    .word XT_UDEFER_FETCH
    .word XT_UDEFER_STORE

@@ -113,8 +113,8 @@ variable rn_saved_emit
 : rn_cap_emit ( c -- )
    rn_cap_len @ 128 < if rn_cap rn_cap_len @ + c! 1 rn_cap_len +! else drop then ;
 : rn_cap_bt ( -- )
-   0 rn_cap_len !  ['] emit defer@ rn_saved_emit !
-   ['] rn_cap_emit is emit  ['] trace.bt catch  rn_saved_emit @ is emit  throw ;
+   0 rn_cap_len !  ['] emit >body @ Udefer@ rn_saved_emit !
+   ['] rn_cap_emit to emit  ['] trace.bt catch  rn_saved_emit @ to emit  throw ;
 : rn_cap_has? ( c-addr u -- f )
    rn_cap rn_cap_len @ 2swap search nip nip ;
 

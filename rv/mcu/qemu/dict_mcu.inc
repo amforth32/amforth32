@@ -13,3 +13,6 @@
 .if HARTN > 1
 .include "words/hart-wake.s" # hart.wake, hart_unwake: CLINT msip
 .endif
+
+.include "words/manhan.s"    # core/src/manhan.f transpiled: manhan, Hanoi and a Mandelbrot
+.include "words/hist.s"      # core/src/hist.f transpiled: +hist, line editing and history

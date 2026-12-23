@@ -1,0 +1,53 @@
+\ udefer: emit emit? key key? are user defers, one per task
+\ (core/words/udefer.s, the UDEFER macro), laid out as xdefer: user area
+\ offset, default, getter Udefer@, setter Udefer! (to calls it). Slots
+\ (core/user.inc): emit 17, emit? 18, key 19, key? 20.
+
+TESTING udefer
+
+: u.slot ( u-task u-slot -- a-cell ) cells swap task@ + ;
+: u.offset ( xt-udefer -- u-offset ) >body @ ;
+: u.default ( xt-udefer -- xt-default ) >body cell+ @ ;
+: u.now ( xt-udefer -- xt-action ) u.offset Udefer@ ;
+
+\ the layout: offset, default, getter, setter
+T{ ' emit u.offset ' emit? u.offset ' key u.offset ' key? u.offset
+   -> #17 cells #18 cells #19 cells #20 cells }T
+T{ ' emit >body 2 cells + @ ' Udefer@ = -> -1 }T
+T{ ' emit >body 3 cells + @ ' Udefer! = -> -1 }T
+
+\ every task starts with the defaults
+T{ ' emit u.now ' emit u.default = -> -1 }T
+T{ 1 #17 u.slot @ ' emit u.default = -> -1 }T
+T{ 2 #20 u.slot @ ' key? u.default = -> -1 }T
+
+\ Udefer@ / Udefer! work on the running task's slot
+T{ ' emit? u.offset Udefer@  0 #18 u.slot @ = -> -1 }T
+variable u.old
+: u.no ( -- f ) 0 ;
+T{ ' emit? u.now u.old ! -> }T
+T{ ' u.no ' emit? u.offset Udefer!  emit?  0 #18 u.slot @ ' u.no = -> 0 -1 }T
+T{ u.old @ ' emit? u.offset Udefer!  ' emit? u.now u.old @ = -> -1 }T
+
+\ to changes only the running task's slot
+T{ ' u.no to emit?  emit?  1 #18 u.slot @ u.old @ = -> 0 -1 }T
+T{ u.old @ to emit?  ' emit? u.now u.old @ = -> -1 }T
+
+\ task.warm puts the default back
+T{ ' u.no 2 #18 u.slot !  2 task.warm  2 #18 u.slot @ ' emit? u.default = -> -1 }T
+
+\ a task with its own emit: task 1 writes into u.c, task 0 still prints
+variable u.c
+: u.cap ( c -- ) u.c ! ;
+: u.job ( -- ) ['] u.cap to emit  [char] Z emit  begin pause again ;
+: u.step ( u-pauses -- ) multi 0 ?do pause loop single ;
+T{ 0 u.c !  ' u.job 1 task!  1 +task  4 u.step  1 -task -> }T
+T{ u.c @  ' emit u.now ' emit u.default = -> #90 -1 }T
+T{ 1 #17 u.slot @ ' u.cap = -> -1 }T
+T{ 1 task.warm  1 #17 u.slot @ ' emit u.default = -> -1 }T
+
+\ the other defers work as before
+defer u.d
+T{ ' 1+ is u.d  5 u.d  ' u.d defer@ -> 6 ' 1+ }T
+' 1- xdefer u.x
+T{ 5 u.x  ' 2* is u.x  5 u.x -> 4 #10 }T
