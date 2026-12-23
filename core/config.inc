@@ -124,6 +124,7 @@
 .equ HART_CALL_XT      , 24 * cellsize /* hart.call: the xt to run */
 .equ HART_CALL_DONE    , 25 * cellsize /* hart.call: true once it has run */
 .equ HART_CALL_ERROR   , 26 * cellsize /* hart.call: its throw, 0 = none */
+.equ HART_JOB          , 27 * cellsize /* hart.serve: the xt it runs, 0 = none */
 .equ hart_size         , 32 * cellsize /* room for the fields still to come */
 
 # Feature flags

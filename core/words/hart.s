@@ -132,11 +132,17 @@ END HARTUNPARK
 # : hart.serve ( -- )
 #   begin
 #     begin depth while drop repeat          \ jobs are ( -- )
-#     hart.receive catch ?dup if hart# hart@ HART_ERROR + ! then
+#     hart.receive dup hart# hart@ HART_JOB + !   \ show.harts shows it
+#     catch  0 hart# hart@ HART_JOB + !
+#     ?dup if hart# hart@ HART_ERROR + ! then
 #   again ;
 COLON "hart.serve", HARTSERVE /* ( -- ) run each xt from my inbox; a throw kept */
 1:  .word XT_DEPTH, XT_DOCONDBRANCH, 2f, XT_DROP, XT_DOBRANCH, 1b
-2:  .word XT_HARTRECEIVE, XT_CATCH, XT_QDUP, XT_DOCONDBRANCH, 1b
+2:  .word XT_HARTRECEIVE
+    .word XT_DUP, XT_HARTNUM, XT_HARTAT, XT_DOLITERAL, HART_JOB, XT_PLUS, XT_STORE
+    .word XT_CATCH
+    .word XT_ZERO, XT_HARTNUM, XT_HARTAT, XT_DOLITERAL, HART_JOB, XT_PLUS, XT_STORE
+    .word XT_QDUP, XT_DOCONDBRANCH, 1b
     .word XT_HARTNUM, XT_HARTAT, XT_DOLITERAL, HART_ERROR, XT_PLUS, XT_STORE
     .word XT_DOBRANCH, 1b
 END HARTSERVE

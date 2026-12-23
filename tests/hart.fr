@@ -174,3 +174,15 @@ T{ 0 h.v !  ' h.defaults 1 hart.call  h.v @ -> -1 }T
 T{ ' h.mute 1 hart.call  ' h.now 1 hart.call  h.v @ -> ' drop }T
 T{ ' emit h.slot ' emit h.default = -> -1 }T
 T{ ' h.unmute 1 hart.call  ' h.now 1 hart.call  h.v @ ' emit h.default = -> -1 }T
+
+\ show.harts: hart.serve keeps the xt it runs in the hart block (HART_JOB,
+\ field 27), 0 between jobs
+: h.job ( u-hart -- a-xt ) hart@ #27 cells + ;
+T{ 0 h.spin !  0 h.stop !  ' h.busy 1 hart.send  0 h.spin h.until -> -1 }T
+T{ 1 h.job @ ' h.busy = -> -1 }T
+T{ -1 h.stop !  ' h.busy 1 h.job h.until  1 h.job @ -> -1 0 }T
+\ show.harts runs, its output silenced
+: h.quiet ( xt -- n-err )
+    ['] emit >body @ Udefer@ >r  ['] drop to emit
+    catch  r> to emit ;
+T{ ' show.harts h.quiet -> 0 }T
