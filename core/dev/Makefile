@@ -105,6 +105,12 @@ buildinfo:
 # Symbol value must be a number, so TARGET=XXX wouldn't work.
 ASFLAGS += -g --warn --fatal-warnings -ahlmn=build/amforth.lst-as --defsym TARGET_$(TARGET)=1
 # if you want to run standard tests you need WANT_IGNORECASE flag set
+ifdef HARTN
+ASFLAGS +=--defsym HARTN=$(HARTN)
+endif
+ifdef TASKNH
+ASFLAGS +=--defsym TASKNH=$(TASKNH)
+endif
 ifdef WANT_IGNORECASE
 ASFLAGS +=--defsym WANT_IGNORECASE=1
 endif

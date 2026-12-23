@@ -43,11 +43,24 @@
 .section .init
 _start:
 .if HARTN > 1
-	csrr t0, mhartid               # only hart 0 starts AmForth: the
-	beqz t0, 2f                    # others wait here to be launched
-1:	wfi
-	j 1b
-2:
+	# Only hart 0 starts AmForth. A hart below HARTN waits for HART_GO
+	# in its block (rv/hart.s), then starts at hart_entry; any other
+	# hart QEMU runs (-smp above HARTN) waits for ever.
+	csrr t0, mhartid
+	beqz t0, 3f
+	li t1, HARTN
+	bgeu t0, t1, 2f
+	li t1, hart_size
+	mul t1, t0, t1
+	la a0, RAM_lower_HARTS
+	add a0, a0, t1
+1:	lw t1, HART_GO(a0)
+	beqz t1, 1b
+	fence rw, rw
+	j hart_entry
+2:	wfi
+	j 2b
+3:
 .endif
 	la gp, __global_pointer$
 	la sp, _eusrstack
@@ -55,19 +68,8 @@ _start:
 	la s11, isr_stack_top
 
 	# Faults stay on the spin path until WARM opens the VM-ready gate.
-.if HARTN > 1
-	la t0, RAM_lower_HARTS         # hart 0's block (core/amforth32.s),
-	la t1, isr_stack_top           # its fault flags and in-isr? clear
-	sw t1, HART_ISR_TOP(t0)
-	la t1, _eusrstack
-	sw t1, HART_SP_TOP(t0)
-	la t1, RAM_TASK0
-	sw t1, HART_UP0(t0)
-	sw zero, HART_INISR(t0)
-	sw zero, HART_FAULT_READY(t0)
-	sw zero, HART_FAULT_ACTIVE(t0)
-	csrw mscratch, t0              # HART_BLOCK reads it
-.else
+	# (HARTN > 1: harts_init below clears each hart's flags.)
+.if HARTN == 1
 	la t0, RAM_rv_fault_ready
 	sw zero, 0(t0)
 	la t0, RAM_rv_fault_active
@@ -99,6 +101,17 @@ _start:
 	csrw mtvec, t0
 .endif
 
+.if HARTN > 1
+	call harts_init                # every hart block; mscratch (rv/hart.s)
+	fence rw, rw                   # the blocks before any HART_GO
+	la t0, RAM_lower_HARTS + hart_size
+	li t1, 1                       # hart 1 and up: start (they spin in
+	li t2, HARTN                   # hart_idle, rv/hart.s)
+4:	sw t1, HART_GO(t0)
+	addi t0, t0, hart_size
+	addi t1, t1, 1
+	bltu t1, t2, 4b
+.endif
 	csrsi mstatus, 0x8             # global enable, as on the 307
 
 	j PFA_COLD

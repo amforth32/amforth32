@@ -153,3 +153,7 @@ PFA_NOP:
 .macro HART_BLOCK reg
     .error "HART_BLOCK: this target has no hart number"
 .endm
+
+.if HARTN > 1
+.error "HARTN > 1: not on Arm yet (multi-core.md)"
+.endif

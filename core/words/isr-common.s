@@ -2,7 +2,7 @@
 
 .if HARTN > 1
 COLON "in-isr?", IN_ISRQ /* ( -- a ) TRUE when running an ISR handler: this hart's */
-    .word XT_HARTDOTBLOCK, XT_DOLITERAL, HART_INISR, XT_PLUS, XT_EXIT
+    .word XT_HARTNUM, XT_HARTAT, XT_DOLITERAL, HART_INISR, XT_PLUS, XT_EXIT
 END IN_ISRQ
 .else
 VARIABLE "in-isr?" , IN_ISRQ /* TRUE when running an ISR handler */

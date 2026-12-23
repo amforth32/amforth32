@@ -21,6 +21,9 @@
 .include "words/mtask-common.s"
 .include "words/user.s"
 .include "words/isr-common.s"
+.if HARTN > 1
+.include "words/hart.s"           /* hart@ hart? */
+.endif
 
 # these move from pri-
 .include "words/dabs.s"

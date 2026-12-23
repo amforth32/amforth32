@@ -83,10 +83,15 @@
 
 # Harts (cores) running AmForth: 1, or more on a multi-core MCU. TASKNH:
 # the tasks of each hart above 0, numbered on from hart 0's in the same
-# task array (core/amforth32.s). HARTN 1 allocates nothing more.
+# task array (core/amforth32.s). HARTN 1 allocates nothing more. Both can
+# also come from the make line (HARTN=2 TASKNH=1 make all).
+.ifndef HARTN
 .set HARTN , 1
+.endif
 .global HARTN
+.ifndef TASKNH
 .set TASKNH , 0
+.endif
 .global TASKNH
 
 # Hart block: the state one hart keeps for itself (core/amforth32.s puts
@@ -100,6 +105,10 @@
 .equ HART_INISR        , 3 * cellsize  /* in-isr?: its Forth handlers running */
 .equ HART_FAULT_READY  , 4 * cellsize  /* rv/isr.s: fault THROW allowed */
 .equ HART_FAULT_ACTIVE , 5 * cellsize  /* rv/isr.s: a fault being thrown */
+.equ HART_MTVEC        , 6 * cellsize  /* its trap entry (hart 0's) */
+.equ HART_GO           , 7 * cellsize  /* launch: non-zero lets it start */
+.equ HART_STARTED      , 8 * cellsize  /* true once it runs (hart?) */
+.equ HART_ALIVE        , 9 * cellsize  /* hart_idle counts here */
 .equ hart_size         , 16 * cellsize /* room for the fields still to come */
 
 # Feature flags

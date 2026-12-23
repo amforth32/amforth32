@@ -31,7 +31,10 @@ include $(AMFORTH)/core/dev/shell-socket.mk
 # 0x8000_0000 no matter what ENTRY() has in the linker file. The cpu-num=0 sets the PC
 # to the value indicated by ENTRY(), which is much more suitable our needs.
 # The alternative option line gives a hint as to how to set the PC to an absolute address at boot time.
-QEMU = $(QEMU_RV32) -M virt -bios none -device loader,file=build/amforth.elf,cpu-num=0 $(FS_LOADER)
+# HARTN=n (make line): n harts, one host thread each
+QEMU_SMP = $(if $(HARTN),-smp $(HARTN) -accel tcg$(comma)thread=multi)
+comma := ,
+QEMU = $(QEMU_RV32) -M virt $(QEMU_SMP) -bios none -device loader,file=build/amforth.elf,cpu-num=0 $(FS_LOADER)
 #        -device loader,addr=0x20000000,cpu-num=0
 
 # The above is really slow when the memory regions are far apart, supposedly due to a slow generic ELF loader
