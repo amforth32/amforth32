@@ -1,4 +1,4 @@
-# transpiling core/src/harts.f on 2026/12/23 23:44:36
+# transpiling core/src/harts.f on 2026/12/24 07:56:22
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # harts.f: show.harts, a line for each hart. Built with HARTN > 1:
@@ -81,10 +81,10 @@ NOCOLON "hart.show", HARTDOTSHOW /* ( u-hart -- ) one line of show.harts */
     .word XT_DUP, XT_DOT, XT_DUP, XT_HARTAT, XT_HEXDOT
     # dup hart.state emit space
     .word XT_DUP, XT_HARTDOTSTATE, XT_EMIT, XT_SPACE
-    # dup hart.mail 3 u.r space
-    .word XT_DUP, XT_HARTDOTMAIL, XT_DOLITERAL, 0x3, XT_UDOTR, XT_SPACE
-    # dup symbol HART_ERROR hart.field @ .
-    .word XT_DUP, XT_DOLITERAL, HART_ERROR, XT_HARTDOTFIELD, XT_FETCH, XT_DOT
+    # dup hart.mail 4 u.r space
+    .word XT_DUP, XT_HARTDOTMAIL, XT_FOUR, XT_UDOTR, XT_SPACE
+    # dup symbol HART_ERROR hart.field @ s>d 4 d.r space
+    .word XT_DUP, XT_DOLITERAL, HART_ERROR, XT_HARTDOTFIELD, XT_FETCH, XT_S2D, XT_FOUR, XT_DDOTR, XT_SPACE
     # dup 0= if drop ." (the operator)" cr exit then
     .word XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DROP
     STRING "(the operator)"
@@ -105,8 +105,8 @@ COLON "show.harts", SHOWDOTHARTS /* ( -- ) a line for each hart: state, inbox, l
     # s"  I started, - not started" type cr
     STRING " I started, - not started"
     .word XT_TYPE, XT_CR
-    # s" H BLOCK... S MAIL ERR JOB" type cr
-    STRING "H BLOCK... S MAIL ERR JOB"
+    # s" H BLOCK... S MAIL  ERR JOB" type cr
+    STRING "H BLOCK... S MAIL  ERR JOB"
     .word XT_TYPE, XT_CR
     # symbol HARTN 0 ?do i hart.show loop ;
     .word XT_DOLITERAL, HARTN, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO

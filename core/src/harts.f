@@ -33,15 +33,15 @@
 :~ hart.show \# ( u-hart -- ) one line of show.harts
     dup . dup hart@ hex.
     dup hart.state emit space
-    dup hart.mail 3 u.r space
-    dup symbol HART_ERROR hart.field @ .
+    dup hart.mail 4 u.r space
+    dup symbol HART_ERROR hart.field @ s>d 4 d.r space
     dup 0= if drop ." (the operator)" cr exit then
     hart.job ?dup if xt>string type then cr ;
 
 : show.harts \# ( -- ) a line for each hart: state, inbox, last throw, job
     s" state: O operator, J job, F waiting, S stopped, P parked," type
     s"  I started, - not started" type cr
-    s" H BLOCK... S MAIL ERR JOB" type cr
+    s" H BLOCK... S MAIL  ERR JOB" type cr
     symbol HARTN 0 ?do i hart.show loop ;
 
 \ -hart and +hart
