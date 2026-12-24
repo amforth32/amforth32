@@ -305,7 +305,8 @@ variable hanoi.row
 #154 constant mandel.dx
 #-4915 constant mandel.top
 #308 constant mandel.dy
-\ ms after each row; 0 to mandel.pace runs the Mandelbrot flat out
+\ ms after each row; 1 to mandel.pace runs it nearly flat out, a pause a
+\ row; 0 never pauses (0 ms returns at once): only on hart 1, alone there
 #100 value mandel.pace
 
 :~ mandel.x \# ( u-col -- n-x ) a column's real part, -2.2 to 0.77
@@ -580,7 +581,7 @@ variable mandel.last
     s" show +" manhan.say ;
 
 :~ manhan.act3 \# ( -- ) the Mandelbrot flat out: hart 0 is shared
-    s" 0 to mandel.pace" manhan.say
+    s" 1 to mandel.pace" manhan.say
     s" show +" manhan.say ;
 
 :~ manhan.act4 \# ( -- ) the Mandelbrot moves to hart 1

@@ -7,6 +7,8 @@
 .include "words/hart-an521.s"  /* hart_launch hart.wake: SSE-200 sysctl, MHU0 */
 .endif
 
+.include "words/manhan.s"  /* core/src/manhan.f transpiled: manhan, Hanoi and a Mandelbrot */
+
 # core/words/fs.s: fs.start, fs.end (0 when the linker script has no area)
 .include "words/fs.s"
 

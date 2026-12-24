@@ -1,4 +1,4 @@
-# transpiling core/src/manhan.f on 2026/12/24 08:11:13
+# transpiling core/src/manhan.f on 2026/12/24 23:02:56
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # manhan: the Tower of Hanoi and a rolling Mandelbrot as two tasks on the
@@ -776,7 +776,8 @@ END MANDELDOTDY
 # ================================================================================
 VALUE "mandel.pace", MANDELDOTPACE, 0x64
 /*
-   ms after each row; 0 to mandel.pace runs the Mandelbrot flat out
+   ms after each row; 1 to mandel.pace runs it nearly flat out, a pause a
+   row; 0 never pauses (0 ms returns at once): only on hart 1, alone there
 */
 END MANDELDOTPACE
 
@@ -1467,8 +1468,8 @@ END MANHANDOTACT2
 # :~ manhan.act3 \# ( -- ) the Mandelbrot flat out: hart 0 is shared
 # ================================================================================
 NOCOLON "manhan.act3", MANHANDOTACT3 /* ( -- ) the Mandelbrot flat out: hart 0 is shared */
-    # s" 0 to mandel.pace" manhan.say
-    STRING "0 to mandel.pace"
+    # s" 1 to mandel.pace" manhan.say
+    STRING "1 to mandel.pace"
     .word XT_MANHANDOTSAY
     # s" show +" manhan.say ;
     STRING "show +"

@@ -236,8 +236,14 @@ hart_forth:
 .if WANT_DEBUGGER == YES
     movs    DEBUG, #0
 .endif
-    ldr     r1, =SYST_CSR           @ hart_idle's tick off: Forth's own
-    movs    r2, #0                  @ interrupts go through the trap table
+    ldr     r1, =SYST_RVR           @ its SysTick for ms, as warm's
+    ldr     r2, =0x00FFFFFF         @ systick.init on hart 0, but without
+    str     r2, [r1]                @ its interrupt: hart_idle's tick off,
+    ldr     r1, =SYST_CVR           @ the trap table is hart 0's (snag 103)
+    movs    r2, #0
+    str     r2, [r1]
+    ldr     r1, =SYST_CSR
+    movs    r2, #5                  @ processor clock, ENABLE, no TICKINT
     str     r2, [r1]
     ldr     r1, =ARM_ICSR
     ldr     r2, =1 << 25            @ PENDSTCLR
