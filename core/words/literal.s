@@ -4,7 +4,7 @@ IMMED "literal", LITERAL /* (C: x -- ) compile code that will append x as a lite
         .word XT_COMPILE
         .word XT_DOLITERAL
 .if WANT_TRANSPILER == YES
-        .word XT_TPILE_LIT
+        .word XT_TPILEDOTLIT
 .endif
         .word XT_COMMA
         .word XT_EXIT

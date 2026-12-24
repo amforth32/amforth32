@@ -1,6 +1,8 @@
 === Description ===
 All Forth word definition kinds: colon, nocolon (:~), immediate (:immed),
-interrupt colon (;i), variable, nvariable, constant, value, defer, and user.
+noimmed (:immed~), interrupt colon (;i), variable, novar (variable~),
+nvariable, nonvar (nvariable~), constant, nocon (constant~), value, noval
+(value~), defer, and user.
 
 === Input ===
 : my-colon \# ( n -- 2n ) double n
@@ -12,16 +14,26 @@ interrupt colon (;i), variable, nvariable, constant, value, defer, and user.
 :immed my-immed \# ( -- ) immediate word
     dup drop ;
 
+:immed~ my-noimmed \# ( -- ) internal immediate word
+    dup drop ;
+
 : my-isr \# ( -- ) interrupt handler
     dup drop ;i
 
 variable my-var
+variable~ my-novar
 4 nvariable my-nvar
 symbol TEST_NVAR_LEN nvariable my-sym-nvar
+4 nvariable~ my-nonvar
+symbol TEST_NVAR_LEN nvariable~ my-sym-nonvar
 42 constant my-const
 symbol TEST_CONST constant my-sym-const
+42 constant~ my-nocon
+symbol TEST_CONST constant~ my-sym-nocon
 255 value my-val
 symbol TEST_VAL value my-sym-val
+255 value~ my-noval
+symbol TEST_VAL value~ my-sym-noval
 defer my-defer
 3 user my-uvar
 
@@ -51,6 +63,14 @@ IMMED "my-immed", MYMINUSIMMED /* ( -- ) immediate word */
 END MYMINUSIMMED
 
 # ================================================================================
+# :immed~ my-noimmed \# ( -- ) internal immediate word
+# ================================================================================
+NOIMMED "my-noimmed", MYMINUSNOIMMED /* ( -- ) internal immediate word */
+    # dup drop ;
+    .word XT_DUP, XT_DROP, XT_EXIT
+END MYMINUSNOIMMED
+
+# ================================================================================
 # : my-isr \# ( -- ) interrupt handler
 # ================================================================================
 COLON "my-isr", MYMINUSISR /* ( -- ) interrupt handler */
@@ -64,6 +84,11 @@ END MYMINUSISR
 VARIABLE "my-var", MYMINUSVAR
 END MYMINUSVAR
 # ================================================================================
+# variable~ my-novar
+# ================================================================================
+NOVAR "my-novar", MYMINUSNOVAR
+END MYMINUSNOVAR
+# ================================================================================
 # 4 nvariable my-nvar
 # ================================================================================
 NVARIABLE "my-nvar", MYMINUSNVAR, 4
@@ -73,6 +98,16 @@ END MYMINUSNVAR
 # ================================================================================
 NVARIABLE "my-sym-nvar", MYMINUSSYMMINUSNVAR, TEST_NVAR_LEN
 END MYMINUSSYMMINUSNVAR
+# ================================================================================
+# 4 nvariable~ my-nonvar
+# ================================================================================
+NONVAR "my-nonvar", MYMINUSNONVAR, 4
+END MYMINUSNONVAR
+# ================================================================================
+# symbol TEST_NVAR_LEN nvariable~ my-sym-nonvar
+# ================================================================================
+NONVAR "my-sym-nonvar", MYMINUSSYMMINUSNONVAR, TEST_NVAR_LEN
+END MYMINUSSYMMINUSNONVAR
 # ================================================================================
 # 42 constant my-const
 # ================================================================================
@@ -84,6 +119,16 @@ END MYMINUSCONST
 CONSTANT "my-sym-const", MYMINUSSYMMINUSCONST, TEST_CONST
 END MYMINUSSYMMINUSCONST
 # ================================================================================
+# 42 constant~ my-nocon
+# ================================================================================
+NOCON "my-nocon", MYMINUSNOCON, 0x2A
+END MYMINUSNOCON
+# ================================================================================
+# symbol TEST_CONST constant~ my-sym-nocon
+# ================================================================================
+NOCON "my-sym-nocon", MYMINUSSYMMINUSNOCON, TEST_CONST
+END MYMINUSSYMMINUSNOCON
+# ================================================================================
 # 255 value my-val
 # ================================================================================
 VALUE "my-val", MYMINUSVAL, 0xFF
@@ -93,6 +138,16 @@ END MYMINUSVAL
 # ================================================================================
 VALUE "my-sym-val", MYMINUSSYMMINUSVAL, TEST_VAL
 END MYMINUSSYMMINUSVAL
+# ================================================================================
+# 255 value~ my-noval
+# ================================================================================
+NOVAL "my-noval", MYMINUSNOVAL, 0xFF
+END MYMINUSNOVAL
+# ================================================================================
+# symbol TEST_VAL value~ my-sym-noval
+# ================================================================================
+NOVAL "my-sym-noval", MYMINUSSYMMINUSNOVAL, TEST_VAL
+END MYMINUSSYMMINUSNOVAL
 # ================================================================================
 # defer my-defer
 # ================================================================================

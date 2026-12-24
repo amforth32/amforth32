@@ -4,8 +4,8 @@ DEFER "c," , CCOMMA , XT_CARETCCOMMA /* ( c -- ) append c to the dictionary */
 
 COLON "^c,", CARETCCOMMA
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_DATAQ, XT_FETCH, XT_DOCONDBRANCH, 1f
-		.word XT_TPILE_BLIT
+    .word XT_TPILEDOTDATAQ, XT_FETCH, XT_DOCONDBRANCH, 1f
+		.word XT_TPILEDOTBLIT
 1:
 .endif
 	.word XT_DP

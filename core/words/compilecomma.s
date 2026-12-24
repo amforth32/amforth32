@@ -2,7 +2,7 @@
 
 COLON "compile,", COMPILECOMMA /* ( xt -- ) append xt to the current definition */
 .if WANT_TRANSPILER == YES
-    .word XT_DUP, XT_COMMA, XT_TPILE_XT
+    .word XT_DUP, XT_COMMA, XT_TPILEDOTXT
 .else
     .word XT_COMMA
 .endif

@@ -14,14 +14,14 @@ COLON "xdefer", XDEFER /* ( xt "name" -- ) create deferred word "name" executing
 	.word XT_DOTO
 	.word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-	.word XT_TPILE_WORD
+	.word XT_TPILEDOTWORD
 .endif
 	.word XT_DOCREATE
 	.word XT_REVEAL
 	.word XT_COMPILE
 	.word PFA_DODEFER
 .if WANT_TRANSPILER == YES
-	.word XT_TPILE_DEFAULT
+	.word XT_TPILEDOTDEFAULT
 .endif
 	.word XT_MEMMODE
 	.word XT_DOCONDBRANCH,XDEFER_0001 /* if */
@@ -59,7 +59,7 @@ XDEFER_0004: /* then */
 	.word XT_LBRACKET
 	.word XT_FLASHDOTFLUSH
 .if WANT_TRANSPILER == YES
-	.word XT_TPILE_END
+	.word XT_TPILEDOTEND
 .endif
 	.word XT_EXIT
 END XDEFER

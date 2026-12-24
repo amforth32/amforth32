@@ -15,7 +15,7 @@ GMARK_0001: /* else */
      .word XT_DRESERVE
 GMARK_0002: /* # then */
 .if WANT_TRANSPILER == YES
-	.word XT_TPILE_FWD
+	.word XT_TPILEDOTFWD
 .endif
 	.word XT_EXIT
 END GMARK

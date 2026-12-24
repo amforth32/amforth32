@@ -13,7 +13,7 @@ COLON "create", CREATE /* (C: "name" -- )( -- a-addr ) create dictionary header 
     .word XT_DOTO
     .word XT_FLAGDOTHEADER
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_WORD
+    .word XT_TPILEDOTWORD
 .endif
     .word XT_DOCREATE
     .word XT_REVEAL

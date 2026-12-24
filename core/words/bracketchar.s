@@ -5,7 +5,7 @@ IMMED "[char]", BRACKETCHAR /* ( -- )(C: "ccc" -- ) compile first letter of "ccc
     .word XT_DOLITERAL
     .word XT_CHAR
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_LIT
+    .word XT_TPILEDOTLIT
 .endif
     .word XT_COMMA
     .word XT_EXIT

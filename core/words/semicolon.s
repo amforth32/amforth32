@@ -5,7 +5,7 @@ IMMED "\x3b", SEMICOLON /* ( -- ) finish colon word definition */
     .word XT_COMPILE
     .word XT_EXIT
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_END
+    .word XT_TPILEDOTEND
 .endif
     .word XT_LBRACKET
     .word XT_REVEAL

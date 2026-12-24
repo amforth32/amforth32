@@ -97,6 +97,11 @@ class TestNameToSymbol(unittest.TestCase):
         self.assertEqual(nameToSymbol("s\""), "SQUO")
         self.assertEqual(nameToSymbol("c!@"), "CBANGAT")
         self.assertEqual(nameToSymbol(":~"), "COLONTILDE")
+        self.assertEqual(nameToSymbol(":immed~"), "COLONIMMEDTILDE")
+        self.assertEqual(nameToSymbol("value~"), "VALUETILDE")
+        self.assertEqual(nameToSymbol("variable~"), "VARIABLETILDE")
+        self.assertEqual(nameToSymbol("nvariable~"), "NVARIABLETILDE")
+        self.assertEqual(nameToSymbol("constant~"), "CONSTANTTILDE")
 
     def test_unmapped_character_returns_none(self):
         self.assertIsNone(nameToSymbol("bad\u00e9name"))
@@ -233,13 +238,80 @@ class TestProcessTranspiledLines(unittest.TestCase):
         shell = make_shell()
         lines = [
             ("variable v1", "WV7631 X20000100 X00001090 END", []),
+            ("variable~ nov1", "Wv6E6F7631 X20000110 X00001090 END", []),
             ("16 nvariable nv1", "WV6E7631 X20000120 X00001090 #10 END", []),
             ("symbol BUF_LEN nvariable nv2", "WV6E7632 X20000140 X00001090 ^BUF_LEN END", []),
+            ("16 nvariable~ nonv1", "Wv6E6F6E7631 X20000160 X00001090 #10 END", []),
+            ("symbol BUF_LEN nvariable~ nonv2", "Wv6E6F6E7632 X20000180 X00001090 ^BUF_LEN END", []),
         ]
         out = run_process_lines(shell, lines)
         self.assertIn('VARIABLE "v1", V1\nEND V1\n', out)
+        self.assertIn('NOVAR "nov1", NOV1\nEND NOV1\n', out)
         self.assertIn('NVARIABLE "nv1", NV1, 16\nEND NV1\n', out)
         self.assertIn('NVARIABLE "nv2", NV2, BUF_LEN\nEND NV2\n', out)
+        self.assertIn('NONVAR "nonv1", NONV1, 16\nEND NONV1\n', out)
+        self.assertIn('NONVAR "nonv2", NONV2, BUF_LEN\nEND NONV2\n', out)
+
+    def test_value_and_noval(self):
+        shell = make_shell()
+        lines = [
+            ("255 value v1", "WL7631 X20000100 X000010A0 #FF END", []),
+            ("symbol DEF_V value v2", "WL7632 X20000120 X000010A0 ^DEF_V END", []),
+            ("255 value~ nv1", "Wl6E7631 X20000140 X000010A0 #FF END", []),
+            ("symbol DEF_V value~ nv2", "Wl6E7632 X20000160 X000010A0 ^DEF_V END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('VALUE "v1", V1, 0xFF\nEND V1\n', out)
+        self.assertIn('VALUE "v2", V2, DEF_V\nEND V2\n', out)
+        self.assertIn('NOVAL "nv1", NV1, 0xFF\nEND NV1\n', out)
+        self.assertIn('NOVAL "nv2", NV2, DEF_V\nEND NV2\n', out)
+
+    def test_nocolon(self):
+        shell = make_shell()
+        lines = [
+            (":~ helper", "Ww68656C706572 X20000100 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('NOCOLON "helper", HELPER\n', out)
+        self.assertIn("    .word XT_DUP, XT_EXIT\n", out)
+        self.assertIn("END HELPER\n", out)
+
+    def test_immed_and_noimmed(self):
+        shell = make_shell()
+        lines = [
+            (":immed im1", "WI696D31 X20000100 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+            (":immed~ nim1", "Wi6E696D31 X20000120 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('IMMED "im1", IM1\n', out)
+        self.assertIn("END IM1\n", out)
+        self.assertIn('NOIMMED "nim1", NIM1\n', out)
+        self.assertIn("END NIM1\n", out)
+
+    def test_uvar(self):
+        shell = make_shell()
+        lines = [
+            ("3 user u1", "WU7531 X20000100 X000010C0 #3 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('UVAR "u1", U1, 3\nEND U1\n', out)
+
+    def test_constant_and_nocon(self):
+        shell = make_shell()
+        lines = [
+            ("42 constant c1", "WC6331 X20000100 X20000000 #2A END", []),
+            ("symbol DEF_C constant c2", "WC6332 X20000120 X20000000 ^DEF_C END", []),
+            ("42 constant~ nc1", "Wc6E6331 X20000140 X20000000 #2A END", []),
+            ("symbol DEF_C constant~ nc2", "Wc6E6332 X20000160 X20000000 ^DEF_C END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('CONSTANT "c1", C1, 0x2A\nEND C1\n', out)
+        self.assertIn('CONSTANT "c2", C2, DEF_C\nEND C2\n', out)
+        self.assertIn('NOCON "nc1", NC1, 0x2A\nEND NC1\n', out)
+        self.assertIn('NOCON "nc2", NC2, DEF_C\nEND NC2\n', out)
 
     def test_signature_only_word_comments(self):
         shell = make_shell()

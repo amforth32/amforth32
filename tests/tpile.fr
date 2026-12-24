@@ -5,11 +5,11 @@
 \   All output words used by core/words/tpile.s (emit, type, space, 2x., 8x.,
 \   uhex.) route through the deferred word `emit`.  The helpers below redirect
 \   `emit` into a RAM capture buffer while evaluating Forth snippets under
-\   `tpile+`, then inspect the space-separated token stream using address-
+\   `+tpile`, then inspect the space-separated token stream using address-
 \   independent assertions (comparing XTs against runtime `' <word>` lookups
 \   and checking that branch/label token pairs carry identical addresses).
 
-[defined] tpile+ [if]
+[defined] +tpile [if]
 
 TESTING transpiler state and token capture harness
 
@@ -39,15 +39,15 @@ create tp.xbuf 16 allot
 
 \ Evaluate the Forth source string ( addr u ) with transpiling enabled,
 \ capturing all emitted tokens in tp.buf and returning the `catch` ior
-\ (0 on success).  `tpile-` and the original `emit` XT are always restored,
+\ (0 on success).  `-tpile` and the original `emit` XT are always restored,
 \ even if `evaluate` throws an exception.
 : tp.capture ( addr u -- ior )
     0 tp.len !
     ['] emit defer@ tp.saved-emit !
     ['] tp.emit is emit
-    tpile+
+    +tpile
     ['] evaluate catch
-    tpile-
+    -tpile
     tp.saved-emit @ is emit ;
 
 \ Like tp.capture, but first copies ( addr u ) into tp.src (max 256 bytes)
@@ -117,7 +117,7 @@ create tp.xbuf 16 allot
 
 \ Look up an internal (NOHEADER/NOCOLON/NOCODE) word by name in no-wordlist
 \ and return its XT.  Used to verify tokens like (literal), (?branch), (exit)
-\ while tpile- is in effect (when no-wordlist is not in the active search order).
+\ while -tpile is in effect (when no-wordlist is not in the active search order).
 : tp.noxt ( addr u -- xt )
     no-wordlist search-wordlist drop ;
 
@@ -145,15 +145,15 @@ create tp.xbuf 16 allot
 \ Initial state: tpile is off
 T{ tpile @ -> false }T
 
-\ Verify tpile+ / tpile- lifecycle:
-\   tpile+ switches to RAM, sets cfg-order to order.nonly, clears tpile.data?,
-\   and sets tpile to true; tpile- restores the prior cfg-order and clears tpile.
+\ Verify +tpile / -tpile lifecycle:
+\   +tpile switches to RAM, sets cfg-order to order.nonly, clears tpile.data?,
+\   and sets tpile to true; -tpile restores the prior cfg-order and clears tpile.
 variable tp.saved-ord
 : tp.check-lifecycle ( -- f1 f2 f3 f4 f5 f6 )
     ['] cfg-order defer@ tp.saved-ord !
-    tpile+
+    +tpile
     tpile @  tpile.data? @  memmode  ['] cfg-order defer@ s" order.nonly" find-xt drop =
-    tpile-
+    -tpile
     tpile @  ['] cfg-order defer@ tp.saved-ord @ = ;
 T{ tp.check-lifecycle -> true false false true false true }T
 
@@ -191,7 +191,7 @@ T{ s" END" 6 tp.tok= -> true }T
 \ Noname colon word :~  ("tp2" = 74 70 32)
 T{ s" :~ tp2 1+ ;" tp.capture -> 0 }T
 T{ tp.count -> 6 }T
-T{ s" WN747032" 0 tp.tok= -> true }T
+T{ s" Ww747032" 0 tp.tok= -> true }T
 T{ ' tp2 1 tp.xt= -> true }T
 T{ ' 1+ 3 tp.xt= -> true }T
 T{ s" END" 5 tp.tok= -> true }T
@@ -204,12 +204,28 @@ T{ ' tp3 1 tp.xt= -> true }T
 T{ ' dup 3 tp.xt= -> true }T
 T{ s" END" 5 tp.tok= -> true }T
 
-\ Variable and nvariable ("tpv" = 74 70 76, "tpnv" = 74 70 6E 76)
+\ Noname immediate colon word :immed~  ("tp3n" = 74 70 33 6E)
+T{ s" :immed~ tp3n dup ;" tp.capture -> 0 }T
+T{ tp.count -> 6 }T
+T{ s" Wi7470336E" 0 tp.tok= -> true }T
+T{ ' tp3n 1 tp.xt= -> true }T
+T{ ' dup 3 tp.xt= -> true }T
+T{ s" END" 5 tp.tok= -> true }T
+
+\ Variable, noname variable~ ("tpnov" = 74 70 6E 6F 76), and nvariable ("tpv" = 74 70 76, "tpnv" = 74 70 6E 76)
 T{ s" variable tpv" tp.capture -> 0 }T
 T{ tp.count -> 4 }T
 T{ s" WV747076" 0 tp.tok= -> true }T
 T{ ' tpv 1 tp.xt= -> true }T
 T{ s" END" 3 tp.tok= -> true }T
+
+T{ s" variable~ tpnov" tp.capture -> 0 }T
+T{ tp.count -> 4 }T
+T{ s" Wv74706E6F76" 0 tp.tok= -> true }T
+T{ ' tpnov 1 tp.xt= -> true }T
+T{ s" END" 3 tp.tok= -> true }T
+T{ tpnov @ -> 0 }T
+T{ 42 tpnov !  tpnov @ -> 42 }T
 
 T{ s" 4 nvariable tpnv" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
@@ -217,6 +233,15 @@ T{ s" WV74706E76" 0 tp.tok= -> true }T
 T{ ' tpnv 1 tp.xt= -> true }T
 T{ s" #4" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
+
+\ Noname nvariable~ ("tpnonv" = 74 70 6E 6F 6E 76) -- transpiles to NONVAR (Wv + lit)
+T{ s" 4 nvariable~ tpnonv" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" Wv74706E6F6E76" 0 tp.tok= -> true }T
+T{ ' tpnonv 1 tp.xt= -> true }T
+T{ s" #4" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ 99 tpnonv 3 cells + !  tpnonv 3 cells + @ -> 99 }T
 
 \ Constant ("tpc" = 74 70 63)
 T{ s" 42 constant tpc" tp.capture -> 0 }T
@@ -226,13 +251,32 @@ T{ ' tpc 1 tp.xt= -> true }T
 T{ s" #2A" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 
-\ Value ("tpu" = 74 70 75) -- flag.init must be masked off to produce WU
+\ Noname constant~ ("tpnc" = 74 70 6E 63) -- transpiles to NOCON (Wc)
+T{ s" 42 constant~ tpnc" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" Wc74706E63" 0 tp.tok= -> true }T
+T{ ' tpnc 1 tp.xt= -> true }T
+T{ s" #2A" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ tpnc -> 42 }T
+
+\ Value ("tpu" = 74 70 75) -- flag.init must be masked off to produce WL
 T{ s" 255 value tpu" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
-T{ s" WU747075" 0 tp.tok= -> true }T
+T{ s" WL747075" 0 tp.tok= -> true }T
 T{ ' tpu 1 tp.xt= -> true }T
 T{ s" #FF" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
+
+\ Noname value value~ ("tpnu" = 74 70 6E 75) -- transpiles to NOVAL (Wl)
+T{ s" 255 value~ tpnu" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" Wl74706E75" 0 tp.tok= -> true }T
+T{ ' tpnu 1 tp.xt= -> true }T
+T{ s" #FF" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ tpnu -> 255 }T
+T{ 10 to tpnu  tpnu -> 10 }T
 
 \ Defer ("tpf" = 74 70 66)
 T{ s" defer tpf" tp.capture -> 0 }T
@@ -263,7 +307,7 @@ T{ s" tpile.tos.symbol?" tp.noxt execute -> false }T
 \ User variable ("tpr" = 74 70 72)
 T{ s" 3 user tpr" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
-T{ s" WR747072" 0 tp.tok= -> true }T
+T{ s" WU747072" 0 tp.tok= -> true }T
 T{ ' tpr 1 tp.xt= -> true }T
 T{ s" #3" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
@@ -350,16 +394,25 @@ T{ tp.check-symoff -> 0 0 true -1000 }T
 : tp.off-ior ( addr u -- ior )  tp.cap-off dup if nip nip then ;
 T{ s" symbol SYM_C constant tpoffc" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
+T{ s" symbol SYM_C constant~ tpoffnc" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
 T{ s" symbol SYM_C value tpoffv" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
+T{ s" symbol SYM_C value~ tpoffnv" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
 T{ s" symbol SYM_C nvariable tpoffn" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
+T{ s" symbol SYM_C nvariable~ tpoffnn" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
 T{ s" 5 constant tpoffk" tp.off-ior -> 0 }T
 T{ tpoffk -> 5 }T
 \ refused before the header: no half-built word is left
 T{ s" tpoffc" find-xt -> 0 }T
+T{ s" tpoffnc" find-xt -> 0 }T
 T{ s" tpoffv" find-xt -> 0 }T
+T{ s" tpoffnv" find-xt -> 0 }T
 T{ s" tpoffn" find-xt -> 0 }T
+T{ s" tpoffnn" find-xt -> 0 }T
 T{ s" symbol XT_LATER xdefer tpoffx" tp.off-ior -> 0 }T
 T{ ' tpoffx defer@ -> 0 }T
 T{ tp.symflag -> false }T
@@ -370,11 +423,26 @@ T{ s" ^SYM_C" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 T{ tpcsym -> 0 }T
 
+T{ s" symbol SYM_C constant~ tpncsym" tp.capture -> 0 }T
+T{ s" ^SYM_C" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ tpncsym -> 0 }T
+
 T{ s" symbol SYM_V value tpusym" tp.capture -> 0 }T
 T{ s" ^SYM_V" 3 tp.tok= -> true }T
 T{ tpusym -> 0 }T
 
+T{ s" symbol SYM_V value~ tpnusym" tp.capture -> 0 }T
+T{ s" ^SYM_V" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ tpnusym -> 0 }T
+
 T{ s" symbol SYM_N nvariable tpnvsym" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" ^SYM_N" 3 tp.tok= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+
+T{ s" symbol SYM_N nvariable~ tpnonvsym" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
 T{ s" ^SYM_N" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
