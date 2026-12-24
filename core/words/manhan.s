@@ -1,4 +1,4 @@
-# transpiling core/src/manhan.f on 2026/12/23 23:10:56
+# transpiling core/src/manhan.f on 2026/12/23 23:47:26
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # manhan: the Tower of Hanoi and a rolling Mandelbrot as two tasks on the
@@ -18,7 +18,8 @@
 #
 # usage:  manhan        start; the prompt carries on on the right
 # manhan.stop   stop both tasks, the prompt gets the whole screen
-# manhan2       built with HARTN > 1: the same, the Mandelbrot on hart 1
+# manhan2       built with HARTN > 1: the same, and hart 1 ready to take
+# the Mandelbrot over: 2 -task 1 +hart; back: 1 -hart 2 +task
 # manhan2.stop  stop manhan2
 # clear         clear the right half (the whole screen without manhan)
 #
@@ -686,9 +687,9 @@ END MANDELDOTTOP
 CONSTANT "mandel.dy", MANDELDOTDY, 0x134
 END MANDELDOTDY
 # ================================================================================
-# #40 value mandel.pace
+# #100 value mandel.pace
 # ================================================================================
-VALUE "mandel.pace", MANDELDOTPACE, 0x28
+VALUE "mandel.pace", MANDELDOTPACE, 0x64
 /*
    ms after each row; 0 to mandel.pace runs the Mandelbrot flat out
 */
@@ -1203,6 +1204,16 @@ NOCOLON "manhan.finish", MANHANDOTFINISH /* ( -- ) the prompt gets the whole scr
     .word XT_MANHANDOTMARGINSDOTOFF, XT_MANHANDOTREGIONDOTOFF, XT_MANHANDOTCURSORDOTON, XT_MANHANDOTPAGE, XT_EXIT
 END MANHANDOTFINISH
 
+# ================================================================================
+# :~ manhan.task2 \# ( -- ) the Mandelbrot as task 2
+# ================================================================================
+NOCOLON "manhan.task2", MANHANDOTTASK2 /* ( -- ) the Mandelbrot as task 2 */
+    # ['] manhan.mandel 2 task!
+    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_TWO, XT_TASKBANG
+    # 2 +task ;
+    .word XT_TWO, XT_PLUSTASK, XT_EXIT
+END MANHANDOTTASK2
+
 # ===================================================================================
 # : manhan \# ( -- ) Hanoi and a Mandelbrot on the left half, the prompt on the right
 # ===================================================================================
@@ -1211,10 +1222,8 @@ COLON "manhan", MANHAN /* ( -- ) Hanoi and a Mandelbrot on the left half, the pr
     .word XT_MANHANDOTBEGIN
     # manhan.task1
     .word XT_MANHANDOTTASK1
-    # ['] manhan.mandel 2 task!
-    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_TWO, XT_TASKBANG
-    # 2 +task
-    .word XT_TWO, XT_PLUSTASK
+    # manhan.task2
+    .word XT_MANHANDOTTASK2
     # manhan.end ;
     .word XT_MANHANDOTEND, XT_EXIT
 END MANHAN
@@ -1257,19 +1266,28 @@ NOCOLON "manhan.none", MANHANDOTNONE /* ( -- ) for hart.call: back at once */
 END MANHANDOTNONE
 
 # ================================================================================
-# : manhan2 \# ( -- ) as manhan, with the Mandelbrot on hart 1
+# : manhan2 \# ( -- ) as manhan, and hart 1 ready to take the Mandelbrot over
 # ================================================================================
-COLON "manhan2", MANHAN2 /* ( -- ) as manhan, with the Mandelbrot on hart 1 */
+COLON "manhan2", MANHAN2 /* ( -- ) as manhan, and hart 1 ready to take the Mandelbrot over */
+/*
+   hart 1 is stopped (-hart, after multi) before it has the job, so only
+   task 2 draws; 2 -task 1 +hart moves the Mandelbrot to hart 1, 1 -hart
+   2 +task back. Both run manhan.mandel on the same variables, one at a time.
+*/
     # manhan.begin
     .word XT_MANHANDOTBEGIN
     # manhan.hart
     .word XT_MANHANDOTHART
-    # ['] manhan.mandel 1 hart.send
-    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_ONE, XT_HARTSEND
     # manhan.task1
     .word XT_MANHANDOTTASK1
-    # manhan.end ;
-    .word XT_MANHANDOTEND, XT_EXIT
+    # manhan.task2
+    .word XT_MANHANDOTTASK2
+    # manhan.end
+    .word XT_MANHANDOTEND
+    # 1 -hart
+    .word XT_ONE, XT_MINUSHART
+    # ['] manhan.mandel 1 hart.send ;
+    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_ONE, XT_HARTSEND, XT_EXIT
 END MANHAN2
 
 # ================================================================================
@@ -1277,10 +1295,15 @@ END MANHAN2
 # ================================================================================
 COLON "manhan2.stop", MANHAN2DOTSTOP /* ( -- ) stop manhan2, the prompt gets the whole screen back */
 /*
-   hart.call returns only once hart 1 has left manhan.mandel
+   +hart lets hart 1 see manhan.run is off; hart.call returns once it has
+   left manhan.mandel
 */
     # false manhan.run !
     .word XT_FALSE, XT_MANHANDOTRUN, XT_STORE
+    # 2 -task
+    .word XT_TWO, XT_MINUSTASK
+    # 1 +hart
+    .word XT_ONE, XT_PLUSHART
     # ['] manhan.none 1 hart.call
     .word XT_DOXLITERAL, XT_MANHANDOTNONE, XT_ONE, XT_HARTCALL
     # single

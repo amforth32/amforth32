@@ -16,7 +16,8 @@
 \
 \ usage:  manhan        start; the prompt carries on on the right
 \         manhan.stop   stop both tasks, the prompt gets the whole screen
-\         manhan2       built with HARTN > 1: the same, the Mandelbrot on hart 1
+\         manhan2       built with HARTN > 1: the same, and hart 1 ready to take
+\                       the Mandelbrot over: 2 -task 1 +hart; back: 1 -hart 2 +task
 \         manhan2.stop  stop manhan2
 \         clear         clear the right half (the whole screen without manhan)
 \
@@ -273,7 +274,7 @@ variable hanoi.row
 #-4915 constant mandel.top
 #308 constant mandel.dy
 \ ms after each row; 0 to mandel.pace runs the Mandelbrot flat out
-#40 value mandel.pace
+#100 value mandel.pace
 
 :~ mandel.x \# ( u-col -- n-x ) a column's real part, -2.2 to 0.77
     mandel.dx * mandel.left + ;
@@ -472,11 +473,14 @@ variable manhan.op.row
     ['] serial-emit-pause to emit
     manhan.margins.off manhan.region.off manhan.cursor.on manhan.page ;
 
+:~ manhan.task2 \# ( -- ) the Mandelbrot as task 2
+    ['] manhan.mandel 2 task!
+    2 +task ;
+
 : manhan \# ( -- ) Hanoi and a Mandelbrot on the left half, the prompt on the right
     manhan.begin
     manhan.task1
-    ['] manhan.mandel 2 task!
-    2 +task
+    manhan.task2
     manhan.end ;
 
 : manhan.stop \# ( -- ) stop manhan, the prompt gets the whole screen back
@@ -496,16 +500,24 @@ variable manhan.op.row
 :~ manhan.none \# ( -- ) for hart.call: back at once
     ;
 
-: manhan2 \# ( -- ) as manhan, with the Mandelbrot on hart 1
+\ hart 1 is stopped (-hart, after multi) before it has the job, so only
+\ task 2 draws; 2 -task 1 +hart moves the Mandelbrot to hart 1, 1 -hart
+\ 2 +task back. Both run manhan.mandel on the same variables, one at a time.
+: manhan2 \# ( -- ) as manhan, and hart 1 ready to take the Mandelbrot over
     manhan.begin
     manhan.hart
-    ['] manhan.mandel 1 hart.send
     manhan.task1
-    manhan.end ;
+    manhan.task2
+    manhan.end
+    1 -hart
+    ['] manhan.mandel 1 hart.send ;
 
-\ hart.call returns only once hart 1 has left manhan.mandel
+\ +hart lets hart 1 see manhan.run is off; hart.call returns once it has
+\ left manhan.mandel
 : manhan2.stop \# ( -- ) stop manhan2, the prompt gets the whole screen back
     false manhan.run !
+    2 -task
+    1 +hart
     ['] manhan.none 1 hart.call
     single
     1 -task
