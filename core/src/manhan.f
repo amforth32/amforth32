@@ -18,7 +18,9 @@
 \         manhan.stop   stop both tasks, the prompt gets the whole screen
 \         manhan2       built with HARTN > 1: the same, and hart 1 ready to take
 \                       the Mandelbrot over: 2 -task 1 +hart; back: 1 -hart 2 +task
-\         manhan2.stop  stop manhan2
+\         manhan2.stop  stop manhan2 (or manhan3)
+\         manhan3       built with HARTN > 1: the same, step by step, played
+\                       (rv/mcu/qemu/play.md)
 \         clear         clear the right half (the whole screen without manhan)
 \
 \ The tasks' emit, manhan.emit, does not pause, so they switch only in ms:
@@ -98,24 +100,54 @@
 :~ manhan.cursor.on \# ( -- ) show the cursor
     #25 [char] h manhan.mode ;
 
-\ the screen lock: one burst at a time
+:~ manhan.cursor.shape \# ( u-shape -- ) 2 a steady block, 0 the terminal's own
+    manhan.csi manhan.n bl manhan.emit [char] q manhan.emit ;
+
+\ the screen
+
+#170 constant manhan.width
+#40 constant manhan.bottom
+#81 constant manhan.split
+#13 constant manhan.mandel.top
+6 constant manhan.disks
+
+\ the operator's box: its own cursor, from 1
+
+variable manhan.op.col
+variable manhan.op.row
+
+:~ manhan.op.left \# ( -- u-col ) the box's first column
+    manhan.split 1+ ;
+
+:~ manhan.op.place \# ( -- ) the cursor to the operator's place
+    manhan.op.col @ 1- manhan.op.row @ 1- manhan.at ;
+
+\ the screen lock: one burst at a time. The terminal has one cursor and
+\ every burst moves it: hidden for the burst, then back where the operator
+\ types, shown, a steady block.
 
 variable manhan.held
 variable manhan.run
 
 { .if HARTN > 1 }
-:~ manhan.lock \# ( -- ) take the screen for one burst
+:~ manhan.take \# ( -- ) take the screen
     manhan.held hart.lock ;
 
-:~ manhan.unlock \# ( -- ) give the screen back
+:~ manhan.give \# ( -- ) give the screen back
     manhan.held hart.unlock ;
 { .else }
-:~ manhan.lock \# ( -- ) one hart: tasks that do not pause in a burst need no lock
+:~ manhan.take \# ( -- ) one hart: tasks that do not pause in a burst need no lock
     ;
 
-:~ manhan.unlock \# ( -- ) one hart: nothing to give back
+:~ manhan.give \# ( -- ) one hart: nothing to give back
     ;
 { .endif }
+
+:~ manhan.lock \# ( -- ) take the screen for one burst, the cursor hidden
+    manhan.take manhan.cursor.off ;
+
+:~ manhan.unlock \# ( -- ) cursor shown at the operator's place; the screen given back
+    manhan.op.place manhan.cursor.on manhan.give ;
 
 \ Hanoi: pegs 0 1 2, a disk's height 0 is the bottom one
 
@@ -337,14 +369,6 @@ variable mandel.last
     mandel.cols 0 ?do mandel.buf i + c@ mandel.paint loop
     manhan.normal cr ;
 
-\ the screen
-
-#170 constant manhan.width
-#40 constant manhan.bottom
-#81 constant manhan.split
-#13 constant manhan.mandel.top
-6 constant manhan.disks
-
 :~ manhan.divider \# ( -- ) the line between the halves
     manhan.bottom 0 ?do
         manhan.split 1- i manhan.at [char] | manhan.emit
@@ -384,20 +408,9 @@ variable mandel.last
         1 mandel.shift +!
     repeat ;
 
-\ the operator's box: its own cursor, from 1
-
-variable manhan.op.col
-variable manhan.op.row
-
-:~ manhan.op.left \# ( -- u-col ) the box's first column
-    manhan.split 1+ ;
-
 :~ manhan.op.box \# ( -- ) margins and rows of the operator
     manhan.op.left manhan.width manhan.margins
     1 manhan.bottom manhan.region ;
-
-:~ manhan.op.place \# ( -- ) the cursor to the operator's place
-    manhan.op.col @ 1- manhan.op.row @ 1- manhan.at ;
 
 :~ manhan.op.cr \# ( -- ) back to the box's first column
     manhan.op.left manhan.op.col ! ;
@@ -452,8 +465,10 @@ variable manhan.op.row
 
 \ start and stop, run by the operator
 
-:~ manhan.screen \# ( -- ) clear, margins on, cursor off, the divider
-    manhan.page manhan.margins.on manhan.cursor.off manhan.divider ;
+:~ manhan.screen \# ( -- ) clear, margins on, cursor off and a block, the divider
+    manhan.page manhan.margins.on
+    manhan.cursor.off 2 manhan.cursor.shape
+    manhan.divider ;
 
 :~ manhan.begin \# ( -- ) the screen and the operator's box, before the drawing starts
     single
@@ -471,7 +486,9 @@ variable manhan.op.row
 
 :~ manhan.finish \# ( -- ) the prompt gets the whole screen back
     ['] serial-emit-pause to emit
-    manhan.margins.off manhan.region.off manhan.cursor.on manhan.page ;
+    manhan.margins.off manhan.region.off
+    0 manhan.cursor.shape manhan.cursor.on
+    manhan.page ;
 
 :~ manhan.task2 \# ( -- ) the Mandelbrot as task 2
     ['] manhan.mandel 2 task!
@@ -514,12 +531,83 @@ variable manhan.op.row
 
 \ +hart lets hart 1 see manhan.run is off; hart.call returns once it has
 \ left manhan.mandel
-: manhan2.stop \# ( -- ) stop manhan2, the prompt gets the whole screen back
+: manhan2.stop \# ( -- ) stop manhan2 or manhan3, the prompt gets the screen back
     false manhan.run !
+    hart.unpark
     2 -task
     1 +hart
     ['] manhan.none 1 hart.call
     single
     1 -task
     manhan.finish ;
+
+\ manhan3: the demo played, a step at a time (rv/mcu/qemu/play.md)
+
+#80 constant manhan.key.ms
+
+:~ manhan.label \# ( s-text u-row -- ) a zone's label at column 1 of row u-row, from 1
+    manhan.lock
+    0 swap 1- manhan.at
+    bounds ?do i c@ manhan.emit loop
+    manhan.unlock ;
+
+:~ manhan.labels \# ( -- ) the labels of the two zones on the left
+    s" task 1: Hanoi" 1 manhan.label
+    s" task 2 or hart 1: Mandelbrot" manhan.mandel.top 1- manhan.label ;
+
+:~ manhan.typed \# ( s-line -- ) a line typed out, a key every manhan.key.ms
+    bounds ?do i c@ emit manhan.key.ms ms loop ;
+
+\ a throw is shown and the play goes on
+:~ manhan.say \# ( s-line -- ) type a line at the prompt, then run it
+    ." > " 2dup manhan.typed cr
+    ['] evaluate catch ?dup if ." error " . cr exit then
+    ."  ok" cr ;
+
+:~ manhan.act1 \# ( -- ) the start: only the operator runs
+    s" show +" manhan.say
+    s" #1000 ms" manhan.say
+    s" show.tasks" manhan.say
+    s" #1000 ms" manhan.say ;
+
+:~ manhan.act2 \# ( -- ) Hanoi, then the Mandelbrot, as tasks on hart 0
+    s" 1 +task" manhan.say
+    s" #2000 ms" manhan.say
+    s" show +" manhan.say
+    s" #1000 ms" manhan.say
+    s" 2 +task" manhan.say
+    s" #2000 ms" manhan.say
+    s" show +" manhan.say ;
+
+:~ manhan.act3 \# ( -- ) the Mandelbrot flat out: hart 0 is shared
+    s" 0 to mandel.pace" manhan.say
+    s" show +" manhan.say ;
+
+:~ manhan.act4 \# ( -- ) the Mandelbrot moves to hart 1
+    s" 2 -task" manhan.say
+    s" #1000 ms" manhan.say
+    s" show.harts" manhan.say
+    s" ' manhan.mandel 1 hart.send  hart.unpark  1 +hart" manhan.say
+    s" show -" manhan.say
+    s" show -" manhan.say
+    s" show -" manhan.say
+    s" show -" manhan.say
+    s" show -" manhan.say
+    s" show.harts" manhan.say ;
+
+:~ manhan.ready3 \# ( -- ) three zones, tasks 1 and 2 loaded, hart 1 stopped and parked
+    manhan.begin
+    #100 to mandel.pace
+    manhan.labels
+    ['] manhan.hanoi 1 task!
+    ['] manhan.mandel 2 task!
+    manhan.hart
+    manhan.end
+    1 -hart
+    hart.park ;
+
+: manhan3 \# ( -- ) the manhan2 demo, a step at a time, played; manhan2.stop ends it
+    manhan.ready3
+    ." task 0: the operator" cr
+    manhan.act1 manhan.act2 manhan.act3 manhan.act4 ;
 { .endif }
