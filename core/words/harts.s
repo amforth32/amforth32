@@ -1,4 +1,4 @@
-# transpiling core/src/harts.f on 2026/12/23 23:07:24
+# transpiling core/src/harts.f on 2026/12/23 23:44:36
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # harts.f: show.harts, a line for each hart. Built with HARTN > 1:
@@ -6,6 +6,9 @@
 # hart.s. The fields are the hart block's (core/config.inc HART_...).
 # $4A is J and $49 is I: amforth-shell lowercases [char] J and [char] I
 # (snag 90).
+# -hart +hart stop and start a hart as -task +task do a task: it stops at
+# its next pause (mtpause), so never inside a lock, in whichever task of
+# its ring gets there first. Needs multi: under single pause does nothing.
 
 # ================================================================================
 # :~ hart.field \# ( u-hart u-offset -- a-field ) a field of a hart's block
@@ -26,22 +29,25 @@ NOCOLON "hart.running", HARTDOTRUNNING /* ( u-hart -- c-state ) J running a job,
 END HARTDOTRUNNING
 
 # ================================================================================
-# :~ hart.state \# ( u-hart -- c-state ) O P J F I or - , see show.harts
+# :~ hart.state \# ( u-hart -- c-state ) O P S J F I or - , see show.harts
 # ================================================================================
-NOCOLON "hart.state", HARTDOTSTATE /* ( u-hart -- c-state ) O P J F I or - , see show.harts */
+NOCOLON "hart.state", HARTDOTSTATE /* ( u-hart -- c-state ) O P S J F I or - , see show.harts */
     # dup 0= if drop [char] O exit then
     .word XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_DOLITERAL, 0x4F, XT_FINISH
 1:
     # dup symbol HART_PARKED hart.field @ if drop [char] P exit then
     .word XT_DUP, XT_DOLITERAL, HART_PARKED, XT_HARTDOTFIELD, XT_FETCH, XT_DOCONDBRANCH, 2f, XT_DROP, XT_DOLITERAL, 0x50, XT_FINISH
 2:
-    # dup symbol HART_FORTH hart.field @ if hart.running exit then
-    .word XT_DUP, XT_DOLITERAL, HART_FORTH, XT_HARTDOTFIELD, XT_FETCH, XT_DOCONDBRANCH, 3f, XT_HARTDOTRUNNING, XT_FINISH
+    # dup symbol HART_STOPPED hart.field @ if drop [char] S exit then
+    .word XT_DUP, XT_DOLITERAL, HART_STOPPED, XT_HARTDOTFIELD, XT_FETCH, XT_DOCONDBRANCH, 3f, XT_DROP, XT_DOLITERAL, 0x53, XT_FINISH
 3:
+    # dup symbol HART_FORTH hart.field @ if hart.running exit then
+    .word XT_DUP, XT_DOLITERAL, HART_FORTH, XT_HARTDOTFIELD, XT_FETCH, XT_DOCONDBRANCH, 4f, XT_HARTDOTRUNNING, XT_FINISH
+4:
     # symbol HART_STARTED hart.field @ if $49 else [char] - then ;
-    .word XT_DOLITERAL, HART_STARTED, XT_HARTDOTFIELD, XT_FETCH, XT_DOCONDBRANCH, 4f, XT_DOLITERAL, 0x49, XT_DOBRANCH, 5f
-4:  .word XT_DOLITERAL, 0x2D
-5:  .word XT_EXIT
+    .word XT_DOLITERAL, HART_STARTED, XT_HARTDOTFIELD, XT_FETCH, XT_DOCONDBRANCH, 5f, XT_DOLITERAL, 0x49, XT_DOBRANCH, 6f
+5:  .word XT_DOLITERAL, 0x2D
+6:  .word XT_EXIT
 END HARTDOTSTATE
 
 # ================================================================================
@@ -93,8 +99,11 @@ END HARTDOTSHOW
 # : show.harts \# ( -- ) a line for each hart: state, inbox, last throw, job
 # ================================================================================
 COLON "show.harts", SHOWDOTHARTS /* ( -- ) a line for each hart: state, inbox, last throw, job */
-    # s" state: O operator, J job, F waiting, P parked, I started, - not started" type cr
-    STRING "state: O operator, J job, F waiting, P parked, I started, - not started"
+    # s" state: O operator, J job, F waiting, S stopped, P parked," type
+    STRING "state: O operator, J job, F waiting, S stopped, P parked,"
+    .word XT_TYPE
+    # s"  I started, - not started" type cr
+    STRING " I started, - not started"
     .word XT_TYPE, XT_CR
     # s" H BLOCK... S MAIL ERR JOB" type cr
     STRING "H BLOCK... S MAIL ERR JOB"
@@ -104,3 +113,75 @@ COLON "show.harts", SHOWDOTHARTS /* ( -- ) a line for each hart: state, inbox, l
 2:  .word XT_I, XT_HARTDOTSHOW, XT_DOLOOP, 2b
 1:  .word XT_EXIT
 END SHOWDOTHARTS
+
+# -hart and +hart
+
+# ================================================================================
+# #1000 constant hart.stop.ms
+# ================================================================================
+CONSTANT "hart.stop.ms", HARTDOTSTOPDOTMS, 0x3E8
+END HARTDOTSTOPDOTMS
+
+# ================================================================================
+# :~ hart.other \# ( u-hart -- u-hart ) a hart above 0, or throw
+# ================================================================================
+NOCOLON "hart.other", HARTDOTOTHER /* ( u-hart -- u-hart ) a hart above 0, or throw */
+    # dup 1 symbol HARTN within 0= if symbol EARGN throw then ;
+    .word XT_DUP, XT_ONE, XT_DOLITERAL, HARTN, XT_WITHIN, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EARGN, XT_THROW
+1:  .word XT_EXIT
+END HARTDOTOTHER
+
+# ================================================================================
+# :~ hart.stopped? \# ( u-hart -- f-stopped ) has it stopped at a pause
+# ================================================================================
+NOCOLON "hart.stopped?", HARTDOTSTOPPEDQ /* ( u-hart -- f-stopped ) has it stopped at a pause */
+    # symbol HART_STOPPED hart.field @ 0<> ;
+    .word XT_DOLITERAL, HART_STOPPED, XT_HARTDOTFIELD, XT_FETCH, XT_NOTZEROEQUAL, XT_EXIT
+END HARTDOTSTOPPEDQ
+
+# ==================================================================================
+# :~ hart.wait \# ( u-hart -- f-stopped ) wait, hart.stop.ms at most, for it to stop
+# ==================================================================================
+NOCOLON "hart.wait", HARTDOTWAIT /* ( u-hart -- f-stopped ) wait, hart.stop.ms at most, for it to stop */
+    # hart.stop.ms 0 ?do
+    .word XT_HARTDOTSTOPDOTMS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2:
+        # dup hart.stopped? if drop true unloop exit then
+        .word XT_DUP, XT_HARTDOTSTOPPEDQ, XT_DOCONDBRANCH, 3f, XT_DROP, XT_TRUE, XT_UNLOOP, XT_FINISH
+3:
+        # 1 ms
+        .word XT_ONE, XT_MS
+    # loop
+    .word XT_DOLOOP, 2b
+1:
+    # hart.stopped? ;
+    .word XT_HARTDOTSTOPPEDQ, XT_EXIT
+END HARTDOTWAIT
+
+# ================================================================================
+# : -hart \# ( u-hart -- ) stop hart u at its next pause, as -task; needs multi
+# ================================================================================
+COLON "-hart", MINUSHART /* ( u-hart -- ) stop hart u at its next pause, as -task; needs multi */
+    # hart.other
+    .word XT_HARTDOTOTHER
+    # ['] pause defer@ ['] nop = if symbol EUNSUP throw then
+    .word XT_DOXLITERAL, XT_PAUSE, XT_DEFER_FETCH, XT_DOXLITERAL, XT_NOP, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EUNSUP, XT_THROW
+1:
+    # true over symbol HART_STOP hart.field !
+    .word XT_TRUE, XT_OVER, XT_DOLITERAL, HART_STOP, XT_HARTDOTFIELD, XT_STORE
+    # dup hart.wait if drop exit then
+    .word XT_DUP, XT_HARTDOTWAIT, XT_DOCONDBRANCH, 2f, XT_DROP, XT_FINISH
+2:
+    # false swap symbol HART_STOP hart.field !  \ it never paused: not stopped
+    .word XT_FALSE, XT_SWAP, XT_DOLITERAL, HART_STOP, XT_HARTDOTFIELD, XT_STORE
+    # symbol EUNSUP throw ;
+    .word XT_DOLITERAL, EUNSUP, XT_THROW, XT_EXIT
+END MINUSHART
+
+# ================================================================================
+# : +hart \# ( u-hart -- ) let hart u go on after -hart, as +task
+# ================================================================================
+COLON "+hart", PLUSHART /* ( u-hart -- ) let hart u go on after -hart, as +task */
+    # hart.other false swap symbol HART_STOP hart.field ! ;
+    .word XT_HARTDOTOTHER, XT_FALSE, XT_SWAP, XT_DOLITERAL, HART_STOP, XT_HARTDOTFIELD, XT_STORE, XT_EXIT
+END PLUSHART

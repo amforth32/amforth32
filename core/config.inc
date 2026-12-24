@@ -125,6 +125,8 @@
 .equ HART_CALL_DONE    , 25 * cellsize /* hart.call: true once it has run */
 .equ HART_CALL_ERROR   , 26 * cellsize /* hart.call: its throw, 0 = none */
 .equ HART_JOB          , 27 * cellsize /* hart.serve: the xt it runs, 0 = none */
+.equ HART_STOP         , 28 * cellsize /* -hart: true asks it to stop at a pause */
+.equ HART_STOPPED      , 29 * cellsize /* mtpause: true while it is stopped */
 .equ hart_size         , 32 * cellsize /* room for the fields still to come */
 
 # Feature flags

@@ -186,3 +186,20 @@ T{ -1 h.stop !  ' h.busy 1 h.job h.until  1 h.job @ -> -1 0 }T
     ['] emit >body @ Udefer@ >r  ['] drop to emit
     catch  r> to emit ;
 T{ ' show.harts h.quiet -> 0 }T
+
+\ -hart +hart: hart 1 stops at its next pause, as -task; needs multi
+: h.stopped ( u-hart -- a-flag ) hart@ #29 cells + ;
+variable h.ticks
+: h.ticker ( -- ) begin 1 h.ticks +! pause h.stop @ until ;
+: h.frozen ( -- f-still ) h.ticks @ #100000 0 do loop h.ticks @ = ;
+T{ 0 ' -hart h.try -> #-24 }T
+T{ #99 ' +hart h.try -> #-24 }T
+T{ single 1 ' -hart h.try -> #-21 }T
+T{ 0 h.ticks !  0 h.stop !  ' h.ticker 1 hart.send  0 h.ticks h.until -> -1 }T
+T{ multi 1 -hart  1 h.stopped @  h.frozen  single -> -1 -1 }T
+T{ multi 1 +hart  h.ticks @ h.ticks h.until  1 h.stopped @  single -> -1 0 }T
+T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
+\ a job that never pauses: -hart gives up after hart.stop.ms, not stopped
+T{ 0 h.spin !  0 h.stop !  ' h.busy 1 hart.send  0 h.spin h.until -> -1 }T
+T{ multi 1 ' -hart h.try  single  1 h.stopped @ -> #-21 0 }T
+T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T

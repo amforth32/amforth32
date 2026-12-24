@@ -149,6 +149,24 @@ NOCODE "mtpause", MTPAUSE
     lw      t1, 0(t0)
     bnez    t1, MTPAUSE_done
 
+.if HARTN > 1
+    /* -hart: this hart stops here, at a pause, until +hart; in whichever
+       task of its ring gets here first, the others being at their own
+       pauses. Not HART_PARKED: that says "in RAM, for a flash write", and
+       this loop is not. Interrupts stay on, so hart.park still parks it. */
+    csrr    t0, mscratch
+    lw      t1, HART_STOP(t0)
+    beqz    t1, MTPAUSE_go
+    fence   rw, rw
+    li      t1, -1
+    sw      t1, HART_STOPPED(t0)
+1:  lw      t1, HART_STOP(t0)
+    bnez    t1, 1b
+    fence   rw, rw
+    sw      zero, HART_STOPPED(t0)
+MTPAUSE_go:
+.endif
+
     lw      t0, USER_LINK(s6)
     beq     t0, s6, MTPAUSE_done /* sole task in ring, no switch */
 
