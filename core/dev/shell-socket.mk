@@ -74,3 +74,45 @@ test-transpiler:
 		$(if $(VERBOSE),--verbose,) \
 		$(if $(NO_ASSEMBLE),,--as "$(AS)" --asflags "$(ASFLAGS)" --includes "$(INCLUDES)") \
 		-- $(QEMU) $(QEMU_ARGS)
+
+# core/src/<t>.tpf -> core/words/<t>.s for each name in TPF (core/dev/Makefile),
+# in order, in ONE shell session: the transpiler keeps the names of the words
+# it transpiles for the session, so a later file can use an earlier one's words.
+TP_DIR ?= build/transpile
+TP_TIMEOUT ?= 900s
+TP_PAIRS = $(foreach t,$(TPF),--transpile $(AMFORTH)/core/src/$(t).tpf --to $(1)/$(t).s)
+# the header line "# transpiling <source> on <date> <time>" changes on every run
+TP_STRIP = sed -e '/^\# transpiling .* on [0-9/]* [0-9:]*$$/d'
+TP_RUN = @set -e; \
+	test -f build/amforth.elf && test -f build/amforth.sym || \
+		{ echo "missing build/amforth.elf or build/amforth.sym: run make all first" >&2; exit 1; }; \
+	cleanup() { status=$$?; trap - EXIT; if kill -0 "$$qemu_pid" 2>/dev/null; then kill "$$qemu_pid" 2>/dev/null || true; fi; wait "$$qemu_pid" 2>/dev/null || true; exit "$$status"; }; \
+	trap cleanup EXIT; \
+	trap 'exit 129' HUP; \
+	trap 'exit 130' INT; \
+	trap 'exit 143' TERM; \
+	mkdir -p $(TP_DIR); \
+	$(QEMU_SOCKET) $(QEMU_ARGS) & qemu_pid=$$!; \
+	sleep 0.5; \
+	kill -0 "$$qemu_pid"; \
+	timeout $(TP_TIMEOUT) $(AMSHELL_SOCKET) $(call TP_PAIRS,$(1)) > $(TP_DIR)/shell.log 2>&1 || \
+		{ echo "transpile: the shell failed, see $(TP_DIR)/shell.log" >&2; exit 1; }
+.PHONY: transpile transpile-check
+
+## Transpile every core/src/*.tpf in TPF into core/words/*.s (one shell session)
+transpile:
+	$(call TP_RUN,$(AMFORTH)/core/words)
+	@echo "transpile: $(words $(TPF)) files into core/words: $(TPF)"
+
+## Transpile into $(TP_DIR) and compare with core/words (header and whitespace ignored)
+transpile-check:
+	$(call TP_RUN,$(TP_DIR))
+	@fail=0; for t in $(TPF); do \
+		$(TP_STRIP) $(TP_DIR)/$$t.s > $(TP_DIR)/$$t.new; \
+		$(TP_STRIP) $(AMFORTH)/core/words/$$t.s > $(TP_DIR)/$$t.old; \
+		if diff -b -B -q $(TP_DIR)/$$t.old $(TP_DIR)/$$t.new > /dev/null; \
+		then echo "  $$t.s: same"; \
+		else echo "  $$t.s: DIFFERS (diff -b -B $(TP_DIR)/$$t.old $(TP_DIR)/$$t.new)"; fail=1; fi; \
+	done; \
+	if [ $$fail -eq 0 ]; then echo "transpile-check: PASS ($(words $(TPF)) files)"; \
+	else echo "transpile-check: FAIL" >&2; exit 1; fi

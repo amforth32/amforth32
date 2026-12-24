@@ -15,4 +15,8 @@
 .endif
 
 .include "words/manhan.s"    # core/src/manhan.f transpiled: manhan, Hanoi and a Mandelbrot
-.include "words/hist.s"      # core/src/hist.f transpiled: +hist, line editing and history
+
+# prompt line editing and history, transpiled from core/src/hist.tpf
+.if WANT_HIST == YES
+.include "words/hist.s"
+.endif

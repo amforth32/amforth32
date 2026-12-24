@@ -1,9 +1,13 @@
-# transpiling core/src/hist.f on 2026/12/23 21:00:05
+# transpiling core/src/hist.tpf on 2026/12/24 20:01:00
 
-# hist.f: line editing and history for the Forth prompt, in any VT100
-# terminal (screen, minicom, picocom). Needs nothing but the core.
+# SPDX-License-Identifier: GPL-3.0-only
+# core/src/hist.tpf: line editing and history for the Forth prompt, in any
+# VT100 terminal (screen, minicom, picocom). Needs nothing but the core.
+# Transpiles to core/words/hist.s (make transpile; transpile-check proves it
+# a pure transpile), in the image when WANT_HIST is YES. Also loads as a
+# library; loaded again, -hist the copy before first.
+# Nothing runs at load: the prompt reads lines as before until +hist.
 #
-# fs.include hist.frt
 # +hist              on
 # -hist              off: the prompt reads lines as before
 #
@@ -27,14 +31,8 @@
 # Other control characters are ignored (accept makes them blanks).
 # A line wider than the terminal can be typed, but not edited across the
 # wrap. The history is in RAM: a reset clears it.
-# Copied from lib/hist.frt (37f60b2) to transpile it into the RV QEMU image
-# (rv/mcu/qemu/words/hist.s); buffer: is not on this branch, so nvariable;
-# hist.find is a case instead of the hist.keys table (snag 91).
-# Loaded in RAM: -hist before empty.ram or boot>flash, or the prompt calls
-# words that are gone.
-
-# \ loaded again: the copy before off first, or +hist would go on top of it
-# [defined] -hist [if] -hist [then]
+# Loaded as a library, in RAM: -hist before empty.ram or boot>flash, or the
+# prompt calls words that are gone.
 
 # --- state ---
 
@@ -78,9 +76,9 @@ END HISTDOTN
 # ================================================================================
 VARIABLE "hist.c", HISTDOTC
 END HISTDOTC
-# ==================================================================================
-# hist.size 1 cells / nvariable hist.b \ entries, oldest first: length, text, length
-# ==================================================================================
+# ================================================================================
+# hist.size buffer: hist.b          \ entries, oldest first: length, text, length
+# ================================================================================
 NVARIABLE "hist.b", HISTDOTB, 256
 END HISTDOTB
 # ================================================================================
@@ -93,9 +91,9 @@ END HISTDOTE
 # ================================================================================
 VARIABLE "hist.p", HISTDOTP
 END HISTDOTP
-# =================================================================================
-# refill-buf-size 1 cells / nvariable hist.d \ the new line while an entry is shown
-# =================================================================================
+# ================================================================================
+# refill-buf-size buffer: hist.d    \ the new line while an entry is shown
+# ================================================================================
 NVARIABLE "hist.d", HISTDOTD, 24
 END HISTDOTD
 # ================================================================================
@@ -104,7 +102,7 @@ END HISTDOTD
 VARIABLE "hist.dn", HISTDOTDN
 END HISTDOTDN
 # ================================================================================
-# refill-buf-size 1 cells / nvariable hist.kb \ the last kill
+# refill-buf-size buffer: hist.kb   \ the last kill
 # ================================================================================
 NVARIABLE "hist.kb", HISTDOTKB, 24
 END HISTDOTKB
@@ -364,8 +362,8 @@ END HISTDOTKEY
 # ================================================================================
 COLON "hist.find", HISTDOTFIND /* ( k -- xt | 0 ) */
 /*
-   a case, not a table of xts: the transpiler writes an xt in a create table
-   as a RAM address (snag 91)
+   a case, not a table of key, xt pairs: the transpiler writes an xt stored
+   in a create table as the RAM address it had while transpiling (snag 91)
 */
     # case
     # $01 of ['] hist.home endof

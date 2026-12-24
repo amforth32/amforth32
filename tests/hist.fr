@@ -1,0 +1,28 @@
+\ Tests for hist (core/src/hist.tpf), prompt line editing and history, in
+\ the QEMU images (WANT_HIST YES). Keys are not typed here: hist.find's
+\ answers, and the hooks +hist puts in and -hist takes out. +hist and -hist
+\ stay on one line, so the next line is read as before.
+
+TESTING hist.find: a key to its word, 0 for any other
+T{ $01 hist.find -> ' hist.home }T
+T{ $08 hist.find -> ' hist.bs }T
+T{ $7F hist.find -> ' hist.bs }T
+T{ $19 hist.find -> ' hist.yank }T
+T{ $241 hist.find -> ' hist.up }T
+T{ $248 hist.find -> ' hist.home }T
+T{ $304 hist.find -> ' hist.end }T
+T{ $41 hist.find -> 0 }T
+T{ $245 hist.find -> 0 }T
+T{ 0 hist.find -> 0 }T
+
+TESTING +hist -hist: the .ready and .ok hooks in and out
+variable ht.ready                 \ .ready before the tests
+variable ht.ok                    \ .ok before the tests
+T{ ' .ready defer@ ht.ready ! ' .ok defer@ ht.ok ! -> }T
+T{ hist.on @ -> 0 }T
+T{ +hist ' .ready defer@ ' hist.ready = -hist -> true }T
+T{ +hist ' .ok defer@ ' hist.ok = -hist -> true }T
+T{ +hist hist.on @ 0<> -hist hist.on @ -> true 0 }T
+\ a second +hist does not put the hooks in on top of the first
+T{ +hist +hist -hist ' .ready defer@ ht.ready @ = -> true }T
+T{ ' .ready defer@ ht.ready @ = ' .ok defer@ ht.ok @ = -> true true }T
