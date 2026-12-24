@@ -203,3 +203,5 @@ T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
 T{ 0 h.spin !  0 h.stop !  ' h.busy 1 hart.send  0 h.spin h.until -> -1 }T
 T{ multi 1 ' -hart h.try  single  1 h.stopped @ -> #-21 0 }T
 T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
+\ show.ps runs, its output silenced
+T{ ' show.ps h.quiet -> 0 }T

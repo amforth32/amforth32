@@ -71,3 +71,63 @@
 
 : +hart \# ( u-hart -- ) let hart u go on after -hart, as +task
     hart.other false swap symbol HART_STOP hart.field ! ;
+
+\ show.ps: every hart, and under it its own tasks. Hart 0 has tasks 0 to
+\ taskn-1, hart h has TASKNH from taskn + (h-1)*TASKNH. A hart above 0 keeps
+\ its running task's UP in its own register: it is known only when its ring
+\ has one task (then that task is R); with more, none is marked R and their
+\ depths are as last saved.
+
+:~ ps.n \# ( a-task -- u-n ) a task's number, from its block address
+    symbol RAM_TASK0 - task-block / ;
+
+:~ ps.first \# ( u-hart -- u-n ) the number of a hart's first task
+    ?dup if 1- symbol TASKNH * taskn + else 0 then ;
+
+:~ ps.owns \# ( u-hart -- u-tasks ) how many tasks a hart has
+    if symbol TASKNH else taskn then ;
+
+:~ ps.running? \# ( a-task u-hart -- f-running ) is it the task that hart runs now
+    if dup symbol USER_LINK + @ = else up@ = then ;
+
+:~ ps.depth \# ( a-task u-bottom u-saved -- n ) cells on a stack, from its saved pointer
+    >r over + swap r> + @ - 2 rshift ;
+
+\ R running, F failed, A in a ring, S suspended
+:~ ps.status \# ( a-task f-running -- c-status ) a task's state letter
+    if drop [char] R exit then
+    dup symbol USER_STATUS + @ task.failed = if drop [char] F exit then
+    symbol USER_LINK + @ if [char] A else [char] S then ;
+
+:~ ps.none \# ( -- ) no depths to show
+    ."   -   - " ;
+
+\ a saved SP of 0: a block never set up (a hart's task before hart.start)
+:~ ps.depths \# ( a-task -- a-task ) its data and return stack depths, as last saved
+    dup symbol USER_SP + @ 0= if ps.none exit then
+    dup symbol USER_SP0 symbol USER_SP ps.depth 3 u.r space
+    dup symbol USER_RP0 symbol USER_RP ps.depth 3 u.r space ;
+
+:~ ps.task \# ( a-task f-running -- ) one task's line
+    >r
+    2 spaces dup ps.n 2 u.r space
+    dup hex.
+    dup r@ ps.status emit space
+    r> if ps.none else ps.depths then
+    symbol USER_XT + @ ?dup if xt>string type else ." -" then cr ;
+
+:~ ps.tasknum \# ( u-n u-hart -- ) the line of task n, one of that hart's
+    >r task@ dup r> ps.running? ps.task ;
+
+:~ ps.hart \# ( u-hart -- ) a hart's line, then its tasks
+    dup hart.show
+    dup ps.first over ps.owns bounds ?do
+        i over ps.tasknum
+    loop
+    drop ;
+
+: show.ps \# ( -- ) every hart, and under it its tasks
+    s" H BLOCK... S MAIL  ERR JOB" type cr
+    s"    # UP...... ? .DS .RS NAME" type
+    s"   (R running, A in a ring, S suspended, F failed)" type cr
+    symbol HARTN 0 ?do i ps.hart loop ;
