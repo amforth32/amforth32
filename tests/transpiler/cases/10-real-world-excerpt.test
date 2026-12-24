@@ -1,6 +1,6 @@
 === Description ===
 Realistic multi-word module combining :~, constants, symbols, internal
-no-wordlist words (visible via tpile+'s nonly order), pass-through .if,
+no-wordlist words (visible via +tpile's nonly order), pass-through .if,
 and nested control flow.
 
 === Input ===

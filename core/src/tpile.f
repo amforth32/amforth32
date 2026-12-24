@@ -16,13 +16,13 @@
 
 variable tpile ( -- f ) \ transpiling status
 
-symbol XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ tpile+ saved cfg-order XT to be restored by tpile-
+symbol XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ +tpile saved cfg-order XT to be restored by -tpile
 
 variable tpile.data? ( -- f ) \ currently compiling DATA
 
 \ Also switches to RAM compilation (>ram) since the compiled result may not be valid.
 \ For example the transpiler cannot resolve symbols, it can just pass them through.
-: tpile+ ( -- ) \ enable transpiling during compilation
+: +tpile ( -- ) \ enable transpiling during compilation
     false tpile.data? !
     \ switch to RAM dictionary
     >ram
@@ -30,7 +30,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
     ['] cfg-order defer@ to tpile.saved.order nonly
     true tpile ! ;
 
-: tpile- ( -- ) \ disable transpiling during compilation
+: -tpile ( -- ) \ disable transpiling during compilation
     \ restore saved cfg-order
     tpile.saved.order ['] cfg-order defer!
     false tpile ! ;

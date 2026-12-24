@@ -5,11 +5,11 @@
 \   All output words used by core/words/tpile.s (emit, type, space, 2x., 8x.,
 \   uhex.) route through the deferred word `emit`.  The helpers below redirect
 \   `emit` into a RAM capture buffer while evaluating Forth snippets under
-\   `tpile+`, then inspect the space-separated token stream using address-
+\   `+tpile`, then inspect the space-separated token stream using address-
 \   independent assertions (comparing XTs against runtime `' <word>` lookups
 \   and checking that branch/label token pairs carry identical addresses).
 
-[defined] tpile+ [if]
+[defined] +tpile [if]
 
 TESTING transpiler state and token capture harness
 
@@ -39,15 +39,15 @@ create tp.xbuf 16 allot
 
 \ Evaluate the Forth source string ( addr u ) with transpiling enabled,
 \ capturing all emitted tokens in tp.buf and returning the `catch` ior
-\ (0 on success).  `tpile-` and the original `emit` XT are always restored,
+\ (0 on success).  `-tpile` and the original `emit` XT are always restored,
 \ even if `evaluate` throws an exception.
 : tp.capture ( addr u -- ior )
     0 tp.len !
     ['] emit defer@ tp.saved-emit !
     ['] tp.emit is emit
-    tpile+
+    +tpile
     ['] evaluate catch
-    tpile-
+    -tpile
     tp.saved-emit @ is emit ;
 
 \ Like tp.capture, but first copies ( addr u ) into tp.src (max 256 bytes)
@@ -117,7 +117,7 @@ create tp.xbuf 16 allot
 
 \ Look up an internal (NOHEADER/NOCOLON/NOCODE) word by name in no-wordlist
 \ and return its XT.  Used to verify tokens like (literal), (?branch), (exit)
-\ while tpile- is in effect (when no-wordlist is not in the active search order).
+\ while -tpile is in effect (when no-wordlist is not in the active search order).
 : tp.noxt ( addr u -- xt )
     no-wordlist search-wordlist drop ;
 
@@ -145,15 +145,15 @@ create tp.xbuf 16 allot
 \ Initial state: tpile is off
 T{ tpile @ -> false }T
 
-\ Verify tpile+ / tpile- lifecycle:
-\   tpile+ switches to RAM, sets cfg-order to order.nonly, clears tpile.data?,
-\   and sets tpile to true; tpile- restores the prior cfg-order and clears tpile.
+\ Verify +tpile / -tpile lifecycle:
+\   +tpile switches to RAM, sets cfg-order to order.nonly, clears tpile.data?,
+\   and sets tpile to true; -tpile restores the prior cfg-order and clears tpile.
 variable tp.saved-ord
 : tp.check-lifecycle ( -- f1 f2 f3 f4 f5 f6 )
     ['] cfg-order defer@ tp.saved-ord !
-    tpile+
+    +tpile
     tpile @  tpile.data? @  memmode  ['] cfg-order defer@ s" order.nonly" find-xt drop =
-    tpile-
+    -tpile
     tpile @  ['] cfg-order defer@ tp.saved-ord @ = ;
 T{ tp.check-lifecycle -> true false false true false true }T
 

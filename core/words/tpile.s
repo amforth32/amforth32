@@ -23,9 +23,9 @@ VARIABLE "tpile", TPILE /* ( -- f ) transpiling status */
 END TPILE
 
 # ==============================================================================================================
-# symbol XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ tpile+ saved cfg-order XT to be restored by tpile-
+# symbol XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ +tpile saved cfg-order XT to be restored by -tpile
 # ==============================================================================================================
-NOVAL "tpile.saved.order", TPILEDOTSAVEDDOTORDER, XT_ORDERDOTONLY /* ( -- xt ) tpile+ saved cfg-order XT to be restored by tpile- */
+NOVAL "tpile.saved.order", TPILEDOTSAVEDDOTORDER, XT_ORDERDOTONLY /* ( -- xt ) +tpile saved cfg-order XT to be restored by -tpile */
 END TPILEDOTSAVEDDOTORDER
 
 # ================================================================================
@@ -35,9 +35,9 @@ VARIABLE "tpile.data?", TPILEDOTDATAQ /* ( -- f ) currently compiling DATA */
 END TPILEDOTDATAQ
 
 # ================================================================================
-# : tpile+ ( -- ) \ enable transpiling during compilation
+# : +tpile ( -- ) \ enable transpiling during compilation
 # ================================================================================
-COLON "tpile+", TPILEPLUS /* ( -- ) enable transpiling during compilation */
+COLON "+tpile", PLUSTPILE /* ( -- ) enable transpiling during compilation */
 /*
    Also switches to RAM compilation (>ram) since the compiled result may not be valid.
    For example the transpiler cannot resolve symbols, it can just pass them through.
@@ -52,18 +52,18 @@ COLON "tpile+", TPILEPLUS /* ( -- ) enable transpiling during compilation */
     .word XT_DOXLITERAL, XT_CFG_ORDER, XT_DEFER_FETCH, XT_DOTO, XT_TPILEDOTSAVEDDOTORDER, XT_NONLY
     # true tpile ! ;
     .word XT_TRUE, XT_TPILE, XT_STORE, XT_EXIT
-END TPILEPLUS
+END PLUSTPILE
 
 # ================================================================================
-# : tpile- ( -- ) \ disable transpiling during compilation
+# : -tpile ( -- ) \ disable transpiling during compilation
 # ================================================================================
-COLON "tpile-", TPILEMINUS /* ( -- ) disable transpiling during compilation */
+COLON "-tpile", MINUSTPILE /* ( -- ) disable transpiling during compilation */
     # \ restore saved cfg-order
     # tpile.saved.order ['] cfg-order defer!
     .word XT_TPILEDOTSAVEDDOTORDER, XT_DOXLITERAL, XT_CFG_ORDER, XT_DEFER_STORE
     # false tpile ! ;
     .word XT_FALSE, XT_TPILE, XT_STORE, XT_EXIT
-END TPILEMINUS
+END MINUSTPILE
 
 # ================================================================================
 # 0 value~ tpile.tos.symbol? ( -- f ) \ indicates that a symbol was pushed stack

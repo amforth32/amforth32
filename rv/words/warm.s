@@ -25,7 +25,7 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
 
 .if WANT_TRANSPILER == YES
   /* initialize transpiler to disabled state */
-  .word XT_TPILEMINUS
+  .word XT_MINUSTPILE
 .endif
 
   /* initialize pvalue system */

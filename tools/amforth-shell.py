@@ -929,7 +929,7 @@ additional definitions (e.g. register names)
         self.find_prompt()
         if self._amforth_cpu == "":
             self._update_cpu()
-        self.send_line("tpile+\n")
+        self.send_line("+tpile\n")
         response = self.read_response()
         if self.amforth_error_re.search(response):
             msg = "transpiling not supported by target"
@@ -941,7 +941,7 @@ additional definitions (e.g. register names)
             self.upload_file(display_name or source_path, True, source_path)
         finally:
             self._transpiling = False
-            self.send_line("tpile-\n")
+            self.send_line("-tpile\n")
             self.read_response()
         output = StringIO()
         with redirect_stdout(output):

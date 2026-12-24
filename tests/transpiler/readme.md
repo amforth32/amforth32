@@ -2,8 +2,8 @@
 
 The AmForth 32 transpiler spans two halves:
 
-1. **Target side (Forth):** `core/words/tpile.s` and `WANT_TRANSPILER == YES` hooks across `core/words/*.s`, which emit a space-separated token stream on `emit` while compiling into RAM under `tpile+`.
-2. **Host side (Python):** `tools/amforth-shell.py`, which preprocesses Forth source (comments and `{ ... }` / `{{ ... }}` pass-through regions), uploads lines to the target under `tpile+`/`tpile-`, captures the token stream, collapses adjacent labels, resolves addresses via `build/amforth.sym`, and emits GNU Assembler ITC code.
+1. **Target side (Forth):** `core/words/tpile.s` and `WANT_TRANSPILER == YES` hooks across `core/words/*.s`, which emit a space-separated token stream on `emit` while compiling into RAM under `+tpile`.
+2. **Host side (Python):** `tools/amforth-shell.py`, which preprocesses Forth source (comments and `{ ... }` / `{{ ... }}` pass-through regions), uploads lines to the target under `+tpile`/`-tpile`, captures the token stream, collapses adjacent labels, resolves addresses via `build/amforth.sym`, and emits GNU Assembler ITC code.
 
 This test suite covers both halves across three complementary layers.
 
@@ -11,7 +11,7 @@ This test suite covers both halves across three complementary layers.
 
 | Layer | Files | How to Run | What It Tests |
 | :--- | :--- | :--- | :--- |
-| **1. Forth token tests** | `tests/tpile.fr` (included in `tests/tests.frt`) | `make test TEST=tpile` (or `make test`) in `arm/mcu/qemu` or `rv/mcu/qemu` | `tpile+`/`tpile-` lifecycle & search-order restore, `symbol` (`ETPSYM` throw & interpret mode), `tpile.data?` transitions, and exact token emission (`WW`/`Ww`/`WI`/`Wi`/`WV`/`Wv`/`WC`/`Wc`/`WL`/`Wl`/`WF`/`WU`/`WD`, `X`, `#`, `$`, `^`, `` ` ``, `S`, `F`, `B`, `L`, `END`). Skipped automatically on targets with `WANT_TRANSPILER = NO`. |
+| **1. Forth token tests** | `tests/tpile.fr` (included in `tests/tests.frt`) | `make test TEST=tpile` (or `make test`) in `arm/mcu/qemu` or `rv/mcu/qemu` | `+tpile`/`-tpile` lifecycle & search-order restore, `symbol` (`ETPSYM` throw & interpret mode), `tpile.data?` transitions, and exact token emission (`WW`/`Ww`/`WI`/`Wi`/`WV`/`Wv`/`WC`/`Wc`/`WL`/`Wl`/`WF`/`WU`/`WD`, `X`, `#`, `$`, `^`, `` ` ``, `S`, `F`, `B`, `L`, `END`). Skipped automatically on targets with `WANT_TRANSPILER = NO`. |
 | **2. End-to-end fixtures + GAS check** | `tests/transpiler/cases/*.test`, `tests/transpiler/asm_stubs.inc`, `tools/run-transpiler-tests.py` | `make test-transpiler` in `arm/mcu/qemu` or `rv/mcu/qemu` | Full Forth → QEMU target tokens → `amforth-shell.py` → ITC `.s` output compared against readable, address-independent fixtures, then assembled with the target cross-assembler (`$(AS) --warn --fatal-warnings`). |
 | **3. Host Python unit tests** | `tests/transpiler/test_shell_transpiler.py` | `python3 -m unittest discover -s tests/transpiler -v` (also run by `make test-transpiler`) | Pure-host `amforth-shell.py` logic (`nameToSymbol`, `_translate_address`, `_collapse_adjacent_labels`, `process_transpiled_lines`, pass-through/comment parsing, provenance `#transpile target.s` rewriting, and error paths) without QEMU. |
 
@@ -76,7 +76,7 @@ END DOUBLE
 
 - **`=== Input ===`** (required): Forth source passed to `amforth-shell.py`'s `transpile_source()`. At most one blank separator line immediately before the next `=== <Section> ===` header is ignored so sections stay visually separated without altering intentional blank lines inside the source.
 - **`=== Expected ===`**: Expected transpiled ITC assembly body. The runner validates the leading provenance header (`# transpiling <path> on YYYY/MM/DD HH:MM:SS\n\n`) with a regex and strips it before comparing, so expected outputs never depend on timestamps, checkout paths, or raw memory addresses.
-- **`=== Expect-Error ===`**: Mutually exclusive with `=== Expected ===`. A Python regex matched against the `AMForthException` message for negative tests (e.g., unclosed `{` or Forth compilation errors). After an error, the runner also verifies that `tpile-` restored the target to a clean state.
+- **`=== Expect-Error ===`**: Mutually exclusive with `=== Expected ===`. A Python regex matched against the `AMForthException` message for negative tests (e.g., unclosed `{` or Forth compilation errors). After an error, the runner also verifies that `-tpile` restored the target to a clean state.
 - **`=== No-Assemble ===`** (optional, empty section): Skips the GAS cross-assembler check for a fixture if it intentionally emits non-assemblable fragments.
 - **Whitespace:** Comparison is exact line-by-line so indentation, label alignment, and trailing-whitespace regressions are caught immediately.
 
