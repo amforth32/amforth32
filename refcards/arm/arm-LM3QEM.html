@@ -314,7 +314,7 @@ document.addEventListener('keydown', event => {
 <h1>AmForth32 Reference Card</h1>
 <div class="theme-toggle" role="group" aria-label="Color theme"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div>
 </div>
-<h2>CORTEX-M4 / LM4F120XL main@3b5bddc 2026-12-23T11:00:24+00:00</h2>
+<h2>CORTEX-M4 / LM4F120XL main@667bae3 2026-12-24T17:41:31+00:00</h2>
 <p><a href="#STACK">STACK</a> - <a href="#COMPARE">COMPARE</a> - <a href="#MATH">MATH</a> - <a href="#MIXED">MIXED</a> - <a href="#DOUBLE">DOUBLE</a> - <a href="#MEMORY">MEMORY</a> - <a href="#STRING">STRING</a> - <a href="#DICTIONARY">DICTIONARY</a> - <a href="#WORDLIST">WORDLIST</a> - <a href="#COMPILER">COMPILER</a> - <a href="#FLOW">FLOW</a> - <a href="#IO">IO</a> - <a href="#OUTPUT">OUTPUT</a> - <a href="#TASKS">TASKS</a> - <a href="#INTERRUPTS">INTERRUPTS</a> - <a href="#SYSTEM">SYSTEM</a> - <a href="#TOOLS">TOOLS</a> - <a href="#FLASH">FLASH</a> - <a href="#OTHER">OTHER</a> - <a href="#SYSTICK">SYSTICK</a> - <a href="#MCU">MCU</a> - <a href="#UNCATEGORIZED">UNCATEGORIZED</a> - <a href="#LEGEND">LEGEND</a></p>
 <h2 id="STACK"><span>STACK</span><a class="back-top" href="#top">&uarr; top</a></h2>
 <table>
@@ -1290,8 +1290,8 @@ It provides the topmost exception catcher as well. Depending on the exception th
 <tr><td title="SHOWDOTRAM">show.ram</td><td>COLON</td><td></td><td></td><td class="location" data-copy-path="core/words/show.s:268" tabindex="0" role="button" aria-label="Copy location core/words/show.s:268" title="Click to copy">core/words/show.s:268</td></tr>
 <tr><td title="SHOWDOTTASKS">show.tasks</td><td>COLON</td><td>( -- )</td><td>show all tasks</td><td class="location" data-copy-path="core/words/mtask-common.s:560" tabindex="0" role="button" aria-label="Copy location core/words/mtask-common.s:560" title="Click to copy">core/words/mtask-common.s:560</td></tr>
 <tr><td title="BREAK">break</td><td>CODEWORD</td><td>( -- )</td><td>activate the debugger (if enabled)</td><td class="location" data-copy-path="arm/interpreter.s:41" tabindex="0" role="button" aria-label="Copy location arm/interpreter.s:41" title="Click to copy">arm/interpreter.s:41</td></tr>
-<tr><td>debug+</td></tr>
-<tr><td>debug-</td></tr>
+<tr><td>+debug</td></tr>
+<tr><td>-debug</td></tr>
 <tr><td>debug.break</td></tr>
 <tr><td>;d</td></tr>
 <tr><td>debug.next</td></tr>
