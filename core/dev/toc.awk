@@ -12,6 +12,7 @@ FILENAME == "rv/macros.inc" { nextfile }
 /NOCODE[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /COLON[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /COLONALIAS[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
+/IMMEDALIAS[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /NOCOLON[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /IMMED[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }
 /NOIMMED[[:space:]]+".*"/ { $1=$1; print $0 " @ " FILENAME ":" FNR }

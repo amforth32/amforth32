@@ -4,8 +4,8 @@ in word and byte positions, directive switching mid-line, and tpile.end.
 
 === Input ===
 create my-table
-    $1234 , symbol TEST_WORD_SYM ,
-    $5a c, symbol TEST_BYTE_SYM c, $01 c, $02 c,
+    $1234 , <<$ TEST_WORD_SYM ,
+    $5a c, <<$ TEST_BYTE_SYM c, $01 c, $02 c,
     $10 , $20 c, $21 c, $22 c, $23 c, $30 ,
     s" hello" s,
     $ff c,
@@ -19,9 +19,9 @@ create my-table
 # create my-table
 # ================================================================================
 DATA "my-table", MYMINUSTABLE
-    # $1234 , symbol TEST_WORD_SYM ,
+    # $1234 , <<$ TEST_WORD_SYM ,
     .word 0x1234, TEST_WORD_SYM
-    # $5a c, symbol TEST_BYTE_SYM c, $01 c, $02 c,
+    # $5a c, <<$ TEST_BYTE_SYM c, $01 c, $02 c,
     .byte 0x5A, TEST_BYTE_SYM, 0x1, 0x2
     # $10 , $20 c, $21 c, $22 c, $23 c, $30 ,
     .word 0x10

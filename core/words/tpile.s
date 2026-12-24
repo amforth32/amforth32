@@ -1,4 +1,4 @@
-# transpiling core/src/tpile.f on 2026/12/20 20:28:46
+# transpiling core/src/tpile.f on 2026/12/24 13:10:26
 
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -11,7 +11,7 @@
 # * does> parent/child word
 # * postpone
 # * defer : no default action in Forth, so DEFER "name", LABEL, 0; use xdefer
-# ( xt "name" -- ) for a default: an earlier word, or symbol XT_FOO before it
+# ( xt "name" -- ) for a default: an earlier word, or <<$ XT_FOO before it
 # * to : current definition compiles oddly, e.g.
 # pvp cell+ cell+ to pvp \ increment pvp
 # .word XT_PVP, XT_CELLPLUS, XT_CELLPLUS, XT_DOXLITERAL, 0x400055A8, XT_DEFER_STORE
@@ -22,9 +22,9 @@
 VARIABLE "tpile", TPILE /* ( -- f ) transpiling status */
 END TPILE
 
-# ==============================================================================================================
-# symbol XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ +tpile saved cfg-order XT to be restored by -tpile
-# ==============================================================================================================
+# ===========================================================================================================
+# <<$ XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ +tpile saved cfg-order XT to be restored by -tpile
+# ===========================================================================================================
 NOVAL "tpile.saved.order", TPILEDOTSAVEDDOTORDER, XT_ORDERDOTONLY /* ( -- xt ) +tpile saved cfg-order XT to be restored by -tpile */
 END TPILEDOTSAVEDDOTORDER
 
@@ -157,7 +157,7 @@ NOCOLON "tpile.word", TPILEDOTWORD /* ( -- ) emits word token prefix indicating 
             .word XT_TPILEDOTKIND, XT_FLAGDOTDEFER, XT_NOTEQUAL, XT_DOCONDBRANCH, 11f
                 # false to tpile.tos.symbol?
                 .word XT_FALSE, XT_DOTO, XT_TPILEDOTTOSDOTSYMBOLQ
-                # symbol ETPSYM throw
+                # <<$ ETPSYM throw
                 .word XT_DOLITERAL, ETPSYM, XT_THROW
             # then
 11:     # then
@@ -235,7 +235,7 @@ NOCOLON "tpile.noword", TPILEDOTNOWORD /* ( -- ) emits noname word token prefix;
             .word XT_TPILEDOTKIND, XT_FLAGDOTDEFER, XT_NOTEQUAL, XT_DOCONDBRANCH, 8f
                 # false to tpile.tos.symbol?
                 .word XT_FALSE, XT_DOTO, XT_TPILEDOTTOSDOTSYMBOLQ
-                # symbol ETPSYM throw
+                # <<$ ETPSYM throw
                 .word XT_DOLITERAL, ETPSYM, XT_THROW
             # then
 8:      # then
@@ -276,7 +276,7 @@ END TPILEDOTEND
 NOCOLON "tpile.xt", TPILEDOTXT /* ( xt -- ) called when XT is compiled, emits XT token */
     # tpile @ if
     .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
-        # dup symbol PFA_DODATA = if
+        # dup <<$ PFA_DODATA = if
         .word XT_DUP, XT_DOLITERAL, PFA_DODATA, XT_EQUAL, XT_DOCONDBRANCH, 2f
             # true tpile.data? !
             .word XT_TRUE, XT_TPILEDOTDATAQ, XT_STORE
@@ -331,7 +331,7 @@ NOCOLON "tpile.lit", TPILEDOTLIT /* ( x | s -- x | 0 ) called when literal value
         .word XT_TPILEDOTTOSDOTSYMBOLQ, XT_DOCONDBRANCH, 4f
             # false to tpile.tos.symbol?
             .word XT_FALSE, XT_DOTO, XT_TPILEDOTTOSDOTSYMBOLQ
-            # symbol ETPSYM throw
+            # <<$ ETPSYM throw
             .word XT_DOLITERAL, ETPSYM, XT_THROW
         # then
 4:  # then ;
@@ -344,7 +344,7 @@ END TPILEDOTLIT
 NOCOLON "tpile.default", TPILEDOTDEFAULT /* ( xt | s -- xt | 0 ) called by xdefer, emits the default action as an XT or symbol token */
     # tpile.tos.symbol? if
     .word XT_TPILEDOTTOSDOTSYMBOLQ, XT_DOCONDBRANCH, 1f
-        # \ TOS is a symbol string (symbol XT_FOO xdefer name): emit it when
+        # \ TOS is a symbol string (<<$ XT_FOO xdefer name): emit it when
         # \ transpiling, store 0; the flag is cleared even when not transpiling
         # false to tpile.tos.symbol?
         .word XT_FALSE, XT_DOTO, XT_TPILEDOTTOSDOTSYMBOLQ
@@ -460,13 +460,13 @@ NOCOLON "tpile.label", TPILEDOTLABEL /* ( a -- a ) called by <mark and >resolve,
 1:  .word XT_EXIT
 END TPILEDOTLABEL
 
-# =========================================================================================================================
-# :immed symbol ( "name" -- s ) ( C: "name" -- ) \ emits assembler symbol token into transpiler output, compiles as a throw
-# =========================================================================================================================
-IMMED "symbol", SYMBOL /* ( "name" -- s ) ( C: "name" -- ) emits assembler symbol token into transpiler output, compiles as a throw */
+# ======================================================================================================================
+# :immed <<$ ( "name" -- s ) ( C: "name" -- ) \ emits assembler symbol token into transpiler output, compiles as a throw
+# ======================================================================================================================
+IMMED "<<$", LTLTDOLLAR /* ( "name" -- s ) ( C: "name" -- ) emits assembler symbol token into transpiler output, compiles as a throw */
 /*
    Defined last so self-transpiling this file does not shadow the active
-   immediate `symbol` word while compiling tpile.word, tpile.xt, and tpile.lit.
+   immediate `<<$` word while compiling tpile.word, tpile.xt, and tpile.lit.
    Only useful for source code that is to be transpiled since amforth does not have access to assembler symbols.
    To protect user from using the (invalid) compilation result that the transpiler produces, it is compiled as a throw.
    In interpreter mode pushed the name to data stack as a string, so that it can be potentially picked up by definition
@@ -494,7 +494,7 @@ IMMED "symbol", SYMBOL /* ( "name" -- s ) ( C: "name" -- ) emits assembler symbo
         # \ We already compiled XT_DOLITERAL above so we just need to append the ETPSYM literal to it.
         # tpile @ false tpile !
         .word XT_TPILE, XT_FETCH, XT_FALSE, XT_TPILE, XT_STORE
-        # symbol ETPSYM , [compile] throw
+        # <<$ ETPSYM , [compile] throw
         .word XT_DOLITERAL, ETPSYM, XT_COMMA, XT_COMPILE, XT_THROW
         # tpile !
         .word XT_TPILE, XT_STORE
@@ -506,4 +506,9 @@ IMMED "symbol", SYMBOL /* ( "name" -- s ) ( C: "name" -- ) emits assembler symbo
         .word XT_TRUE, XT_DOTO, XT_TPILEDOTTOSDOTSYMBOLQ
     # then ;
 3:  .word XT_EXIT
+END LTLTDOLLAR
+
+
+IMMEDALIAS "symbol", SYMBOL, LTLTDOLLAR /* ( "name" -- s ) ( C: "name" -- ) alias for <<$ */
 END SYMBOL
+

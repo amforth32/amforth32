@@ -9,14 +9,14 @@
 \ * does> parent/child word
 \ * postpone
 \ * defer : no default action in Forth, so DEFER "name", LABEL, 0; use xdefer
-\   ( xt "name" -- ) for a default: an earlier word, or symbol XT_FOO before it
+\   ( xt "name" -- ) for a default: an earlier word, or <<$ XT_FOO before it
 \ * to : current definition compiles oddly, e.g.
 \     # pvp cell+ cell+ to pvp \ increment pvp
 \     .word XT_PVP, XT_CELLPLUS, XT_CELLPLUS, XT_DOXLITERAL, 0x400055A8, XT_DEFER_STORE
 
 variable tpile ( -- f ) \ transpiling status
 
-symbol XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ +tpile saved cfg-order XT to be restored by -tpile
+<<$ XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ +tpile saved cfg-order XT to be restored by -tpile
 
 variable tpile.data? ( -- f ) \ currently compiling DATA
 
@@ -65,7 +65,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
         tpile.tos.symbol? if
             tpile.kind flag.defer <> if
                 false to tpile.tos.symbol?
-                symbol ETPSYM throw
+                <<$ ETPSYM throw
             then
         then
     then ;
@@ -93,7 +93,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
         tpile.tos.symbol? if
             tpile.kind flag.defer <> if
                 false to tpile.tos.symbol?
-                symbol ETPSYM throw
+                <<$ ETPSYM throw
             then
         then
     then ;
@@ -111,7 +111,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
 
 :~ tpile.xt ( xt -- ) \ called when XT is compiled, emits XT token
     tpile @ if
-        dup symbol PFA_DODATA = if
+        dup <<$ PFA_DODATA = if
             true tpile.data? !
         then
         [char] X emit
@@ -140,13 +140,13 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
         \ tpile.default instead (0: unset). catch restores the stack.
         tpile.tos.symbol? if
             false to tpile.tos.symbol?
-            symbol ETPSYM throw
+            <<$ ETPSYM throw
         then
     then ;
 
 :~ tpile.default ( xt | s -- xt | 0 ) \ called by xdefer, emits the default action as an XT or symbol token
     tpile.tos.symbol? if
-        \ TOS is a symbol string (symbol XT_FOO xdefer name): emit it when
+        \ TOS is a symbol string (<<$ XT_FOO xdefer name): emit it when
         \ transpiling, store 0; the flag is cleared even when not transpiling
         false to tpile.tos.symbol?
         tpile @ if
@@ -201,12 +201,12 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
     then ;
 
 \ Defined last so self-transpiling this file does not shadow the active
-\ immediate `symbol` word while compiling tpile.word, tpile.xt, and tpile.lit.
+\ immediate `<<$` word while compiling tpile.word, tpile.xt, and tpile.lit.
 \ Only useful for source code that is to be transpiled since amforth does not have access to assembler symbols.
 \ To protect user from using the (invalid) compilation result that the transpiler produces, it is compiled as a throw.
 \ In interpreter mode pushed the name to data stack as a string, so that it can be potentially picked up by definition
 \ words like constant, value or comma (,) when transpiling. When not transpiling it is basically parse-name.
-:immed symbol ( "name" -- s ) ( C: "name" -- ) \ emits assembler symbol token into transpiler output, compiles as a throw
+:immed <<$ ( "name" -- s ) ( C: "name" -- ) \ emits assembler symbol token into transpiler output, compiles as a throw
     parse-name
     state @ if
         \ in compiler mode
@@ -221,9 +221,14 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
         \ Need to make sure transpiling is off while compiling the throw to not spoil transpiler output.
         \ We already compiled XT_DOLITERAL above so we just need to append the ETPSYM literal to it.
         tpile @ false tpile !
-        symbol ETPSYM , [compile] throw
+        <<$ ETPSYM , [compile] throw
         tpile !
     else
         \ in interpreter mode mark the TOS as symbol and leave it there
         true to tpile.tos.symbol?
     then ;
+
+{
+    IMMEDALIAS "symbol", SYMBOL, LTLTDOLLAR /* ( "name" -- s ) ( C: "name" -- ) alias for <<$ */
+    END SYMBOL
+}
