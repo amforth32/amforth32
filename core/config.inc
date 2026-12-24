@@ -100,6 +100,8 @@
 
 .equ WANT_DEBUGGER, NO
 .equ WANT_TRANSPILER, NO
+# prompt line editing and history (core/src/hist.tpf)
+.equ WANT_HIST, NO
 
 .equ WANT_CASE         , YES
 .equ WANT_MATCH        , YES

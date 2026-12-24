@@ -141,7 +141,7 @@ the words of those before it). In `rv/mcu/qemu` or `arm/mcu/qemu`:
 A `.tpf` must not decide anything about the target at transpile time (an
 `[undefined]` test, a constant computed from `flash.page`): the `.s` is shared by
 every target. Target facts come from core words whose values each target's
-build supplies (`flash.page`, `fat.start`, `flash.xip?`).
+build supplies (such as `flash.page`).
 
 ## Cooperative multitasking
 

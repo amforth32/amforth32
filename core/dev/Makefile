@@ -355,6 +355,12 @@ unused:
 	egrep -v -e '^(@@|\+\+\+|---) '
 	@rm build/word-files
 
+# Transpiled core sources: core/src/<name>.tpf transpiles to core/words/<name>.s.
+# In load order: each may use the words of those before it, so they are
+# transpiled in one shell session in this order (make transpile,
+# make transpile-check) and loaded as a library in this order.
+TPF := hist
+
 # File system make rules, only for targets that set FS_ADDR (filesys.md section 5d)
 ifdef FS_ADDR
 include $(AMFORTH)/core/dev/fs.mk
