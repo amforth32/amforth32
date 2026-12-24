@@ -14,6 +14,12 @@
     .equ SYSTICK_TICKS_PER_MS, 25000
 .endif
 
+.if TARGET_AN521 == YES
+    /* QEMU mps2-an521: the SSE-200 system clock, 20 MHz (QEMU mps2-tz.c
+       sysclk_frq; not measured yet) */
+    .equ SYSTICK_TICKS_PER_MS, 20000
+.endif
+
 .equ WANT_SEE , YES
 .equ WANT_DEBUGGER, YES
 .equ WANT_TRANSPILER, YES

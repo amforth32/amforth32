@@ -48,11 +48,20 @@ https://support.arm.com/documentation/ddi0479/d/introduction/about-the-cortex-m-
 
 */
 
+.if TARGET_AN521 == YES
+# mps2-an521 (SSE-200): the Secure aliases of $40200000 ... (info mtree)
+.equ UART0,	0x50200000
+.equ UART1,	0x50201000
+.equ UART2,	0x50202000
+.equ UART3,	0x50203000
+.equ UART4,	0x50204000
+.else
 .equ UART0,	0x40004000
 .equ UART1,	0x40005000
 .equ UART2,	0x4002C000
 .equ UART3,	0x4002D000
 .equ UART4,	0x4002E000
+.endif
 
 # These symbols are local to this file (.eqv)
 .eqv DATA, 0x00

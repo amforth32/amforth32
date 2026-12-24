@@ -1,6 +1,6 @@
 -include .env
 TARGET ?= MPS2
-TARGETS = VIRT MPS2
+TARGETS = VIRT MPS2 AN521
 
 ifeq ($(strip $(TARGET)), VIRT)
 DIST_TARGET ?= arm-qemu-virt
@@ -14,6 +14,14 @@ MCU_LD ?= mps2.ld
 # (filesys.md section 5d); VIRT has no file system area.
 FS_ADDR := 0x00040000
 QEMU = qemu-system-arm -M mps2-an386 -kernel build/amforth.elf $(FS_LOADER)
+else ifeq ($(strip $(TARGET)), AN521)
+# two Cortex-M33, TrustZone, booting Secure (an521.ld); one hart for now
+DIST_TARGET ?= arm-qemu-an521
+MCU_LD ?= an521.ld
+QEMU = qemu-system-arm -M mps2-an521 -kernel build/amforth.elf
+# the code runs from SSRAM behind the MPCs, I/O to QEMU: slower than the
+# an386; the suite takes about 31 s (core default 30 s)
+TIMEOUT ?= 60s
 else
 $(error Unknown TARGET '$(TARGET)')
 endif
