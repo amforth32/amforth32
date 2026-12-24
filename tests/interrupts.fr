@@ -272,7 +272,7 @@ T{ irq_seen_slot @ trap@ -> 0 }T
 T{ irq_cap_bt s" BT: [I" irq_cap_has? -> true }T
 T{ s" -42]" irq_cap_has? -> true }T
 T{ s" isr_boom" irq_cap_has? -> true }T
-#ifdef TARGET_MPS2
+#if defined(TARGET_MPS2) || defined(TARGET_AN521)
 \ Cortex-M SysTick is hardware exception slot 15
 T{ irq_seen_slot @ -> 15 }T
 T{ s" BT: [I15 -42]" irq_cap_has? -> true }T

@@ -25,7 +25,7 @@ s" TESTS STARTING" type cr
 #include "tests/udefer.fr"
 #include "tests/hist.fr"
 
-#if defined(TARGET_MPS2) && !defined(IRQ_HAMMER)
+#if ( defined(TARGET_MPS2) || defined(TARGET_AN521) ) && !defined(IRQ_HAMMER)
 #include "tests/fault.fr"
 #endif
 
@@ -33,11 +33,11 @@ s" TESTS STARTING" type cr
 #include "tests/fault.fr"
 #endif
 
-#if ( defined(TARGET_MPS2) || defined(TARGET_RVQEMU) ) && !defined(IRQ_HAMMER)
+#if ( defined(TARGET_MPS2) || defined(TARGET_AN521) || defined(TARGET_RVQEMU) ) && !defined(IRQ_HAMMER)
 #include "tests/interrupts.fr"
 #endif
 
-#if defined(TARGET_MPS2) && !defined(IRQ_HAMMER)
+#if ( defined(TARGET_MPS2) || defined(TARGET_AN521) ) && !defined(IRQ_HAMMER)
 #include "tests/interrupts-arm-nested.fr"
 #endif
 

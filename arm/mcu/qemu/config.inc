@@ -16,7 +16,7 @@
 
 .if TARGET_AN521 == YES
     /* QEMU mps2-an521: the SSE-200 system clock, 20 MHz (QEMU mps2-tz.c
-       sysclk_frq; not measured yet) */
+       sysclk_frq); measured: #5000 ms takes 5.01 s, as on the an386 */
     .equ SYSTICK_TICKS_PER_MS, 20000
 .endif
 
