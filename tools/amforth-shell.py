@@ -1865,7 +1865,7 @@ additional definitions (e.g. register names)
                     tokens = tokens[4:]
                 elif type == 'F':
                     # xdefer gives a default action: an XT token (an earlier
-                    # word) or a symbol token (symbol XT_FOO xdefer name).
+                    # word) or a symbol token (<<$ XT_FOO xdefer name).
                     # defer gives none and starts unbound (0), matching
                     # core/words/defer.s
                     val = tokens[3] if len(tokens) > 3 else ""

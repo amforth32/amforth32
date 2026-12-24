@@ -23,17 +23,17 @@ nvariable, nonvar (nvariable~), constant, nocon (constant~), value, noval
 variable my-var
 variable~ my-novar
 4 nvariable my-nvar
-symbol TEST_NVAR_LEN nvariable my-sym-nvar
+<<$ TEST_NVAR_LEN nvariable my-sym-nvar
 4 nvariable~ my-nonvar
-symbol TEST_NVAR_LEN nvariable~ my-sym-nonvar
+<<$ TEST_NVAR_LEN nvariable~ my-sym-nonvar
 42 constant my-const
-symbol TEST_CONST constant my-sym-const
+<<$ TEST_CONST constant my-sym-const
 42 constant~ my-nocon
-symbol TEST_CONST constant~ my-sym-nocon
+<<$ TEST_CONST constant~ my-sym-nocon
 255 value my-val
-symbol TEST_VAL value my-sym-val
+<<$ TEST_VAL value my-sym-val
 255 value~ my-noval
-symbol TEST_VAL value~ my-sym-noval
+<<$ TEST_VAL value~ my-sym-noval
 defer my-defer
 3 user my-uvar
 
@@ -94,7 +94,7 @@ END MYMINUSNOVAR
 NVARIABLE "my-nvar", MYMINUSNVAR, 4
 END MYMINUSNVAR
 # ================================================================================
-# symbol TEST_NVAR_LEN nvariable my-sym-nvar
+# <<$ TEST_NVAR_LEN nvariable my-sym-nvar
 # ================================================================================
 NVARIABLE "my-sym-nvar", MYMINUSSYMMINUSNVAR, TEST_NVAR_LEN
 END MYMINUSSYMMINUSNVAR
@@ -104,7 +104,7 @@ END MYMINUSSYMMINUSNVAR
 NONVAR "my-nonvar", MYMINUSNONVAR, 4
 END MYMINUSNONVAR
 # ================================================================================
-# symbol TEST_NVAR_LEN nvariable~ my-sym-nonvar
+# <<$ TEST_NVAR_LEN nvariable~ my-sym-nonvar
 # ================================================================================
 NONVAR "my-sym-nonvar", MYMINUSSYMMINUSNONVAR, TEST_NVAR_LEN
 END MYMINUSSYMMINUSNONVAR
@@ -114,7 +114,7 @@ END MYMINUSSYMMINUSNONVAR
 CONSTANT "my-const", MYMINUSCONST, 0x2A
 END MYMINUSCONST
 # ================================================================================
-# symbol TEST_CONST constant my-sym-const
+# <<$ TEST_CONST constant my-sym-const
 # ================================================================================
 CONSTANT "my-sym-const", MYMINUSSYMMINUSCONST, TEST_CONST
 END MYMINUSSYMMINUSCONST
@@ -124,7 +124,7 @@ END MYMINUSSYMMINUSCONST
 NOCON "my-nocon", MYMINUSNOCON, 0x2A
 END MYMINUSNOCON
 # ================================================================================
-# symbol TEST_CONST constant~ my-sym-nocon
+# <<$ TEST_CONST constant~ my-sym-nocon
 # ================================================================================
 NOCON "my-sym-nocon", MYMINUSSYMMINUSNOCON, TEST_CONST
 END MYMINUSSYMMINUSNOCON
@@ -134,7 +134,7 @@ END MYMINUSSYMMINUSNOCON
 VALUE "my-val", MYMINUSVAL, 0xFF
 END MYMINUSVAL
 # ================================================================================
-# symbol TEST_VAL value my-sym-val
+# <<$ TEST_VAL value my-sym-val
 # ================================================================================
 VALUE "my-sym-val", MYMINUSSYMMINUSVAL, TEST_VAL
 END MYMINUSSYMMINUSVAL
@@ -144,7 +144,7 @@ END MYMINUSSYMMINUSVAL
 NOVAL "my-noval", MYMINUSNOVAL, 0xFF
 END MYMINUSNOVAL
 # ================================================================================
-# symbol TEST_VAL value~ my-sym-noval
+# <<$ TEST_VAL value~ my-sym-noval
 # ================================================================================
 NOVAL "my-sym-noval", MYMINUSSYMMINUSNOVAL, TEST_VAL
 END MYMINUSSYMMINUSNOVAL

@@ -158,6 +158,12 @@ PFA_\Label:
     .word XT_EXIT
 .endm
 
+.macro IMMEDALIAS Name, Label, Target
+    HEADER Flag_alias | Flag_immediate, "\Name", \Label, DOALIAS
+    .word PFA_\Target
+    .word XT_EXIT
+.endm
+
 .macro COLON Name, Label
     HEADER Flag_colon, "\Name", \Label, DOCOLON
 .endm
