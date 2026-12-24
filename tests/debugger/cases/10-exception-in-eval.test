@@ -1,0 +1,19 @@
+=== Description ===
+An exception in debugger expression eval unwinds cleanly back to normal prompt.
+
+=== Session ===
+> : errw 42 break 1+ ;
+	ok
+> +debug
+	ok
+> errw
+	DS(1): 42
+	RS(+0): errw+4 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# nosuchdebuggerword
+	BT: [T0 -13] ...
+# 1 2 + .
+	3 ok
+> 4 5 + .
+	9 ok

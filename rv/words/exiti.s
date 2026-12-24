@@ -65,7 +65,7 @@ _trap_restore:
      lw a7,   60(s11)
      lw s1,   64(s11)
      lw s2,   68(s11)
-     lw s3,   72(s11)
+     lw s3,   TF_TOS(s11)
      lw s4,   76(s11)
      lw s5,   80(s11)
      lw s6,   84(s11)

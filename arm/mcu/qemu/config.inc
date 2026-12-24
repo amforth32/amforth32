@@ -5,6 +5,8 @@
 
 .if TARGET_VIRT==1
 .equ CORTEXM , NO
+.else
+.equ CORTEXM , YES
 .endif
 
 .if TARGET_MPS2 == YES

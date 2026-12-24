@@ -11,6 +11,9 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
   /* disable interrupts */
   .word XT_MINUSINT
 
+  /* Keep exception faults on the spin path while WARM resets VM state. */
+  .word XT_RVFAULTSNOTREADY
+
   /* initialize values and defers to their defaults */
   .word XT_INIT_RAM
 
@@ -20,7 +23,7 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
 .if WANT_DEBUGGER == YES
   /* initialize debugger to disabled state,
     needs UP initialized so after INIT_RAM! */
-  .word XT_DEBUGMINUS
+  .word XT_MINUSDEBUG
 .endif
 
 .if WANT_TRANSPILER == YES
@@ -45,6 +48,9 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
   /* find the end of the used flash and set DP;
     do it after first-boot-done so that the first-boot page is erased already */
   .word XT_INIT_DP_FLASH
+
+  /* Enable fault-to-THROW only once the VM initialization is complete. */
+  .word XT_RVFAULTSREADY
 
   .word XT_LBRACKET
   .word XT_TURNKEY    

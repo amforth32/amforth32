@@ -148,7 +148,7 @@ TESTING ISR with break (ignored)
    break
 ;i systick# trap!
 
-debug+
++debug
 +int
 
 10 ms \ wait a bit
@@ -156,7 +156,7 @@ debug+
 T{ irq_count @ 0 > -> true }T
 
 -int
-debug-
+-debug
 
 TESTING ISR isr# and unhandled THROW into trace_stack
 

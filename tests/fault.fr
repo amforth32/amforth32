@@ -1,0 +1,29 @@
+TESTING hardware fault to throw
+
+\ An aligned load from unmapped address -4 on QEMU raises an access fault.
+: fault-read ( addr -- x ) @ ;
+
+T{ -4 ' fault-read catch swap drop 123 -> -273 123 }T
+T{ -4 ' @ catch swap drop 456 -> -273 456 }T
+T{ in-isr? @ -> 0 }T
+
+TESTING unhandled background-task fault
+
+variable fault-after
+: fault-task ( -- ) -4 @ 123 fault-after ! begin pause again ;
+
+0 fault-after !
+' fault-task 1 task!
+multi
+1 +task
+2 pause
+single
+
+T{ 1 task.failed? -> true }T
+T{ trace.stack @ -> -273 }T
+T{ trace.stack cell+ @ 16 rshift $7fff and -> 1 }T
+T{ trace.stack cell+ @ 0< -> false }T
+T{ fault-after @ -> 0 }T
+T{ in-isr? @ -> 0 }T
+
+1 task.warm

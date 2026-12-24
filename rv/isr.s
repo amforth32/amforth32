@@ -5,8 +5,109 @@ nullhandler: 1: j 1b
 
 faulthandler: 1: j 1b 
 
-# Does not return. The trap frame, mcause, mepc and mtval are left for GDB.
-_trap_exception:  1:  j 1b
+# Synchronous faults arrive here only after isrstub has saved the complete
+# machine context on ISR_stack. Unsupported and unsafe faults remain a spin.
+_trap_exception:
+	# Keep the extended path dormant until WARM has finished initializing
+	# the VM. A fault before then cannot safely enter THROW.
+	la t0, RAM_rv_fault_ready
+	lw t1, 0(t0)
+	beqz t1, .Lrv_fault_spin
+
+	# Re-entry means the first fault handler or injected THROW faulted too.
+	# Keep the guard set on every spin/rejected path.
+	la t0, RAM_rv_fault_active
+	lw t1, 0(t0)
+	bnez t1, .Lrv_fault_spin
+	li t1, 1
+	sw t1, 0(t0)
+
+	# mstatus.MPP records the privilege mode that was interrupted. AmForth
+	# tasks run in M-mode; reject traps from any other privilege level.
+	lw t0, TF_MSTATUS(s11)
+	srli t0, t0, 11
+	andi t0, t0, 3
+	li t1, 3
+	bne t0, t1, .Lrv_fault_spin
+
+	# M-mode also covers Forth ISRs and trap code, so the nesting count is
+	# required to keep a fault from unwinding an ISR or nested trap context.
+	la t0, IN_ISRQ_ram
+	lw t0, 0(t0)
+	bnez t0, .Lrv_fault_spin
+
+	# A catch frame handles either task. Without one, only a background
+	# task can be abandoned: unhandled operator THROW returns to its caller.
+	lw t0, USER_HANDLER(s6)
+	bnez t0, .Lrv_fault_context_ok
+	la t0, RAM_TASK0
+	beq s6, t0, .Lrv_fault_spin
+.Lrv_fault_context_ok:
+	# Only data access and data alignment faults have a supported recovery
+	# path. Instruction fetch/address faults and illegal instructions may
+	# indicate a corrupt PC or code, so they remain on the spin path.
+	csrr t0, mcause
+	li t1, 5                     # load access fault
+	beq t0, t1, .Lrv_fault_bus
+	li t1, 7                     # store/AMO access fault
+	beq t0, t1, .Lrv_fault_bus
+	li t1, 0                     # instruction address misaligned
+	beq t0, t1, .Lrv_fault_spin
+	li t1, 1                     # instruction access fault
+	beq t0, t1, .Lrv_fault_spin
+	li t1, 2                     # illegal instruction
+	beq t0, t1, .Lrv_fault_spin
+	li t1, 4                     # load address misaligned
+	beq t0, t1, .Lrv_fault_usage
+	li t1, 6                     # store/AMO address misaligned
+	beq t0, t1, .Lrv_fault_usage
+	j .Lrv_fault_spin
+
+.Lrv_fault_bus:
+	li t2, -273                   # EBUS from core/words/throwerr.s
+	j .Lrv_fault_inject
+.Lrv_fault_usage:
+	li t2, -274                   # EUSAGE from core/words/throwerr.s
+.Lrv_fault_inject:
+	# _trap_restore uses the saved context and mret. Put the exception code
+	# in saved TOS and resume at the thread-mode stub instead of the fault PC.
+	sw t2, TF_TOS(s11)             # saved s3 / TOS
+	la t0, fault_to_throw
+	sw t0, TF_MEPC(s11)
+	j _trap_restore              # TF_CLAIM is zero for synchronous exceptions
+
+.Lrv_fault_spin:
+	j .Lrv_fault_spin
+
+# Runs after _trap_restore has restored the interrupted VM registers.
+fault_to_throw:
+	la t0, RAM_rv_fault_active
+	sw zero, 0(t0)
+	la s1, XT_THROW
+	j DO_EXECUTE
+
+# Cell-sized flags outside task user areas. Startup and WARM own their state.
+.section amramlo,"aw",%nobits
+.balign 4
+.set RAM_rv_fault_ready, .
+.space 4
+.set RAM_rv_fault_active, .
+.space 4
+.balign 4
+.section amforth,"ax"
+
+NOCODE "(rv-faults-ready)", RVFAULTSREADY /* enable fault THROW path after WARM initialization */
+	la t0, RAM_rv_fault_ready
+	li t1, 1
+	sw t1, 0(t0)
+	NEXT
+END RVFAULTSREADY
+
+NOCODE "(rv-faults-not-ready)", RVFAULTSNOTREADY /* gate fault handling during WARM initialization */
+	la t0, RAM_rv_fault_ready
+	sw zero, 0(t0)
+	NEXT
+END RVFAULTSNOTREADY
 
 
 isrstub:
@@ -66,7 +167,7 @@ isrstub:
 	sw a7,   60(s11)
 	sw s1,   64(s11)
 	sw s2,   68(s11)
-	sw s3,   72(s11)
+	sw s3,   TF_TOS(s11)
 	sw s4,   76(s11)
 	sw s5,   80(s11)
 	sw s6,   84(s11)

@@ -74,6 +74,9 @@ jobs:
       - name: QEMU MPS2 Transpiler Tests
         run: cd arm/mcu/qemu && TARGET=MPS2 make test-transpiler
 
+      - name: QEMU MPS2 Debugger Tests
+        run: cd arm/mcu/qemu && TARGET=MPS2 make test-debugger
+
       - name: Update Refcards
         if: github.ref == 'refs/heads/main'
         uses: JamesIves/github-pages-deploy-action@v4
