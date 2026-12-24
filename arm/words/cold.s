@@ -6,9 +6,13 @@ CODEWORD "cold", COLD /* ( i*x -- )(R: j*y -- ) assembler part of startup sequen
    MCUs may override this to inject additional initialization at specific points.
 */
 
+.if HARTN > 1
+   bl harts_init     /* every hart block (arm/hart.s), before its fields */
+.endif
+
 .if CORTEXM == YES
    /* Keep fault vectors on their early-boot spin path until WARM. */
-   ldr r0, =RAM_arm_fault_ready
+   HART_VAR r0, r2, HART_FAULT_READY, RAM_arm_fault_ready
    movs r1, #0
    str r1, [r0]
 
@@ -30,7 +34,7 @@ CODEWORD "cold", COLD /* ( i*x -- )(R: j*y -- ) assembler part of startup sequen
    str r1, [r0]
 
    /* A fault handler that returns into THROW owns a one-shot guard. */
-   ldr r0, =RAM_arm_fault_active
+   HART_VAR r0, r2, HART_FAULT_ACTIVE, RAM_arm_fault_active
    movs r1, #0
    str r1, [r0]
 .endif
@@ -58,6 +62,10 @@ copy_ramfunc:
    b copy_ramfunc
     
 done_copy:
+
+.if HARTN > 1
+   bl harts_launch   /* the other harts, now hart_park is in RAM */
+.endif
 
    ldr FW, =XT_WARM
    b DO_EXECUTE

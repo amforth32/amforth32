@@ -15,13 +15,17 @@ MCU_LD ?= mps2.ld
 FS_ADDR := 0x00040000
 QEMU = qemu-system-arm -M mps2-an386 -kernel build/amforth.elf $(FS_LOADER)
 else ifeq ($(strip $(TARGET)), AN521)
-# two Cortex-M33, TrustZone, booting Secure (an521.ld); one hart for now
+# two Cortex-M33, TrustZone, booting Secure (an521.ld); HARTN=2: both
 DIST_TARGET ?= arm-qemu-an521
 MCU_LD ?= an521.ld
-QEMU = qemu-system-arm -M mps2-an521 -kernel build/amforth.elf
+# HARTN=2 (make line): both cores, one host thread each, as rv/mcu/qemu
+comma := ,
+QEMU_MT = $(if $(HARTN),-accel tcg$(comma)thread=multi)
+QEMU = qemu-system-arm -M mps2-an521 $(QEMU_MT) -kernel build/amforth.elf
 # the code runs from SSRAM behind the MPCs, I/O to QEMU: slower than the
-# an386; the suite takes about 31 s (core default 30 s)
-TIMEOUT ?= 60s
+# an386; the suite takes about 40 s (core default 30 s), with HARTN=2
+# about 41 s
+TIMEOUT ?= $(if $(HARTN),90s,60s)
 else
 $(error Unknown TARGET '$(TARGET)')
 endif

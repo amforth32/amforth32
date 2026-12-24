@@ -61,7 +61,7 @@ NOCODE "trace.save", TRACE_SAVE /* ( n -- ) save return stack snapshot with thro
 .endif
 
     @ Select task vs. ISR return stack based on in-isr? nesting count.
-    ldr     r0, =IN_ISRQ_ram
+    HART_VAR r0, r1, HART_INISR, IN_ISRQ_ram
     ldr     r0, [r0]
     cmp     r0, #0
     bne     .Ltrace_isr
@@ -163,6 +163,26 @@ NOCODE "mtpause", MTPAUSE
 .if CORTEXM == YES
     mrs     r0, ipsr
     cbnz    r0, MTPAUSE_done           @ in exception context, no yield
+.endif
+
+.if HARTN > 1
+    /* -hart: this hart stops here, at a pause, until +hart; in whichever
+       task of its ring gets here first, the others being at their own
+       pauses. Not HART_PARKED: that says "in RAM, for a flash write", and
+       this loop is not. Interrupts stay on, so hart.park still parks it. */
+    HART_BLOCK r0, r1
+    ldr     r1, [r0, #HART_STOP]
+    cbz     r1, MTPAUSE_go
+    dmb
+    mvn     r1, #0
+    str     r1, [r0, #HART_STOPPED]
+1:  ldr     r1, [r0, #HART_STOP]
+    cmp     r1, #0
+    bne     1b
+    dmb
+    movs    r1, #0
+    str     r1, [r0, #HART_STOPPED]
+MTPAUSE_go:
 .endif
 
     ldr     r0, [UP, #USER_LINK]

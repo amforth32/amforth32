@@ -2,3 +2,9 @@
 .if CORTEXM == YES
 .include "words/systick.s"
 .endif
+.if HARTN > 1
+.include "words/hart-num.s"
+.include "words/hart-lock.s"       /* hart.lock? hart.unlock (hart.fence) */
+.include "words/hart-warm.s"       /* hart.warm */
+.include "hart.s"                  /* arm_reset harts_init hart_entry hart_idle */
+.endif

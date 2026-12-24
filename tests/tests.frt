@@ -45,7 +45,7 @@ s" TESTS STARTING" type cr
 #include "tests/interrupts-rv-nested.fr"
 #endif
 
-#if defined(TARGET_RVQEMU) && defined(HARTN) && HARTN > 1 && !defined(IRQ_HAMMER)
+#if ( defined(TARGET_RVQEMU) || defined(TARGET_AN521) ) && defined(HARTN) && HARTN > 1 && !defined(IRQ_HAMMER)
 #include "tests/hart.fr"
 #endif
 

@@ -9,7 +9,7 @@ NOCODE "(exiti)", EXITI /* return from interrupt handler; compiled by ;i. */
     mrs     r3, primask
     cpsid   i
 
-    ldr     r1, =IN_ISRQ_ram        @ decrement in-isr?
+    HART_VAR r1, r2, HART_INISR, IN_ISRQ_ram  @ decrement in-isr?
     ldr     r0, [r1]
     sub     r0, 1
     str     r0, [r1]
