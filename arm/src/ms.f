@@ -4,7 +4,10 @@
 \
 \ SYSTICK_TICKS_PER_MS is supplied by the MCU configuration and must match
 \ the clock selected by systick.init.
-: ms \# ( n -- ) delay n milliseconds, calling PAUSE
+\ 0 ms pauses once: any n > 0 pauses in the loop below anyway, so ms is
+\ always a scheduling point (common/ms-pause.md)
+: ms \# ( n -- ) delay n milliseconds, calling PAUSE; 0 ms pauses once
+    dup 0= if drop pause exit then
     systick@
     begin
         \ ( n start )
