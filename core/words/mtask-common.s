@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/25 12:59:12
+# transpiling core/src/mtask.f on 2026/12/25 13:22:30
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -365,6 +365,17 @@ NOCOLON "task.running?", TASKDOTRUNNINGQ /* ( n-task -- f-running ) is it the ta
     # dup task@ swap task.hart hart.up = ;
     .word XT_DUP, XT_TASKAT, XT_SWAP, XT_TASKDOTHART, XT_HARTDOTUP, XT_EQUAL, XT_EXIT
 END TASKDOTRUNNINGQ
+
+# ================================================================================
+# :~ hart.forth? \# ( u-hart -- f-forth ) does hart u run Forth (hart 0 always)
+# ================================================================================
+NOCOLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) does hart u run Forth (hart 0 always) */
+    # dup 0= if drop true exit then
+    .word XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_TRUE, XT_FINISH
+1:
+    # hart@ symbol HART_FORTH + @ 0<> ;
+    .word XT_HARTAT, XT_DOLITERAL, HART_FORTH, XT_PLUS, XT_FETCH, XT_NOTZEROEQUAL, XT_EXIT
+END HARTDOTFORTHQ
 .else
 # ================================================================================
 # :~ hart.hold \# ( n-task -- u-hart f-held ) one hart: nothing to stop
@@ -389,6 +400,14 @@ NOCOLON "task.running?", TASKDOTRUNNINGQ /* ( n-task -- f-running ) is it the ru
     # task@ up@ = ;
     .word XT_TASKAT, XT_UP_FETCH, XT_EQUAL, XT_EXIT
 END TASKDOTRUNNINGQ
+
+# ================================================================================
+# :~ hart.forth? \# ( u-hart -- f-forth ) one hart: it runs Forth
+# ================================================================================
+NOCOLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) one hart: it runs Forth */
+    # drop true ;
+    .word XT_DROP, XT_TRUE, XT_EXIT
+END HARTDOTFORTHQ
 .endif
 
 # =====================================================================================
@@ -748,11 +767,13 @@ END TASKDOTPAD
 # :~ task.free? \# ( n-task -- f-free ) never set up (SP 0), or never loaded: vacant
 # ==================================================================================
 NOCOLON "task.free?", TASKDOTFREEQ /* ( n-task -- f-free ) never set up (SP 0) , or never loaded: vacant */
-    # dup task@ symbol USER_SP + @ 0= if drop true exit then
-    .word XT_DUP, XT_TASKAT, XT_DOLITERAL, USER_SP, XT_PLUS, XT_FETCH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_TRUE, XT_FINISH
+    # \ a hart's first task: free only while its hart runs no Forth (its saved
+    # \ SP stays 0 while it runs alone: a ring of one never saves it)
+    # dup task.first? if task.hart hart.forth? 0= exit then
+    .word XT_DUP, XT_TASKDOTFIRSTQ, XT_DOCONDBRANCH, 1f, XT_TASKDOTHART, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_FINISH
 1:
-    # dup task.first? if drop false exit then
-    .word XT_DUP, XT_TASKDOTFIRSTQ, XT_DOCONDBRANCH, 2f, XT_DROP, XT_FALSE, XT_FINISH
+    # dup task@ symbol USER_SP + @ 0= if drop true exit then
+    .word XT_DUP, XT_TASKAT, XT_DOLITERAL, USER_SP, XT_PLUS, XT_FETCH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 2f, XT_DROP, XT_TRUE, XT_FINISH
 2:
     # task@ symbol USER_XT + @ dup 0= swap ['] vacant = or ;
     .word XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_FETCH, XT_DUP, XT_ZEROEQUAL, XT_SWAP, XT_DOXLITERAL, XT_VACANT, XT_EQUAL, XT_OR, XT_EXIT

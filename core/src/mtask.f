@@ -157,6 +157,10 @@
 
 :~ task.running? \# ( n-task -- f-running ) is it the task its hart runs now
     dup task@ swap task.hart hart.up = ;
+
+:~ hart.forth? \# ( u-hart -- f-forth ) does hart u run Forth (hart 0 always)
+    dup 0= if drop true exit then
+    hart@ symbol HART_FORTH + @ 0<> ;
 { .else }
 :~ hart.hold \# ( n-task -- u-hart f-held ) one hart: nothing to stop
     drop 0 false ;
@@ -166,6 +170,9 @@
 
 :~ task.running? \# ( n-task -- f-running ) is it the running task
     task@ up@ = ;
+
+:~ hart.forth? \# ( u-hart -- f-forth ) one hart: it runs Forth
+    drop true ;
 { .endif }
 
 :~ ring.head \# ( n-task -- a-head ) the first task of task n's hart: its ring's head
@@ -296,8 +303,10 @@ variable task.now \# ( -- a-now ) the running task's user area, for the rows
     over - 0 max >r type r> spaces ;
 
 :~ task.free? \# ( n-task -- f-free ) never set up (SP 0), or never loaded: vacant
+    \ a hart's first task: free only while its hart runs no Forth (its saved
+    \ SP stays 0 while it runs alone: a ring of one never saves it)
+    dup task.first? if task.hart hart.forth? 0= exit then
     dup task@ symbol USER_SP + @ 0= if drop true exit then
-    dup task.first? if drop false exit then
     task@ symbol USER_XT + @ dup 0= swap ['] vacant = or ;
 
 :~ task.state \# ( n-task -- s-state ) running, in ring, failed, free, suspended
