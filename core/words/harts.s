@@ -1,4 +1,4 @@
-# transpiling core/src/harts.f on 2026/12/25 10:57:01
+# transpiling core/src/harts.f on 2026/12/25 12:59:17
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # harts.f: show.tasks, every task by hart; -hart +hart. Built with HARTN > 1:
@@ -161,6 +161,8 @@ COLON "show.tasks", SHOWDOTTASKS /* ( -- ) every task, by hart: state, switch, s
     # symbol HARTN 0 ?do
     .word XT_DOLITERAL, HARTN, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
 2:
+        # i hart.up task.now !  \ once: hart i goes on switching
+        .word XT_I, XT_HARTDOTUP, XT_TASKDOTNOW, XT_STORE
         # i hart.line task.head
         .word XT_I, XT_HARTDOTLINE, XT_TASKDOTHEAD
         # i hart.task0 i hart.owns bounds ?do i task.row loop

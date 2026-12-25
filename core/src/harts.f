@@ -55,6 +55,7 @@
 
 : show.tasks \# ( -- ) every task, by hart: state, switch, stack depths, its word
     symbol HARTN 0 ?do
+        i hart.up task.now !  \ once: hart i goes on switching
         i hart.line task.head
         i hart.task0 i hart.owns bounds ?do i task.row loop
     loop ;

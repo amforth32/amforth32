@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/25 11:29:31
+# transpiling core/src/mtask.f on 2026/12/25 12:59:12
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -349,15 +349,21 @@ NOCOLON "hart.let", HARTDOTLET /* ( u-hart f-held -- ) let it go on, if hart.hol
 END HARTDOTLET
 
 # ================================================================================
+# : hart.up \# ( u-hart -- a-up ) the user area of the task hart u runs now
+# ================================================================================
+COLON "hart.up", HARTDOTUP /* ( u-hart -- a-up ) the user area of the task hart u runs now */
+    # dup hart# = if drop up@ else hart@ symbol HART_UP + @ then ;
+    .word XT_DUP, XT_HARTNUM, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_UP_FETCH, XT_DOBRANCH, 2f
+1:  .word XT_HARTAT, XT_DOLITERAL, HART_UP, XT_PLUS, XT_FETCH
+2:  .word XT_EXIT
+END HARTDOTUP
+
+# ================================================================================
 # :~ task.running? \# ( n-task -- f-running ) is it the task its hart runs now
 # ================================================================================
 NOCOLON "task.running?", TASKDOTRUNNINGQ /* ( n-task -- f-running ) is it the task its hart runs now */
-    # dup task@ swap task.hart
-    .word XT_DUP, XT_TASKAT, XT_SWAP, XT_TASKDOTHART
-    # dup hart# = if drop up@ else hart@ symbol HART_UP + @ then = ;
-    .word XT_DUP, XT_HARTNUM, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_UP_FETCH, XT_DOBRANCH, 2f
-1:  .word XT_HARTAT, XT_DOLITERAL, HART_UP, XT_PLUS, XT_FETCH
-2:  .word XT_EQUAL, XT_EXIT
+    # dup task@ swap task.hart hart.up = ;
+    .word XT_DUP, XT_TASKAT, XT_SWAP, XT_TASKDOTHART, XT_HARTDOTUP, XT_EQUAL, XT_EXIT
 END TASKDOTRUNNINGQ
 .else
 # ================================================================================
@@ -714,6 +720,23 @@ END TASKDOTUA
 # HARTN > 1: show.tasks is in core/src/harts.f, a block for each hart.
 
 # ================================================================================
+# variable task.now \# ( -- a-now ) the running task's user area, for the rows
+# ================================================================================
+VARIABLE "task.now", TASKDOTNOW /* ( -- a-now ) the running task's user area, for the rows */
+/*
+   show.tasks reads the task a hart runs once, at its hart line: the hart
+   goes on switching while the rows are printed
+*/
+END TASKDOTNOW
+# ================================================================================
+# :~ task.shown? \# ( n-task -- f-running ) the running task, as read for the rows
+# ================================================================================
+NOCOLON "task.shown?", TASKDOTSHOWNQ /* ( n-task -- f-running ) the running task, as read for the rows */
+    # task@ task.now @ = ;
+    .word XT_TASKAT, XT_TASKDOTNOW, XT_FETCH, XT_EQUAL, XT_EXIT
+END TASKDOTSHOWNQ
+
+# ================================================================================
 # :~ task.pad \# ( s-text u-width -- ) the string, then blanks to the width
 # ================================================================================
 NOCOLON "task.pad", TASKDOTPAD /* ( s-text u-width -- ) the string, then blanks to the width */
@@ -739,8 +762,8 @@ END TASKDOTFREEQ
 # :~ task.state \# ( n-task -- s-state ) running, in ring, failed, free, suspended
 # ================================================================================
 NOCOLON "task.state", TASKDOTSTATE /* ( n-task -- s-state ) running, in ring, failed, free, suspended */
-    # dup task.running? if drop s" running" exit then
-    .word XT_DUP, XT_TASKDOTRUNNINGQ, XT_DOCONDBRANCH, 1f, XT_DROP
+    # dup task.shown? if drop s" running" exit then
+    .word XT_DUP, XT_TASKDOTSHOWNQ, XT_DOCONDBRANCH, 1f, XT_DROP
     STRING "running"
     .word XT_FINISH
 1:
@@ -797,8 +820,8 @@ NOCOLON "task.depths", TASKDOTDEPTHS /* ( n-task -- ) its data and return stack 
    a running task's pointers are in its hart's registers, not saved; a
    saved SP of 0: a block never set up (a hart's task before hart.start)
 */
-    # dup task.running? over task.free? or
-    .word XT_DUP, XT_TASKDOTRUNNINGQ, XT_OVER, XT_TASKDOTFREEQ, XT_OR
+    # dup task.shown? over task.free? or
+    .word XT_DUP, XT_TASKDOTSHOWNQ, XT_OVER, XT_TASKDOTFREEQ, XT_OR
     # over task@ symbol USER_SP + @ 0= or if drop ."    -   -" exit then
     .word XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_SP, XT_PLUS, XT_FETCH, XT_ZEROEQUAL, XT_OR, XT_DOCONDBRANCH, 1f, XT_DROP
     STRING "   -   -"
@@ -859,6 +882,8 @@ END TASKDOTROW
 # : show.tasks \# ( -- ) every task: state, switch, stack depths, its word
 # ================================================================================
 COLON "show.tasks", SHOWDOTTASKS /* ( -- ) every task: state, switch, stack depths, its word */
+    # up@ task.now !
+    .word XT_UP_FETCH, XT_TASKDOTNOW, XT_STORE
     # task.head
     .word XT_TASKDOTHEAD
     # taskn 0 ?do i task.row loop ;

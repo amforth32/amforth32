@@ -152,9 +152,11 @@
 :~ hart.let \# ( u-hart f-held -- ) let it go on, if hart.hold stopped it
     if +hart else drop then ;
 
+: hart.up \# ( u-hart -- a-up ) the user area of the task hart u runs now
+    dup hart# = if drop up@ else hart@ symbol HART_UP + @ then ;
+
 :~ task.running? \# ( n-task -- f-running ) is it the task its hart runs now
-    dup task@ swap task.hart
-    dup hart# = if drop up@ else hart@ symbol HART_UP + @ then = ;
+    dup task@ swap task.hart hart.up = ;
 { .else }
 :~ hart.hold \# ( n-task -- u-hart f-held ) one hart: nothing to stop
     drop 0 false ;
@@ -284,6 +286,12 @@
 \ --- show.tasks: every task, by hart, in words (multi-core.md) ---
 \ HARTN > 1: show.tasks is in core/src/harts.f, a block for each hart.
 
+\ show.tasks reads the task a hart runs once, at its hart line: the hart
+\ goes on switching while the rows are printed
+variable task.now \# ( -- a-now ) the running task's user area, for the rows
+:~ task.shown? \# ( n-task -- f-running ) the running task, as read for the rows
+    task@ task.now @ = ;
+
 :~ task.pad \# ( s-text u-width -- ) the string, then blanks to the width
     over - 0 max >r type r> spaces ;
 
@@ -293,7 +301,7 @@
     task@ symbol USER_XT + @ dup 0= swap ['] vacant = or ;
 
 :~ task.state \# ( n-task -- s-state ) running, in ring, failed, free, suspended
-    dup task.running? if drop s" running" exit then
+    dup task.shown? if drop s" running" exit then
     dup task.active? if drop s" in ring" exit then
     dup task.failed? if drop s" failed" exit then
     task.free? if s" free" else s" suspended" then ;
@@ -308,7 +316,7 @@
 \ a running task's pointers are in its hart's registers, not saved; a
 \ saved SP of 0: a block never set up (a hart's task before hart.start)
 :~ task.depths \# ( n-task -- ) its data and return stack depths, as last saved
-    dup task.running? over task.free? or
+    dup task.shown? over task.free? or
     over task@ symbol USER_SP + @ 0= or if drop ."    -   -" exit then
     task@
     dup symbol USER_SP0 symbol USER_SP task.depth 4 u.r
@@ -330,6 +338,7 @@
 
 { .if HARTN == 1 }
 : show.tasks \# ( -- ) every task: state, switch, stack depths, its word
+    up@ task.now !
     task.head
     taskn 0 ?do i task.row loop ;
 { .endif }
