@@ -15,14 +15,18 @@ CODEWORD "1ms", N1MS /* ( -- ) sleep about 1 ms */
     NEXT
 END N1MS
 
-COLON "ms", MS /* ( n -- ) delay n milliseconds, allowing task switches */
-    .word XT_ZERO
-    .word XT_QDOCHECK, XT_DOCONDBRANCH, MS_DONE
-    .word XT_DODO
-MS_LOOP:
-    .word XT_N1MS
+# : ms ( u-ms -- ) begin pause dup while 1ms 1- repeat drop ;
+# pause-wait (common/ms-pause.md): pause first, then a ms a round; 0 ms
+# is the one pause
+COLON "ms", MS /* ( u-ms -- ) n ms, pause then wait; 0 ms pauses once */
+MS_LOOP: /* begin */
     .word XT_PAUSE
-    .word XT_DOLOOP, MS_LOOP
+    .word XT_DUP
+    .word XT_DOCONDBRANCH, MS_DONE /* while */
+    .word XT_N1MS
+    .word XT_1MINUS
+    .word XT_DOBRANCH, MS_LOOP /* repeat */
 MS_DONE:
+    .word XT_DROP
     .word XT_EXIT
 END MS
