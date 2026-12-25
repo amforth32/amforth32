@@ -15,7 +15,7 @@ COLON "Udefer!", UDEFER_STORE
 
 # the user defers, 0 ends the table
 udefer_table:
-	.word XT_EMIT, XT_EMITQ, XT_KEY, XT_KEYQ, 0
+	.word XT_EMIT, XT_EMITQ, XT_KEY, XT_KEYQ, XT_PAUSE, 0
 
 # : udefer.init ( a-task -- )
 #   udefer_table begin dup @ ?dup while         \ ( task tbl xt )

@@ -1,4 +1,4 @@
-# transpiling core/src/manhan.f on 2026/12/25 06:54:11
+# transpiling core/src/manhan.f on 2026/12/25 10:57:09
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # manhan: the Tower of Hanoi and a rolling Mandelbrot as two tasks on the
@@ -1026,7 +1026,7 @@ END MANHANDOTPASS
 # ================================================================================
 COLON "manhan.mandel", MANHANDOTMANDEL /* ( -- ) the Mandelbrot, run as task 2 or on hart 1 */
 /*
-   named, not :~, so show.tasks and show.harts can show it
+   named, not :~, so show.tasks can show it
 */
     # ['] manhan.emit to emit
     .word XT_DOXLITERAL, XT_MANHANDOTEMIT, XT_DOTO, XT_EMIT
@@ -1486,8 +1486,8 @@ NOCOLON "manhan.act4", MANHANDOTACT4 /* ( -- ) the Mandelbrot moves to hart 1 */
     # s" #1000 ms" manhan.say
     STRING "#1000 ms"
     .word XT_MANHANDOTSAY
-    # s" show.harts" manhan.say
-    STRING "show.harts"
+    # s" show.tasks" manhan.say
+    STRING "show.tasks"
     .word XT_MANHANDOTSAY
     # s" ' manhan.mandel 1 hart.send  hart.unpark  1 +hart" manhan.say
     STRING "' manhan.mandel 1 hart.send  hart.unpark  1 +hart"
@@ -1507,8 +1507,8 @@ NOCOLON "manhan.act4", MANHANDOTACT4 /* ( -- ) the Mandelbrot moves to hart 1 */
     # s" show -" manhan.say
     STRING "show -"
     .word XT_MANHANDOTSAY
-    # s" show.harts" manhan.say ;
-    STRING "show.harts"
+    # s" show.tasks" manhan.say ;
+    STRING "show.tasks"
     .word XT_MANHANDOTSAY, XT_EXIT
 END MANHANDOTACT4
 

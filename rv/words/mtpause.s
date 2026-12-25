@@ -155,6 +155,7 @@ NOCODE "mtpause", MTPAUSE
        pauses. Not HART_PARKED: that says "in RAM, for a flash write", and
        this loop is not. Interrupts stay on, so hart.park still parks it. */
     csrr    t0, mscratch
+    sw      s6, HART_UP(t0)     /* the task here: -task, show.tasks */
     lw      t1, HART_STOP(t0)
     beqz    t1, MTPAUSE_go
     fence   rw, rw
@@ -179,6 +180,10 @@ MTPAUSE_go:
 
     /* Switch to next task */
     mv      s6, t0
+.if HARTN > 1
+    HART_BLOCK t0
+    sw      s6, HART_UP(t0)     /* the task it runs now (show.tasks) */
+.endif
 
     /* Load incoming state */
     lw      s4, USER_SP(s6)

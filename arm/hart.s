@@ -49,6 +49,7 @@ harts_init:
     str     r1, [r0, #HART_SP_TOP]
     ldr     r1, =RAM_TASK0
     str     r1, [r0, #HART_UP0]
+    str     r1, [r0, #HART_UP]      @ the task it runs: the operator
     mvn     r1, #0                  @ it runs already
     str     r1, [r0, #HART_STARTED]
     b       4f
@@ -227,6 +228,7 @@ hart_forth:
     cmp     r1, r2
     blo     1b
     str     UP, [UP, #USER_LINK]    @ a ring of one
+    str     UP, [r0, #HART_UP]      @ the task it runs (show.tasks)
     ldr     r1, =USER_SP0
     add     DSP, UP, r1
     ldr     r1, =USER_RP0

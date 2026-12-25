@@ -29,7 +29,9 @@
 
 # task number base
 .equ USER_BASE       ,  11*cellsize
-# slot 12 is spare
+# the task's switch point: the udefer pause (UDEFER), nop or mtpause;
+# each task its own (multi-core.md), set with to, read with Udefer@
+.equ USER_PAUSE      ,  12*cellsize
 
 .if WANT_DEBUGGER == YES
 .equ USER_DEBUG_BREAK,  13*cellsize

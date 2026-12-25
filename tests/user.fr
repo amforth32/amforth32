@@ -51,9 +51,9 @@ T{ 10 ' base 0 try-u! -> -32 }T      \ system slot, own task
 T{ 0 ' handler 1 try-u! -> -32 }T
 T{ ' dup 0 try-u@ -> -32 }T          \ not a user variable
 T{ 1 ' dup 0 try-u! -> -32 }T
-T{ ' ua taskn try-u@ -> -262 }T      \ bad task number
+T{ ' ua tasks try-u@ -> -262 }T      \ bad task number
 T{ ' ua -1 try-u@ -> -262 }T
-T{ 1 ' ua taskn try-u! -> -262 }T
+T{ 1 ' ua tasks try-u! -> -262 }T
 
 TESTING task#
 

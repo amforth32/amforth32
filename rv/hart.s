@@ -28,6 +28,7 @@ harts_init:
     sw      t0, HART_SP_TOP(a0)
     la      t0, RAM_TASK0
     sw      t0, HART_UP0(a0)
+    sw      t0, HART_UP(a0)         # the task it runs: the operator
     li      t0, -1                  # it runs already
     sw      t0, HART_STARTED(a0)
     j       4f
@@ -141,6 +142,7 @@ hart_forth:
     addi    t0, t0, cellsize
     bltu    t0, t1, 1b
     sw      s6, USER_LINK(s6)       # a ring of one
+    sw      s6, HART_UP(a0)         # the task it runs (show.tasks)
     li      t0, USER_SP0
     add     s4, s6, t0
     li      t0, USER_RP0
