@@ -114,29 +114,6 @@
         then
     loop ;
 
-:~ init-user \# ( -- )
-
-    \ set the UP register to TASK0
-    task0 up!
-    \ task ring has just the operator task
-    task0 dup task.link !
-
-    taskn 0 ?do
-        \ set task XT
-        i 0= if ['] quit else ['] vacant then
-        i task@ symbol USER_XT + !
-        i 0= if
-            \ cannot use task.warm on TASK0 because it is already running
-            \ just make sure the task is configured properly
-            i init-task
-            \ user variables (user / UVAR) start at 0
-            i init-uvars
-        else
-            0 i task@ task.link !
-            i task.warm
-        then 
-    loop ;
-
 \ +task and -task change the ring of the task's own hart. Another hart's
 \ ring is changed while that hart is stopped at its next pause (as -hart),
 \ then it goes on (as +hart) if it was stopped here: it does not walk its
@@ -161,6 +138,23 @@
 :~ hart.forth? \# ( u-hart -- f-forth ) does hart u run Forth (hart 0 always)
     dup 0= if drop true exit then
     hart@ symbol HART_FORTH + @ 0<> ;
+
+:~ task.vacant \# ( n-task -- ) a free task: vacant, out of any ring, warmed
+    ['] vacant over task@ symbol USER_XT + !
+    0 over task@ task.link !
+    task.warm ;
+
+\ warm runs init-user again while harts above 0 keep running (harts_init
+\ only at power-up): a hart that runs Forth keeps its live ring as it is
+:~ init-hart \# ( u-hart -- ) hart u's task blocks, unless it runs Forth
+    dup hart.forth? if drop exit then
+    hart.task0
+    ['] hart.serve over task@ symbol USER_XT + !
+    dup symbol TASKNH + swap 1+ ?do i task.vacant loop ;
+
+:~ init-harts \# ( -- ) the task blocks of every hart above 0
+    symbol TASKNH 0= if exit then \ no task blocks above hart 0
+    symbol HARTN 1 ?do i init-hart loop ;
 { .else }
 :~ hart.hold \# ( n-task -- u-hart f-held ) one hart: nothing to stop
     drop 0 false ;
@@ -173,7 +167,34 @@
 
 :~ hart.forth? \# ( u-hart -- f-forth ) one hart: it runs Forth
     drop true ;
+
+:~ init-harts \# ( -- ) one hart: no other task blocks
+    ;
 { .endif }
+
+:~ init-user \# ( -- )
+
+    \ set the UP register to TASK0
+    task0 up!
+    \ task ring has just the operator task
+    task0 dup task.link !
+
+    taskn 0 ?do
+        \ set task XT
+        i 0= if ['] quit else ['] vacant then
+        i task@ symbol USER_XT + !
+        i 0= if
+            \ cannot use task.warm on TASK0 because it is already running
+            \ just make sure the task is configured properly
+            i init-task
+            \ user variables (user / UVAR) start at 0
+            i init-uvars
+        else
+            0 i task@ task.link !
+            i task.warm
+        then 
+    loop
+    init-harts ;
 
 :~ ring.head \# ( n-task -- a-head ) the first task of task n's hart: its ring's head
     task.hart hart.task0 task@ ;
@@ -331,9 +352,8 @@ variable task.now \# ( -- a-now ) the running task's user area, for the rows
     dup symbol USER_SP0 symbol USER_SP task.depth 4 u.r
     symbol USER_RP0 symbol USER_RP task.depth 4 u.r ;
 
-:~ task.name \# ( n-task -- ) its word; a hart's first task above 0: hart.serve
-    dup task@ symbol USER_XT + @ ?dup if nip xt>string type exit then
-    task.first? if ." hart.serve" else ." -" then ;
+:~ task.name \# ( n-task -- ) its word, - if none
+    task@ symbol USER_XT + @ ?dup if xt>string type else ." -" then ;
 
 : task.head \# ( -- ) the column heads of show.tasks
     ."   task  state      switch  ds  rs  runs" cr ;

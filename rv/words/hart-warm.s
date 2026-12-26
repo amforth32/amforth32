@@ -9,6 +9,7 @@
 
 # : hart.warm ( -- )
 #   #10 base !  up@ udefer.init  ['] mtpause up@ USER_PAUSE + !
+#   ['] hart.serve up@ USER_XT + !
 #   up@ USER_LP0 + up@ USER_LP + !
 #   (rv-faults-ready) +int hart.serve ;
 COLON "hart.warm", HARTWARM /* ( -- ) a hart above 0: its own warm, then hart.serve */
@@ -16,6 +17,9 @@ COLON "hart.warm", HARTWARM /* ( -- ) a hart above 0: its own warm, then hart.se
     .word XT_UP_FETCH, XT_UDEFER_INIT
     .word XT_DOXLITERAL, XT_MTPAUSE, XT_UP_FETCH, XT_DOLITERAL, USER_PAUSE
     .word XT_PLUS, XT_STORE         /* its pause: mtpause, it switches */
+    .word XT_DOXLITERAL, XT_HARTSERVE, XT_UP_FETCH, XT_DOLITERAL, USER_XT
+    .word XT_PLUS, XT_STORE         /* its xt, for show.tasks: hart_forth
+                                       zeroed the user area */
     .word XT_UP_FETCH, XT_DOLITERAL, USER_LP0, XT_PLUS
     .word XT_UP_FETCH, XT_DOLITERAL, USER_LP, XT_PLUS, XT_STORE
     .word XT_RVFAULTSREADY, XT_PLUSINT, XT_HARTSERVE, XT_EXIT

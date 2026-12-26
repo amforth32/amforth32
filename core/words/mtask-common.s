@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/25 13:22:30
+# transpiling core/src/mtask.f on 2026/12/26 06:33:35
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -271,50 +271,6 @@ COLON "task.warm-all", TASKDOTWARMMINUSALL /* ( -- ) reset all suspended tasks *
 1:  .word XT_EXIT
 END TASKDOTWARMMINUSALL
 
-# ================================================================================
-# :~ init-user \# ( -- )
-# ================================================================================
-NOCOLON "init-user", INITMINUSUSER /* ( -- ) */
-
-    # \ set the UP register to TASK0
-    # task0 up!
-    .word XT_TASK0, XT_UP_STORE
-    # \ task ring has just the operator task
-    # task0 dup task.link !
-    .word XT_TASK0, XT_DUP, XT_TASKDOTLINK, XT_STORE
-
-    # taskn 0 ?do
-    .word XT_TASKN, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
-2:
-        # \ set task XT
-        # i 0= if ['] quit else ['] vacant then
-        .word XT_I, XT_ZEROEQUAL, XT_DOCONDBRANCH, 3f, XT_DOXLITERAL, XT_QUIT, XT_DOBRANCH, 4f
-3:      .word XT_DOXLITERAL, XT_VACANT
-4:
-        # i task@ symbol USER_XT + !
-        .word XT_I, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
-        # i 0= if
-        .word XT_I, XT_ZEROEQUAL, XT_DOCONDBRANCH, 5f
-            # \ cannot use task.warm on TASK0 because it is already running
-            # \ just make sure the task is configured properly
-            # i init-task
-            .word XT_I, XT_INITMINUSTASK
-            # \ user variables (user / UVAR) start at 0
-            # i init-uvars
-            .word XT_I, XT_INITMINUSUVARS
-        # else
-        .word XT_DOBRANCH, 6f
-5:
-            # 0 i task@ task.link !
-            .word XT_ZERO, XT_I, XT_TASKAT, XT_TASKDOTLINK, XT_STORE
-            # i task.warm
-            .word XT_I, XT_TASKDOTWARM
-        # then
-6:  # loop ;
-    .word XT_DOLOOP, 2b
-1:  .word XT_EXIT
-END INITMINUSUSER
-
 # +task and -task change the ring of the task's own hart. Another hart's
 # ring is changed while that hart is stopped at its next pause (as -hart),
 # then it goes on (as +hart) if it was stopped here: it does not walk its
@@ -376,6 +332,52 @@ NOCOLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) does hart u run Fo
     # hart@ symbol HART_FORTH + @ 0<> ;
     .word XT_HARTAT, XT_DOLITERAL, HART_FORTH, XT_PLUS, XT_FETCH, XT_NOTZEROEQUAL, XT_EXIT
 END HARTDOTFORTHQ
+
+# ================================================================================
+# :~ task.vacant \# ( n-task -- ) a free task: vacant, out of any ring, warmed
+# ================================================================================
+NOCOLON "task.vacant", TASKDOTVACANT /* ( n-task -- ) a free task: vacant, out of any ring, warmed */
+    # ['] vacant over task@ symbol USER_XT + !
+    .word XT_DOXLITERAL, XT_VACANT, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
+    # 0 over task@ task.link !
+    .word XT_ZERO, XT_OVER, XT_TASKAT, XT_TASKDOTLINK, XT_STORE
+    # task.warm ;
+    .word XT_TASKDOTWARM, XT_EXIT
+END TASKDOTVACANT
+
+# ================================================================================
+# :~ init-hart \# ( u-hart -- ) hart u's task blocks, unless it runs Forth
+# ================================================================================
+NOCOLON "init-hart", INITMINUSHART /* ( u-hart -- ) hart u's task blocks, unless it runs Forth */
+/*
+   warm runs init-user again while harts above 0 keep running (harts_init
+   only at power-up): a hart that runs Forth keeps its live ring as it is
+*/
+    # dup hart.forth? if drop exit then
+    .word XT_DUP, XT_HARTDOTFORTHQ, XT_DOCONDBRANCH, 1f, XT_DROP, XT_FINISH
+1:
+    # hart.task0
+    .word XT_HARTDOTTASK0
+    # ['] hart.serve over task@ symbol USER_XT + !
+    .word XT_DOXLITERAL, XT_HARTSERVE, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
+    # dup symbol TASKNH + swap 1+ ?do i task.vacant loop ;
+    .word XT_DUP, XT_DOLITERAL, TASKNH, XT_PLUS, XT_SWAP, XT_1PLUS, XT_QDOCHECK, XT_DOCONDBRANCH, 2f, XT_DODO
+3:  .word XT_I, XT_TASKDOTVACANT, XT_DOLOOP, 3b
+2:  .word XT_EXIT
+END INITMINUSHART
+
+# ================================================================================
+# :~ init-harts \# ( -- ) the task blocks of every hart above 0
+# ================================================================================
+NOCOLON "init-harts", INITMINUSHARTS /* ( -- ) the task blocks of every hart above 0 */
+    # symbol TASKNH 0= if exit then \ no task blocks above hart 0
+    .word XT_DOLITERAL, TASKNH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_FINISH
+1:
+    # symbol HARTN 1 ?do i init-hart loop ;
+    .word XT_DOLITERAL, HARTN, XT_ONE, XT_QDOCHECK, XT_DOCONDBRANCH, 2f, XT_DODO
+3:  .word XT_I, XT_INITMINUSHART, XT_DOLOOP, 3b
+2:  .word XT_EXIT
+END INITMINUSHARTS
 .else
 # ================================================================================
 # :~ hart.hold \# ( n-task -- u-hart f-held ) one hart: nothing to stop
@@ -408,7 +410,61 @@ NOCOLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) one hart: it runs 
     # drop true ;
     .word XT_DROP, XT_TRUE, XT_EXIT
 END HARTDOTFORTHQ
+
+# ================================================================================
+# :~ init-harts \# ( -- ) one hart: no other task blocks
+# ================================================================================
+NOCOLON "init-harts", INITMINUSHARTS /* ( -- ) one hart: no other task blocks */
+    # ;
+    .word XT_EXIT
+END INITMINUSHARTS
 .endif
+
+# ================================================================================
+# :~ init-user \# ( -- )
+# ================================================================================
+NOCOLON "init-user", INITMINUSUSER /* ( -- ) */
+
+    # \ set the UP register to TASK0
+    # task0 up!
+    .word XT_TASK0, XT_UP_STORE
+    # \ task ring has just the operator task
+    # task0 dup task.link !
+    .word XT_TASK0, XT_DUP, XT_TASKDOTLINK, XT_STORE
+
+    # taskn 0 ?do
+    .word XT_TASKN, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2:
+        # \ set task XT
+        # i 0= if ['] quit else ['] vacant then
+        .word XT_I, XT_ZEROEQUAL, XT_DOCONDBRANCH, 3f, XT_DOXLITERAL, XT_QUIT, XT_DOBRANCH, 4f
+3:      .word XT_DOXLITERAL, XT_VACANT
+4:
+        # i task@ symbol USER_XT + !
+        .word XT_I, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
+        # i 0= if
+        .word XT_I, XT_ZEROEQUAL, XT_DOCONDBRANCH, 5f
+            # \ cannot use task.warm on TASK0 because it is already running
+            # \ just make sure the task is configured properly
+            # i init-task
+            .word XT_I, XT_INITMINUSTASK
+            # \ user variables (user / UVAR) start at 0
+            # i init-uvars
+            .word XT_I, XT_INITMINUSUVARS
+        # else
+        .word XT_DOBRANCH, 6f
+5:
+            # 0 i task@ task.link !
+            .word XT_ZERO, XT_I, XT_TASKAT, XT_TASKDOTLINK, XT_STORE
+            # i task.warm
+            .word XT_I, XT_TASKDOTWARM
+        # then
+6:  # loop
+    .word XT_DOLOOP, 2b
+1:
+    # init-harts ;
+    .word XT_INITMINUSHARTS, XT_EXIT
+END INITMINUSUSER
 
 # =====================================================================================
 # :~ ring.head \# ( n-task -- a-head ) the first task of task n's hart: its ring's head
@@ -857,20 +913,15 @@ NOCOLON "task.depths", TASKDOTDEPTHS /* ( n-task -- ) its data and return stack 
 END TASKDOTDEPTHS
 
 # ================================================================================
-# :~ task.name \# ( n-task -- ) its word; a hart's first task above 0: hart.serve
+# :~ task.name \# ( n-task -- ) its word, - if none
 # ================================================================================
-NOCOLON "task.name", TASKDOTNAME /* ( n-task -- ) its word; a hart's first task above 0: hart.serve */
-    # dup task@ symbol USER_XT + @ ?dup if nip xt>string type exit then
-    .word XT_DUP, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_FETCH, XT_QDUP, XT_DOCONDBRANCH, 1f, XT_NIP, XT_XT2STRING, XT_TYPE, XT_FINISH
+NOCOLON "task.name", TASKDOTNAME /* ( n-task -- ) its word, - if none */
+    # task@ symbol USER_XT + @ ?dup if xt>string type else ." -" then ;
+    .word XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_FETCH, XT_QDUP, XT_DOCONDBRANCH, 1f, XT_XT2STRING, XT_TYPE, XT_DOBRANCH, 2f
 1:
-    # task.first? if ." hart.serve" else ." -" then ;
-    .word XT_TASKDOTFIRSTQ, XT_DOCONDBRANCH, 2f
-    STRING "hart.serve"
-    .word XT_TYPE, XT_DOBRANCH, 3f
-2:
     STRING "-"
     .word XT_TYPE
-3:  .word XT_EXIT
+2:  .word XT_EXIT
 END TASKDOTNAME
 
 # ================================================================================
