@@ -139,7 +139,7 @@
     dup 0= if drop true exit then
     hart@ symbol HART_FORTH + @ 0<> ;
 
-:~ task.vacant \# ( n-task -- ) a free task: vacant, out of any ring, warmed
+:~ task.vacant \# ( n-task -- ) a task doing nothing: vacant, suspended, warmed
     ['] vacant over task@ symbol USER_XT + !
     0 over task@ task.link !
     task.warm ;
@@ -323,21 +323,21 @@ variable task.now \# ( -- a-now ) the running task's user area, for the rows
 :~ task.pad \# ( s-text u-width -- ) the string, then blanks to the width
     over - 0 max >r type r> spaces ;
 
-:~ task.free? \# ( n-task -- f-free ) never set up (SP 0), or never loaded: vacant
-    \ a hart's first task: free only while its hart runs no Forth (its saved
-    \ SP stays 0 while it runs alone: a ring of one never saves it)
+:~ task.unstarted? \# ( n-task -- f-unstarted ) a hart's first task, no Forth there yet
+    \ (its saved SP stays 0 while it runs alone: a ring of one never saves it)
     dup task.first? if task.hart hart.forth? 0= exit then
-    dup task@ symbol USER_SP + @ 0= if drop true exit then
-    task@ symbol USER_XT + @ dup 0= swap ['] vacant = or ;
+    drop false ;
 
-:~ task.state \# ( n-task -- s-state ) running, in ring, failed, free, suspended
+\ the states as task.active? task.suspended? task.failed? name them; a
+\ suspended task holds its word (vacant or another): +task runs it
+:~ task.state \# ( n-task -- s-state ) running, active, suspended, failed, -
     dup task.shown? if drop s" running" exit then
-    dup task.active? if drop s" in ring" exit then
-    dup task.failed? if drop s" failed" exit then
-    task.free? if s" free" else s" suspended" then ;
+    dup task.unstarted? if drop s" -" exit then
+    dup task.active? if drop s" active" exit then
+    task.failed? if s" failed" else s" suspended" then ;
 
 :~ task.switch \# ( n-task -- s-switch ) its pause: multi (mtpause) or single (nop)
-    dup task.free? if drop s" -" exit then
+    dup task.unstarted? if drop s" -" exit then
     task@ symbol USER_PAUSE + @ ['] nop = if s" single" else s" multi" then ;
 
 :~ task.depth \# ( a-task u-bottom u-saved -- n-cells ) cells on a stack, as saved
@@ -346,7 +346,7 @@ variable task.now \# ( -- a-now ) the running task's user area, for the rows
 \ a running task's pointers are in its hart's registers, not saved; a
 \ saved SP of 0: a block never set up (a hart's task before hart.start)
 :~ task.depths \# ( n-task -- ) its data and return stack depths, as last saved
-    dup task.shown? over task.free? or
+    dup task.shown? over task.unstarted? or
     over task@ symbol USER_SP + @ 0= or if drop ."    -   -" exit then
     task@
     dup symbol USER_SP0 symbol USER_SP task.depth 4 u.r

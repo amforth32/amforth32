@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/26 06:33:35
+# transpiling core/src/mtask.f on 2026/12/26 08:19:31
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -334,9 +334,9 @@ NOCOLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) does hart u run Fo
 END HARTDOTFORTHQ
 
 # ================================================================================
-# :~ task.vacant \# ( n-task -- ) a free task: vacant, out of any ring, warmed
+# :~ task.vacant \# ( n-task -- ) a task doing nothing: vacant, suspended, warmed
 # ================================================================================
-NOCOLON "task.vacant", TASKDOTVACANT /* ( n-task -- ) a free task: vacant, out of any ring, warmed */
+NOCOLON "task.vacant", TASKDOTVACANT /* ( n-task -- ) a task doing nothing: vacant, suspended, warmed */
     # ['] vacant over task@ symbol USER_XT + !
     .word XT_DOXLITERAL, XT_VACANT, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
     # 0 over task@ task.link !
@@ -819,44 +819,44 @@ NOCOLON "task.pad", TASKDOTPAD /* ( s-text u-width -- ) the string, then blanks 
     .word XT_OVER, XT_MINUS, XT_ZERO, XT_MAX, XT_TO_R, XT_TYPE, XT_R_FROM, XT_SPACES, XT_EXIT
 END TASKDOTPAD
 
-# ==================================================================================
-# :~ task.free? \# ( n-task -- f-free ) never set up (SP 0), or never loaded: vacant
-# ==================================================================================
-NOCOLON "task.free?", TASKDOTFREEQ /* ( n-task -- f-free ) never set up (SP 0) , or never loaded: vacant */
-    # \ a hart's first task: free only while its hart runs no Forth (its saved
-    # \ SP stays 0 while it runs alone: a ring of one never saves it)
+# =======================================================================================
+# :~ task.unstarted? \# ( n-task -- f-unstarted ) a hart's first task, no Forth there yet
+# =======================================================================================
+NOCOLON "task.unstarted?", TASKDOTUNSTARTEDQ /* ( n-task -- f-unstarted ) a hart's first task, no Forth there yet */
+    # \ (its saved SP stays 0 while it runs alone: a ring of one never saves it)
     # dup task.first? if task.hart hart.forth? 0= exit then
     .word XT_DUP, XT_TASKDOTFIRSTQ, XT_DOCONDBRANCH, 1f, XT_TASKDOTHART, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_FINISH
 1:
-    # dup task@ symbol USER_SP + @ 0= if drop true exit then
-    .word XT_DUP, XT_TASKAT, XT_DOLITERAL, USER_SP, XT_PLUS, XT_FETCH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 2f, XT_DROP, XT_TRUE, XT_FINISH
-2:
-    # task@ symbol USER_XT + @ dup 0= swap ['] vacant = or ;
-    .word XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_FETCH, XT_DUP, XT_ZEROEQUAL, XT_SWAP, XT_DOXLITERAL, XT_VACANT, XT_EQUAL, XT_OR, XT_EXIT
-END TASKDOTFREEQ
+    # drop false ;
+    .word XT_DROP, XT_FALSE, XT_EXIT
+END TASKDOTUNSTARTEDQ
 
 # ================================================================================
-# :~ task.state \# ( n-task -- s-state ) running, in ring, failed, free, suspended
+# :~ task.state \# ( n-task -- s-state ) running, active, suspended, failed, -
 # ================================================================================
-NOCOLON "task.state", TASKDOTSTATE /* ( n-task -- s-state ) running, in ring, failed, free, suspended */
+NOCOLON "task.state", TASKDOTSTATE /* ( n-task -- s-state ) running, active, suspended, failed, - */
+/*
+   the states as task.active? task.suspended? task.failed? name them; a
+   suspended task holds its word (vacant or another): +task runs it
+*/
     # dup task.shown? if drop s" running" exit then
     .word XT_DUP, XT_TASKDOTSHOWNQ, XT_DOCONDBRANCH, 1f, XT_DROP
     STRING "running"
     .word XT_FINISH
 1:
-    # dup task.active? if drop s" in ring" exit then
-    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_DOCONDBRANCH, 2f, XT_DROP
-    STRING "in ring"
+    # dup task.unstarted? if drop s" -" exit then
+    .word XT_DUP, XT_TASKDOTUNSTARTEDQ, XT_DOCONDBRANCH, 2f, XT_DROP
+    STRING "-"
     .word XT_FINISH
 2:
-    # dup task.failed? if drop s" failed" exit then
-    .word XT_DUP, XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 3f, XT_DROP
-    STRING "failed"
+    # dup task.active? if drop s" active" exit then
+    .word XT_DUP, XT_TASKDOTACTIVEQ, XT_DOCONDBRANCH, 3f, XT_DROP
+    STRING "active"
     .word XT_FINISH
 3:
-    # task.free? if s" free" else s" suspended" then ;
-    .word XT_TASKDOTFREEQ, XT_DOCONDBRANCH, 4f
-    STRING "free"
+    # task.failed? if s" failed" else s" suspended" then ;
+    .word XT_TASKDOTFAILEDQ, XT_DOCONDBRANCH, 4f
+    STRING "failed"
     .word XT_DOBRANCH, 5f
 4:
     STRING "suspended"
@@ -867,8 +867,8 @@ END TASKDOTSTATE
 # :~ task.switch \# ( n-task -- s-switch ) its pause: multi (mtpause) or single (nop)
 # ===================================================================================
 NOCOLON "task.switch", TASKDOTSWITCH /* ( n-task -- s-switch ) its pause: multi (mtpause) or single (nop) */
-    # dup task.free? if drop s" -" exit then
-    .word XT_DUP, XT_TASKDOTFREEQ, XT_DOCONDBRANCH, 1f, XT_DROP
+    # dup task.unstarted? if drop s" -" exit then
+    .word XT_DUP, XT_TASKDOTUNSTARTEDQ, XT_DOCONDBRANCH, 1f, XT_DROP
     STRING "-"
     .word XT_FINISH
 1:
@@ -897,8 +897,8 @@ NOCOLON "task.depths", TASKDOTDEPTHS /* ( n-task -- ) its data and return stack 
    a running task's pointers are in its hart's registers, not saved; a
    saved SP of 0: a block never set up (a hart's task before hart.start)
 */
-    # dup task.shown? over task.free? or
-    .word XT_DUP, XT_TASKDOTSHOWNQ, XT_OVER, XT_TASKDOTFREEQ, XT_OR
+    # dup task.shown? over task.unstarted? or
+    .word XT_DUP, XT_TASKDOTSHOWNQ, XT_OVER, XT_TASKDOTUNSTARTEDQ, XT_OR
     # over task@ symbol USER_SP + @ 0= or if drop ."    -   -" exit then
     .word XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_SP, XT_PLUS, XT_FETCH, XT_ZEROEQUAL, XT_OR, XT_DOCONDBRANCH, 1f, XT_DROP
     STRING "   -   -"
