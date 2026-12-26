@@ -33,18 +33,17 @@
 \ show.tasks: a block for each hart, its line in words, then its tasks
 \ (task.head task.row, core/src/mtask.f)
 
-\ what its first task's word does (the row shows the word: quit on hart 0,
-\ hart.serve above), or the hart's own state. prompt: hart 0, quit runs
-\ your lines; job <word>: hart.serve runs a job; no job: hart.serve, its
-\ inbox empty; stopped: -hart, at a pause; parked: hart.park, for a flash
+\ what the hart runs, as it is: its first task's word (quit on hart 0,
+\ hart.serve above), with the job hart.serve runs if any; or the hart's
+\ own state. stopped: -hart, at a pause; parked: hart.park, for a flash
 \ write; idle: started, no Forth yet; held: never started (since reset)
-:~ hart.says \# ( u-hart -- ) what the hart does, in a word or two
+:~ hart.says \# ( u-hart -- ) what the hart runs, or its state
     dup hart.state case
-        [char] O of ." prompt" endof
+        [char] O of ." quit" endof
         [char] P of ." parked" endof
         [char] S of ." stopped" endof
-        $4A of ." job " dup hart.job ?dup if xt>string type then endof
-        [char] F of ." no job" endof
+        $4A of ." hart.serve, job " dup hart.job ?dup if xt>string type then endof
+        [char] F of ." hart.serve" endof
         $49 of ." idle" endof
         ." held"
     endcase
