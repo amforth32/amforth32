@@ -44,11 +44,11 @@ QEMU = $(QEMU_RV32) -M virt $(QEMU_SMP) -bios none -device loader,file=build/amf
 # QEMU := $(QEMU_RV32) -M virt -bios none -device loader,file=build/amforth.bin,addr=0x20010000,cpu-num=0
 
 #? --- builds: then stdio, test ... run the image built ---
-## Build for one hart: HARTN=1, 4 tasks
+## Build : 1 hart, 4 task
 single:
 	$(MAKE) all HARTN= TASKNH=
 
-## Build for 4 harts, 4 tasks each: task n on hart n/4
+## Build : 4 hart, 4 task, task n on hart n/4
 multi:
 	$(MAKE) all HARTN=4 TASKNH=4
 
