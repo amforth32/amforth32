@@ -9,6 +9,15 @@
 
 AMFORTH ?= $(shell git rev-parse --show-toplevel)
 
+# The image's layout, written by make all into build/layout (HARTN and
+# TASKNH as config.inc takes them: 1 and 0 when not given). The run
+# targets (stdio, pty, socket, test, shell ...) follow the image that was
+# built, not the make line: no HARTN= to run it (snag 102). No rule makes
+# build/layout: make would remake an included file before reading it.
+-include build/layout
+RUN_HARTN = $(or $(IMAGE_HARTN),$(HARTN),1)
+RUN_MULTI = $(filter-out 1,$(RUN_HARTN))
+
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
 COMMIT := $(shell git rev-parse --short HEAD)
 MODIFIED := $(shell git diff --quiet HEAD || echo "*")
@@ -91,7 +100,9 @@ help:
 all: config build/amforth.bin build/amforth.hex build/amforth.lst \
 	build/amforth.sal build/amforth.sym build/amforth.toc \
 	build/amforth.txt build/amforthno.txt build/amforth.html build/amforthno.html
-	@echo INFO: Built $(TARGET) $(REVISION) using $(TC_DIR)
+	@printf 'IMAGE_TARGET := %s\nIMAGE_HARTN := %s\nIMAGE_TASKNH := %s\n' \
+	  $(TARGET) $(or $(HARTN),1) $(or $(TASKNH),0) > build/layout
+	@echo INFO: Built $(TARGET) HARTN=$(or $(HARTN),1) TASKNH=$(or $(TASKNH),0) $(REVISION) using $(TC_DIR)
 	@$(SIZE) build/amforth.elf
 	@cd build && ls -l amforth.bin amforth.hex amforth.elf
 
@@ -252,9 +263,7 @@ endif
 # WARNING: some of the tests can run destructive operations,
 # don't run against real MCUs without reviewing the tests.
 SKIP_OPTS := -w -E --no-line-commands -x assembler-with-cpp -DTARGET_$(TARGET)
-ifdef HARTN
-SKIP_OPTS += -DHARTN=$(HARTN)
-endif
+SKIP_OPTS += -DHARTN=$(RUN_HARTN)
 ifdef HAMMER
 SKIP_OPTS += -DIRQ_HAMMER
 endif
@@ -272,7 +281,7 @@ TEST_PREP = @{ cat $(TESTER); \
 	  echo 's" TESTS FINISHED" type cr' ; \
 	} > build/tests.frt
 else
-test: TIMEOUT ?= 30s
+test: TIMEOUT ?= $(if $(RUN_MULTI),90s,30s)
 TEST_PREP = $(SKIP) -I $(AMFORTH) $(AMFORTH)/tests/tests.frt > build/tests.frt
 endif
 ## Run standard test suite, or single test file when TEST=<name> is set (QEMU only)

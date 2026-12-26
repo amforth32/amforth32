@@ -8,6 +8,24 @@ hardware; it is designed for use in virtual machines.
 This build is configured for 256K of RAM backed FLASH memory region
 and 256K of RAM memory region (see qemu.ld for details).
 
+# Single core and multicore
+
+Two builds, from this directory:
+
+| Build | Make | Harts | Tasks |
+|---|---|---|---|
+| single core | `make single` | 1 | 4 (the operator and 3) |
+| multicore | `make multi` | 4 | 4 on each hart: task n runs on hart n/4 |
+
+`make stdio`, `make test`, `make shell` and the other run targets then
+run the image that was built, with the right number of harts: `make all`
+writes its layout into `build/layout`. Other layouts: `HARTN=2 TASKNH=1
+make all`. The multicore image needs QEMU started with its harts:
+```
+qemu-system-riscv32 -M virt -smp 4 -accel tcg,thread=multi -bios none \
+  -device loader,file=amforth.elf,cpu-num=0 -display none -serial stdio
+```
+
 # Running AmForth
 
 To run this AmForth build you will need `qemu-system-riscv32` which is best installed through

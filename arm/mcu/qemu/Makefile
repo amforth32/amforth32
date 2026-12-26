@@ -1,5 +1,8 @@
 -include .env
-TARGET ?= MPS2
+# the image built (build/layout, written by make all): stdio, test ... run
+# it; TARGET on the make line or in the environment still wins
+-include build/layout
+TARGET ?= $(or $(IMAGE_TARGET),MPS2)
 TARGETS = VIRT MPS2 AN521
 
 ifeq ($(strip $(TARGET)), VIRT)
@@ -18,14 +21,15 @@ else ifeq ($(strip $(TARGET)), AN521)
 # two Cortex-M33, TrustZone, booting Secure (an521.ld); HARTN=2: both
 DIST_TARGET ?= arm-qemu-an521
 MCU_LD ?= an521.ld
-# HARTN=2 (make line): both cores, one host thread each, as rv/mcu/qemu
+# an image with both cores (build/layout, RUN_HARTN): one host thread
+# each, as rv/mcu/qemu
 comma := ,
-QEMU_MT = $(if $(HARTN),-accel tcg$(comma)thread=multi)
+QEMU_MT = $(if $(RUN_MULTI),-accel tcg$(comma)thread=multi)
 QEMU = qemu-system-arm -M mps2-an521 $(QEMU_MT) -kernel build/amforth.elf
 # the code runs from SSRAM behind the MPCs, I/O to QEMU: slower than the
 # an386; the suite takes about 40 s (core default 30 s), with HARTN=2
 # about 41 s
-TIMEOUT ?= $(if $(HARTN),90s,60s)
+TIMEOUT ?= $(if $(RUN_MULTI),90s,60s)
 else
 $(error Unknown TARGET '$(TARGET)')
 endif
@@ -36,6 +40,17 @@ AMFORTH ?= $(shell git rev-parse --show-toplevel)
 # Included after various configuration bits are defined (importantly MCU_LD)
 include $(AMFORTH)/arm/dev/Makefile
 include $(AMFORTH)/core/dev/shell-socket.mk
+
+#? --- builds: then stdio, test ... run the image built ---
+## Build for one core: the mps2-an386, 4 tasks
+single:
+	$(MAKE) all TARGET=MPS2 HARTN= TASKNH=
+
+## Build for two cores: the mps2-an521, 4 tasks each
+multi:
+	$(MAKE) all TARGET=AN521 HARTN=2 TASKNH=4
+
+.PHONY: single multi
 
 #? --- connections ---
 # -nographic is incompatible with -serial stdio as the monitor takes over the serial device
