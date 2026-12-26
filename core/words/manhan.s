@@ -1,4 +1,4 @@
-# transpiling core/src/manhan.f on 2026/12/25 10:57:09
+# transpiling core/src/manhan.f on 2026/12/26 09:13:52
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # manhan: the Tower of Hanoi and a rolling Mandelbrot as two tasks on the
@@ -1285,12 +1285,12 @@ END MANHANDOTSTOP
 
 # manhan2: the Mandelbrot on hart 1; Hanoi as task 1 and the prompt on hart 0
 
-# ================================================================================
-# :~ manhan.hart \# ( -- ) Forth on hart 1, unless it runs already
-# ================================================================================
-NOCOLON "manhan.hart", MANHANDOTHART /* ( -- ) Forth on hart 1, unless it runs already */
-    # 1 ['] hart.start catch if drop then ;
-    .word XT_ONE, XT_DOXLITERAL, XT_HARTSTART, XT_CATCH, XT_DOCONDBRANCH, 1f, XT_DROP
+# ====================================================================================
+# :~ manhan.hart \# ( -- ) Forth on hart 1, unless it runs already (from boot it does)
+# ====================================================================================
+NOCOLON "manhan.hart", MANHANDOTHART /* ( -- ) Forth on hart 1, unless it runs already (from boot it does) */
+    # 1 hart.forth? 0= if 1 hart.start then ;
+    .word XT_ONE, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_ONE, XT_HARTSTART
 1:  .word XT_EXIT
 END MANHANDOTHART
 

@@ -512,8 +512,8 @@ variable mandel.last
 
 \ manhan2: the Mandelbrot on hart 1; Hanoi as task 1 and the prompt on hart 0
 
-:~ manhan.hart \# ( -- ) Forth on hart 1, unless it runs already
-    1 ['] hart.start catch if drop then ;
+:~ manhan.hart \# ( -- ) Forth on hart 1, unless it runs already (from boot it does)
+    1 hart.forth? 0= if 1 hart.start then ;
 
 :~ manhan.none \# ( -- ) for hart.call: back at once
     ;
