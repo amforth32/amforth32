@@ -33,15 +33,18 @@
 \ show.tasks: a block for each hart, its line in words, then its tasks
 \ (task.head task.row, core/src/mtask.f)
 
-:~ hart.says \# ( u-hart -- ) what the hart does, in words
+\ operator: hart 0; busy: running a job; waiting: in hart.serve for one;
+\ stopped: -hart, at a pause; parked: hart.park, for a flash write; idle:
+\ started, no Forth yet; held: never started (held since reset)
+:~ hart.says \# ( u-hart -- ) what the hart does, in one word
     dup hart.state case
-        [char] O of ." the operator's hart" endof
-        [char] P of ." parked (flash write)" endof
-        [char] S of ." stopped (-hart)" endof
-        $4A of ." running a job: " dup hart.job ?dup if xt>string type then endof
-        [char] F of ." waiting in hart.serve" endof
-        $49 of ." idle (no Forth)" endof
-        ." not started"
+        [char] O of ." operator" endof
+        [char] P of ." parked" endof
+        [char] S of ." stopped" endof
+        $4A of ." busy: " dup hart.job ?dup if xt>string type then endof
+        [char] F of ." waiting" endof
+        $49 of ." idle" endof
+        ." held"
     endcase
     drop ;
 

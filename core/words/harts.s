@@ -1,4 +1,4 @@
-# transpiling core/src/harts.f on 2026/12/25 12:59:17
+# transpiling core/src/harts.f on 2026/12/25 15:31:17
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # harts.f: show.tasks, every task by hart; -hart +hart. Built with HARTN > 1:
@@ -77,44 +77,49 @@ END HARTDOTJOB
 # (task.head task.row, core/src/mtask.f)
 
 # ================================================================================
-# :~ hart.says \# ( u-hart -- ) what the hart does, in words
+# :~ hart.says \# ( u-hart -- ) what the hart does, in one word
 # ================================================================================
-NOCOLON "hart.says", HARTDOTSAYS /* ( u-hart -- ) what the hart does, in words */
+NOCOLON "hart.says", HARTDOTSAYS /* ( u-hart -- ) what the hart does, in one word */
+/*
+   operator: hart 0; busy: running a job; waiting: in hart.serve for one;
+   stopped: -hart, at a pause; parked: hart.park, for a flash write; idle:
+   started, no Forth yet; held: never started (held since reset)
+*/
     # dup hart.state case
     .word XT_DUP, XT_HARTDOTSTATE
-        # [char] O of ." the operator's hart" endof
+        # [char] O of ." operator" endof
         .word XT_DOLITERAL, 0x4F, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP
-        STRING "the operator's hart"
+        STRING "operator"
         .word XT_TYPE, XT_DOBRANCH, 2f
 1:
-        # [char] P of ." parked (flash write)" endof
+        # [char] P of ." parked" endof
         .word XT_DOLITERAL, 0x50, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 3f, XT_DROP
-        STRING "parked (flash write)"
+        STRING "parked"
         .word XT_TYPE, XT_DOBRANCH, 2f
 3:
-        # [char] S of ." stopped (-hart)" endof
+        # [char] S of ." stopped" endof
         .word XT_DOLITERAL, 0x53, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DROP
-        STRING "stopped (-hart)"
+        STRING "stopped"
         .word XT_TYPE, XT_DOBRANCH, 2f
 4:
-        # $4A of ." running a job: " dup hart.job ?dup if xt>string type then endof
+        # $4A of ." busy: " dup hart.job ?dup if xt>string type then endof
         .word XT_DOLITERAL, 0x4A, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP
-        STRING "running a job: "
+        STRING "busy: "
         .word XT_TYPE, XT_DUP, XT_HARTDOTJOB, XT_QDUP, XT_DOCONDBRANCH, 6f, XT_XT2STRING, XT_TYPE
 6:      .word XT_DOBRANCH, 2f
 5:
-        # [char] F of ." waiting in hart.serve" endof
+        # [char] F of ." waiting" endof
         .word XT_DOLITERAL, 0x46, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP
-        STRING "waiting in hart.serve"
+        STRING "waiting"
         .word XT_TYPE, XT_DOBRANCH, 2f
 7:
-        # $49 of ." idle (no Forth)" endof
+        # $49 of ." idle" endof
         .word XT_DOLITERAL, 0x49, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 8f, XT_DROP
-        STRING "idle (no Forth)"
+        STRING "idle"
         .word XT_TYPE, XT_DOBRANCH, 2f
 8:
-        # ." not started"
-        STRING "not started"
+        # ." held"
+        STRING "held"
         .word XT_TYPE
     # endcase
     .word XT_DROP
