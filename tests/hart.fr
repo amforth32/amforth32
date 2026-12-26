@@ -1,12 +1,10 @@
 \ harts (multi-core.md stages 2b, 3): hart@ hart# hart?, the locks, the
-\ inbox, the wake, a job through HART_RUN. Built and run with HARTN > 1
-\ (tests.frt); hart 1 spins in hart_idle (rv/hart.s).
+\ inbox, the wake. Built and run with HARTN > 1 (tests.frt); every hart
+\ runs Forth from boot (warm: harts.start), in hart.serve.
 
 TESTING harts
 
 \ hart block fields (core/config.inc)
-: h.alive ( u-hart -- a-count ) hart@ #9 cells + ;
-: h.run ( u-hart -- a-code ) hart@ #10 cells + ;
 : h.wakes ( u-hart -- a-count ) hart@ #11 cells + ;
 : h.head ( u-hart -- a-count ) hart@ #13 cells + ;
 : h.tail ( u-hart -- a-count ) hart@ #14 cells + ;
@@ -22,8 +20,8 @@ T{ hart# -> 0 }T
 T{ 0 hart? 1 hart? -> -1 -1 }T
 T{ 1 hart@ 0 hart@ - -> #32 cells }T
 
-\ hart 1 runs: its count moves
-T{ 1 h.alive @ 1 h.alive h.until -> -1 }T
+\ every hart runs Forth from boot
+T{ 1 hart.forth?  0 hart.forth? -> -1 -1 }T
 
 \ locks
 variable h.lock
@@ -47,24 +45,14 @@ T{ 5 0 hart.send  6 0 hart.send  hart.receive hart.receive -> 5 6 }T
 variable h.was
 T{ 1 h.wakes @ h.was !  1 hart.wake  h.was @ 1 h.wakes h.until -> -1 }T
 T{ 1 h.wakes @ h.was @ - -> 1 }T
-\ mail for hart 1 wakes it; it waits there (hart 1 runs no Forth)
-T{ 1 h.wakes @ h.was !  7 1 hart.send  h.was @ 1 h.wakes h.until -> -1 }T
-T{ 1 h.wakes @ h.was @ -  1 h.waiting -> 1 1 }T
-T{ 1 h.tail @ 1 h.head !  1 h.waiting -> 0 }T
+\ a job sent to hart 1 wakes it too (hart.serve runs it)
+: h.nothing ( -- ) ;
+T{ 1 h.wakes @ h.was !  ' h.nothing 1 hart.send  h.was @ 1 h.wakes h.until -> -1 }T
 
-\ the lock, both harts at once: hart 1 runs (hart.locktest) from
-\ HART_RUN while hart 0 does the same in Forth; each adds 1 to the
-\ counter h.n times under the lock. (hart.test): lock count n done.
+\ the lock, both harts at once: the lock race below (stage 5), Forth on
+\ both harts; its lock is the first cell of (hart.test)
 : h.t ( u-field -- a-cell ) cells (hart.test) + ;
 #100000 constant h.n
-: h.count ( -- )
-    h.n 0 do
-        0 h.t hart.lock  1 1 h.t +!  0 h.t hart.unlock
-    loop ;
-T{ 0 0 h.t !  0 1 h.t !  h.n 2 h.t !  0 3 h.t !  (hart.fence) -> }T
-T{ (hart.locktest) 1 h.run !  h.count  0 3 h.t h.until -> -1 }T
-T{ 1 h.t @ -> h.n 2* }T
-T{ 1 h.run @ -> 0 }T
 
 \ stage 4: hart 0 stays the operator; pause stays one defer; the ring
 \ words refuse other harts' tasks (numbered from taskn up): ENTASK
@@ -75,30 +63,31 @@ T{ taskn ' +task h.try -> #-262 }T
 T{ taskn ' -task h.try -> #-262 }T
 T{ taskn ' task.warm h.try -> #-262 }T
 T{ ' nop taskn ' task! h.try2 -> #-262 }T
-T{ ' pause defer@ h.was ! -> }T
+\ pause is a user defer (slot 12): read with Udefer@, set with to
+: h.pause@ ( -- xt-pause ) ['] pause >body @ Udefer@ ;
+T{ h.pause@ h.was ! -> }T
 \ (not ' nop: the core tests define a NOP of their own)
 variable h.single
-T{ single ' pause defer@ h.single !  multi ' pause defer@ h.single @ <> -> -1 }T
-T{ single ' pause defer@ h.single @ = -> -1 }T
-T{ h.was @ ' pause defer! -> }T
+T{ single h.pause@ h.single !  multi h.pause@ h.single @ <> -> -1 }T
+T{ single h.pause@ h.single @ = -> -1 }T
+T{ h.was @ to pause -> }T
 
 \ stage 7: the flash lockout. hart.park parks every other started hart
 \ (hart_park, in RAM); its count stops; hart.unpark lets it go on.
 : h.parked ( u-hart -- a-flag ) hart@ #20 cells + ;
-: h.still ( u-hart -- f-stopped ) \ its count does not move a while
-    h.alive dup @ #10000 0 do over @ over <> if 2drop 0 unloop exit then loop
-    2drop -1 ;
-T{ 1 h.parked @  1 h.still -> 0 0 }T
-T{ hart.park  1 h.parked @  1 h.still -> -1 -1 }T
-T{ hart.unpark  1 h.parked @  1 h.alive @ 1 h.alive h.until -> 0 -1 }T
+\ hart 1 waits in hart.serve: parked, then on (a job that runs while
+\ parked: below)
+T{ 1 h.parked @ -> 0 }T
+T{ hart.park  1 h.parked @ -> -1 }T
+T{ hart.unpark  1 h.parked @ -> 0 }T
 : h.cycle ( u-times -- f-ok ) \ park and unpark u times
     -1 swap 0 do
         hart.park  1 h.parked @ and  hart.unpark  1 h.parked @ 0= and
     loop ;
 T{ #20 h.cycle -> -1 }T
 
-\ stage 5: hart 1 runs Forth (hart.start: hart_forth, hart.warm,
-\ hart.serve); each cell sent to it is an xt it runs
+\ stage 5: hart 1 runs Forth (from boot: hart.start, hart_forth,
+\ hart.warm, hart.serve); each cell sent to it is an xt it runs
 : h.forth ( u-hart -- a-flag ) hart@ #21 cells + ;
 : h.error ( u-hart -- a-code ) hart@ #22 cells + ;
 variable h.v
@@ -106,8 +95,7 @@ variable h.v
 : h.job2 ( -- ) hart# h.v ! ;
 : h.job3 ( -- ) #-77 throw ;
 T{ 0 ' hart.start h.try -> #-24 }T
-T{ 1 h.forth @ -> 0 }T
-T{ 1 hart.start  0 1 h.forth h.until -> -1 }T
+T{ 1 h.forth @ 0<> -> -1 }T
 T{ 1 ' hart.start h.try -> #-265 }T
 T{ 0 h.v !  ' h.job1 1 hart.send  0 h.v h.until  h.v @ -> -1 #42 }T
 T{ -1 h.v !  ' h.job2 1 hart.send  -1 h.v h.until  h.v @ -> -1 1 }T
@@ -175,17 +163,17 @@ T{ ' h.mute 1 hart.call  ' h.now 1 hart.call  h.v @ -> ' drop }T
 T{ ' emit h.slot ' emit h.default = -> -1 }T
 T{ ' h.unmute 1 hart.call  ' h.now 1 hart.call  h.v @ ' emit h.default = -> -1 }T
 
-\ show.harts: hart.serve keeps the xt it runs in the hart block (HART_JOB,
+\ show.tasks: hart.serve keeps the xt it runs in the hart block (HART_JOB,
 \ field 27), 0 between jobs
 : h.job ( u-hart -- a-xt ) hart@ #27 cells + ;
 T{ 0 h.spin !  0 h.stop !  ' h.busy 1 hart.send  0 h.spin h.until -> -1 }T
 T{ 1 h.job @ ' h.busy = -> -1 }T
 T{ -1 h.stop !  ' h.busy 1 h.job h.until  1 h.job @ -> -1 0 }T
-\ show.harts runs, its output silenced
+\ show.tasks runs (every hart's tasks), its output silenced
 : h.quiet ( xt -- n-err )
     ['] emit >body @ Udefer@ >r  ['] drop to emit
     catch  r> to emit ;
-T{ ' show.harts h.quiet -> 0 }T
+T{ ' show.tasks h.quiet -> 0 }T
 
 \ -hart +hart: hart 1 stops at its next pause, as -task; needs multi
 : h.stopped ( u-hart -- a-flag ) hart@ #29 cells + ;
@@ -194,7 +182,9 @@ variable h.ticks
 : h.frozen ( -- f-still ) h.ticks @ #100000 0 do loop h.ticks @ = ;
 T{ 0 ' -hart h.try -> #-24 }T
 T{ #99 ' +hart h.try -> #-24 }T
-T{ single 1 ' -hart h.try -> #-21 }T
+\ -hart needs the target hart's own task to switch (pause a user defer):
+\ hart 1's task single, refused; then multi again
+T{ ' single 1 hart.call  1 ' -hart h.try  ' multi 1 hart.call -> #-21 }T
 T{ 0 h.ticks !  0 h.stop !  ' h.ticker 1 hart.send  0 h.ticks h.until -> -1 }T
 T{ multi 1 -hart  1 h.stopped @  h.frozen  single -> -1 -1 }T
 T{ multi 1 +hart  h.ticks @ h.ticks h.until  1 h.stopped @  single -> -1 0 }T
@@ -203,5 +193,26 @@ T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
 T{ 0 h.spin !  0 h.stop !  ' h.busy 1 hart.send  0 h.spin h.until -> -1 }T
 T{ multi 1 ' -hart h.try  single  1 h.stopped @ -> #-21 0 }T
 T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
-\ show.ps runs, its output silenced
-T{ ' show.ps h.quiet -> 0 }T
+\ show.tasks runs again, after the stops, its output silenced
+T{ ' show.tasks h.quiet -> 0 }T
+
+\ rings on hart 1, changed from hart 0 (multi-core.md: the task word set
+\ across harts); with TASKNH 2 or more, so hart 1 has a task beyond its
+\ first. Task numbers are global: hart 1's first is 1 hart.task0.
+T{ 0 hart.task0  1 hart.task0  taskn task.hart  0 task.hart -> 0 taskn 1 0 }T
+\ well-formed flags (u< and =), so and
+1 hart.task0 1+ dup tasks u< swap task.hart 1 = and [if]
+variable h.n
+: h.count ( -- ) begin 1 h.n +! pause again ;
+: h.moves ( -- f-moved ) h.n @ #100 ms h.n @ <> ;
+: h.t ( -- n-task ) 1 hart.task0 1+ ;
+T{ h.t task.hart  h.t task.active? -> 1 0 }T
+T{ ' h.count h.t task! -> }T
+T{ h.t +task  h.t task.active?  h.moves -> -1 -1 }T
+T{ h.t +task  h.moves -> -1 }T
+\ out again: hart 1 may have stopped in that very task; -task waits it out
+T{ h.t -task  h.t task.active?  h.moves -> 0 0 }T
+T{ h.t +task  h.moves  h.t -task  h.moves -> -1 0 }T
+T{ 1 hart.task0 ' -task h.try  1 hart.task0 ' +task h.try -> #-262 #-262 }T
+T{ ' show.tasks h.quiet -> 0 }T
+[then]

@@ -151,8 +151,15 @@ END HARTSERVE
 #   TASKNH 0= if EUNSUP throw then
 #   dup 1 HARTN within 0= if EARGN throw then
 #   dup hart@ HART_FORTH + @ if ETACTV throw then
-#   hart_forth swap hart@ HART_RUN + ! ;
-COLON "hart.start", HARTSTART /* ( h -- ) hart h runs Forth: hart.serve */
+#   hart_forth over hart@ HART_RUN + !
+#   hart.stop.ms 0 ?do                    \ till it runs Forth (snag 107)
+#       dup hart@ HART_FORTH + @ if drop unloop exit then
+#       1 ms
+#   loop
+#   drop EUNSUP throw ;                   \ it never came up
+# Returns once the hart runs Forth, so +task or hart.call on it may follow
+# at once; a hart that is not there (QEMU without its -smp) throws.
+COLON "hart.start", HARTSTART /* ( h -- ) hart h runs Forth: hart.serve, on return */
 .if TASKNH == 0
     .word XT_DOLITERAL, EUNSUP, XT_THROW
 .endif
@@ -160,8 +167,13 @@ COLON "hart.start", HARTSTART /* ( h -- ) hart h runs Forth: hart.serve */
     .word XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EARGN, XT_THROW
 1:  .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_FORTH, XT_PLUS, XT_FETCH
     .word XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETACTV, XT_THROW
-2:  .word XT_DOLITERAL, hart_forth, XT_SWAP, XT_HARTAT
-    .word XT_DOLITERAL, HART_RUN, XT_PLUS, XT_STORE, XT_EXIT
+2:  .word XT_DOLITERAL, hart_forth, XT_OVER, XT_HARTAT
+    .word XT_DOLITERAL, HART_RUN, XT_PLUS, XT_STORE
+    .word XT_HARTDOTSTOPDOTMS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 3f, XT_DODO
+4:  .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_FORTH, XT_PLUS, XT_FETCH
+    .word XT_DOCONDBRANCH, 5f, XT_DROP, XT_UNLOOP, XT_FINISH
+5:  .word XT_ONE, XT_MS, XT_DOLOOP, 4b
+3:  .word XT_DROP, XT_DOLITERAL, EUNSUP, XT_THROW
 END HARTSTART
 
 # The call (multi-core.md stage 6): run an xt on another hart and wait.

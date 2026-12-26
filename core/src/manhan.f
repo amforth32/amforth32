@@ -400,7 +400,7 @@ variable mandel.last
         mandel.pace ms
     loop ;
 
-\ named, not :~, so show.tasks and show.harts can show it
+\ named, not :~, so show.tasks can show it
 : manhan.mandel \# ( -- ) the Mandelbrot, run as task 2 or on hart 1
     ['] manhan.emit to emit
     0 mandel.shift !
@@ -512,8 +512,8 @@ variable mandel.last
 
 \ manhan2: the Mandelbrot on hart 1; Hanoi as task 1 and the prompt on hart 0
 
-:~ manhan.hart \# ( -- ) Forth on hart 1, unless it runs already
-    1 ['] hart.start catch if drop then ;
+:~ manhan.hart \# ( -- ) Forth on hart 1, unless it runs already (from boot it does)
+    1 hart.forth? 0= if 1 hart.start then ;
 
 :~ manhan.none \# ( -- ) for hart.call: back at once
     ;
@@ -587,14 +587,14 @@ variable mandel.last
 :~ manhan.act4 \# ( -- ) the Mandelbrot moves to hart 1
     s" 2 -task" manhan.say
     s" #1000 ms" manhan.say
-    s" show.harts" manhan.say
+    s" show.tasks" manhan.say
     s" ' manhan.mandel 1 hart.send  hart.unpark  1 +hart" manhan.say
     s" show -" manhan.say
     s" show -" manhan.say
     s" show -" manhan.say
     s" show -" manhan.say
     s" show -" manhan.say
-    s" show.harts" manhan.say ;
+    s" show.tasks" manhan.say ;
 
 :~ manhan.ready3 \# ( -- ) three zones, tasks 1 and 2 loaded, hart 1 stopped and parked
     manhan.begin

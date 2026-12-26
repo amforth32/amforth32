@@ -171,6 +171,7 @@ NOCODE "mtpause", MTPAUSE
        pauses. Not HART_PARKED: that says "in RAM, for a flash write", and
        this loop is not. Interrupts stay on, so hart.park still parks it. */
     HART_BLOCK r0, r1
+    str     UP, [r0, #HART_UP]         @ the task here: -task, show.tasks
     ldr     r1, [r0, #HART_STOP]
     cbz     r1, MTPAUSE_go
     dmb
@@ -202,6 +203,10 @@ MTPAUSE_go:
     
     @ Switch to next task
     mov UP, r0
+.if HARTN > 1
+    HART_BLOCK r0, r2                  @ r1 holds PRIMASK
+    str     UP, [r0, #HART_UP]         @ the task it runs now (show.tasks)
+.endif
     
     @ Load incoming state
     ldr DSP, [UP, #USER_SP]

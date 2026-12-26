@@ -23,7 +23,7 @@
 .include "words/isr-common.s"
 .if HARTN > 1
 .include "words/hart.s"           /* hart@ hart? */
-.include "words/harts.s"          /* core/src/harts.f transpiled: show.harts */
+.include "words/harts.s"          /* core/src/harts.f transpiled: show.tasks, -hart +hart */
 .endif
 
 # these move from pri-

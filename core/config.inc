@@ -127,6 +127,7 @@
 .equ HART_JOB          , 27 * cellsize /* hart.serve: the xt it runs, 0 = none */
 .equ HART_STOP         , 28 * cellsize /* -hart: true asks it to stop at a pause */
 .equ HART_STOPPED      , 29 * cellsize /* mtpause: true while it is stopped */
+.equ HART_UP           , 30 * cellsize /* mtpause: the UP of the task it runs */
 .equ hart_size         , 32 * cellsize /* room for the fields still to come */
 
 # Feature flags

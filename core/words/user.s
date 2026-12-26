@@ -58,7 +58,7 @@ NOCOLON "(user.chk)", USERCHK /* ( xt n -- offset ua ) check user variable xt an
 	.word XT_DOCONDBRANCH, USERCHK_0001 /* if */
 	.word XT_DOLITERAL, ENMINV, XT_THROW
 USERCHK_0001: /* then */
-	.word XT_DUP, XT_ZERO, XT_TASKN, XT_WITHIN, XT_NOT
+	.word XT_DUP, XT_ZERO, XT_TASKS, XT_WITHIN, XT_NOT  /* every hart's tasks */
 	.word XT_DOCONDBRANCH, USERCHK_0002 /* if */
 	.word XT_DOLITERAL, ENTASK, XT_THROW
 USERCHK_0002: /* then */
@@ -98,7 +98,7 @@ END USERSTORE
 # : task# ( -- n )
 #     up@ RAM_TASK0 - task-block u/mod     ( rem n )
 #     swap if ENTASK throw then            \ UP not at a task block start
-#     dup taskn u< not if ENTASK throw then ;  \ outside the task blocks
+#     dup tasks u< not if ENTASK throw then ;  \ outside the task blocks
 
 COLON "task#", TASKNUM /* ( -- n ) number of the running task (inverse of task@) */
 	.word XT_UP_FETCH
@@ -110,7 +110,7 @@ COLON "task#", TASKNUM /* ( -- n ) number of the running task (inverse of task@)
 	.word XT_DOCONDBRANCH, TASKNUM_0001 /* if */
 	.word XT_DOLITERAL, ENTASK, XT_THROW
 TASKNUM_0001: /* then */
-	.word XT_DUP, XT_TASKN, XT_ULESS, XT_NOT
+	.word XT_DUP, XT_TASKS, XT_ULESS, XT_NOT  /* every hart's tasks (snag 95) */
 	.word XT_DOCONDBRANCH, TASKNUM_0002 /* if */
 	.word XT_DOLITERAL, ENTASK, XT_THROW
 TASKNUM_0002: /* then */

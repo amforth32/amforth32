@@ -1,7 +1,7 @@
-# transpiling core/src/harts.f on 2026/12/24 14:28:26
+# transpiling core/src/harts.f on 2026/12/26 10:46:09
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
-# harts.f: show.harts, a line for each hart. Built with HARTN > 1:
+# harts.f: show.tasks, every task by hart; -hart +hart. Built with HARTN > 1:
 # transpiled to core/words/harts.s, included by core/dict_secs.inc after
 # hart.s. The fields are the hart block's (core/config.inc HART_...).
 # $4A is J and $49 is I: amforth-shell lowercases [char] J and [char] I
@@ -29,9 +29,9 @@ NOCOLON "hart.running", HARTDOTRUNNING /* ( u-hart -- c-state ) J running a job,
 END HARTDOTRUNNING
 
 # ================================================================================
-# :~ hart.state \# ( u-hart -- c-state ) O P S J F I or - , see show.harts
+# :~ hart.state \# ( u-hart -- c-state ) O P S J F I or - , see hart.says
 # ================================================================================
-NOCOLON "hart.state", HARTDOTSTATE /* ( u-hart -- c-state ) O P S J F I or - , see show.harts */
+NOCOLON "hart.state", HARTDOTSTATE /* ( u-hart -- c-state ) O P S J F I or - , see hart.says */
     # dup 0= if drop [char] O exit then
     .word XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_DOLITERAL, 0x4F, XT_FINISH
 1:
@@ -73,46 +73,112 @@ NOCOLON "hart.job", HARTDOTJOB /* ( u-hart -- xt|0 ) the xt it runs; for hart.ca
     .word XT_NIP, XT_EXIT
 END HARTDOTJOB
 
-# ================================================================================
-# :~ hart.show \# ( u-hart -- ) one line of show.harts
-# ================================================================================
-NOCOLON "hart.show", HARTDOTSHOW /* ( u-hart -- ) one line of show.harts */
-    # dup . dup hart@ hex.
-    .word XT_DUP, XT_DOT, XT_DUP, XT_HARTAT, XT_HEXDOT
-    # dup hart.state emit space
-    .word XT_DUP, XT_HARTDOTSTATE, XT_EMIT, XT_SPACE
-    # dup hart.mail 4 u.r space
-    .word XT_DUP, XT_HARTDOTMAIL, XT_FOUR, XT_UDOTR, XT_SPACE
-    # dup symbol HART_ERROR hart.field @ s>d 4 d.r space
-    .word XT_DUP, XT_DOLITERAL, HART_ERROR, XT_HARTDOTFIELD, XT_FETCH, XT_S2D, XT_FOUR, XT_DDOTR, XT_SPACE
-    # dup 0= if drop ." (the operator)" cr exit then
-    .word XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DROP
-    STRING "(the operator)"
-    .word XT_TYPE, XT_CR, XT_FINISH
-1:
-    # hart.job ?dup if xt>string type then cr ;
-    .word XT_HARTDOTJOB, XT_QDUP, XT_DOCONDBRANCH, 2f, XT_XT2STRING, XT_TYPE
-2:  .word XT_CR, XT_EXIT
-END HARTDOTSHOW
+# show.tasks: a block for each hart, its line in words, then its tasks
+# (task.head task.row, core/src/mtask.f)
 
 # ================================================================================
-# : show.harts \# ( -- ) a line for each hart: state, inbox, last throw, job
+# :~ hart.says \# ( u-hart -- ) what the hart runs, or its state
 # ================================================================================
-COLON "show.harts", SHOWDOTHARTS /* ( -- ) a line for each hart: state, inbox, last throw, job */
-    # s" state: O operator, J job, F waiting, S stopped, P parked," type
-    STRING "state: O operator, J job, F waiting, S stopped, P parked,"
-    .word XT_TYPE
-    # s"  I started, - not started" type cr
-    STRING " I started, - not started"
-    .word XT_TYPE, XT_CR
-    # s" H BLOCK... S MAIL  ERR JOB" type cr
-    STRING "H BLOCK... S MAIL  ERR JOB"
-    .word XT_TYPE, XT_CR
-    # symbol HARTN 0 ?do i hart.show loop ;
+NOCOLON "hart.says", HARTDOTSAYS /* ( u-hart -- ) what the hart runs, or its state */
+/*
+   what the hart runs, as it is: its first task's word (quit on hart 0,
+   hart.serve above), with the job hart.serve runs if any; or the hart's
+   own state. stopped: -hart, at a pause; parked: hart.park, for a flash
+   write; idle: started, no Forth yet; held: never started (since reset)
+*/
+    # dup hart.state case
+    .word XT_DUP, XT_HARTDOTSTATE
+        # [char] O of ." quit" endof
+        .word XT_DOLITERAL, 0x4F, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP
+        STRING "quit"
+        .word XT_TYPE, XT_DOBRANCH, 2f
+1:
+        # [char] P of ." parked" endof
+        .word XT_DOLITERAL, 0x50, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 3f, XT_DROP
+        STRING "parked"
+        .word XT_TYPE, XT_DOBRANCH, 2f
+3:
+        # [char] S of ." stopped" endof
+        .word XT_DOLITERAL, 0x53, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 4f, XT_DROP
+        STRING "stopped"
+        .word XT_TYPE, XT_DOBRANCH, 2f
+4:
+        # $4A of ." hart.serve, job " dup hart.job ?dup if xt>string type then endof
+        .word XT_DOLITERAL, 0x4A, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP
+        STRING "hart.serve, job "
+        .word XT_TYPE, XT_DUP, XT_HARTDOTJOB, XT_QDUP, XT_DOCONDBRANCH, 6f, XT_XT2STRING, XT_TYPE
+6:      .word XT_DOBRANCH, 2f
+5:
+        # [char] F of ." hart.serve" endof
+        .word XT_DOLITERAL, 0x46, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP
+        STRING "hart.serve"
+        .word XT_TYPE, XT_DOBRANCH, 2f
+7:
+        # $49 of ." idle" endof
+        .word XT_DOLITERAL, 0x49, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 8f, XT_DROP
+        STRING "idle"
+        .word XT_TYPE, XT_DOBRANCH, 2f
+8:
+        # ." held"
+        STRING "held"
+        .word XT_TYPE
+    # endcase
+    .word XT_DROP
+2:
+    # drop ;
+    .word XT_DROP, XT_EXIT
+END HARTDOTSAYS
+
+# ================================================================================
+# :~ hart.line \# ( u-hart -- ) a hart's line of show.tasks
+# ================================================================================
+NOCOLON "hart.line", HARTDOTLINE /* ( u-hart -- ) a hart's line of show.tasks */
+    # ." hart " dup 0 u.r ." : " dup hart.says
+    STRING "hart "
+    .word XT_TYPE, XT_DUP, XT_ZERO, XT_UDOTR
+    STRING ": "
+    .word XT_TYPE, XT_DUP, XT_HARTDOTSAYS
+    # dup hart.mail ?dup if ." , inbox " 0 u.r then
+    .word XT_DUP, XT_HARTDOTMAIL, XT_QDUP, XT_DOCONDBRANCH, 1f
+    STRING ", inbox "
+    .word XT_TYPE, XT_ZERO, XT_UDOTR
+1:
+    # symbol HART_ERROR hart.field @ ?dup if ." , last error " . then cr ;
+    .word XT_DOLITERAL, HART_ERROR, XT_HARTDOTFIELD, XT_FETCH, XT_QDUP, XT_DOCONDBRANCH, 2f
+    STRING ", last error "
+    .word XT_TYPE, XT_DOT
+2:  .word XT_CR, XT_EXIT
+END HARTDOTLINE
+
+# ================================================================================
+# :~ hart.owns \# ( u-hart -- u-tasks ) how many tasks a hart has
+# ================================================================================
+NOCOLON "hart.owns", HARTDOTOWNS /* ( u-hart -- u-tasks ) how many tasks a hart has */
+    # if symbol TASKNH else taskn then ;
+    .word XT_DOCONDBRANCH, 1f, XT_DOLITERAL, TASKNH, XT_DOBRANCH, 2f
+1:  .word XT_TASKN
+2:  .word XT_EXIT
+END HARTDOTOWNS
+
+# =================================================================================
+# : show.tasks \# ( -- ) every task, by hart: state, switch, stack depths, its word
+# =================================================================================
+COLON "show.tasks", SHOWDOTTASKS /* ( -- ) every task, by hart: state, switch, stack depths, its word */
+    # symbol HARTN 0 ?do
     .word XT_DOLITERAL, HARTN, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
-2:  .word XT_I, XT_HARTDOTSHOW, XT_DOLOOP, 2b
+2:
+        # i hart.up task.now !  \ once: hart i goes on switching
+        .word XT_I, XT_HARTDOTUP, XT_TASKDOTNOW, XT_STORE
+        # i hart.line task.head
+        .word XT_I, XT_HARTDOTLINE, XT_TASKDOTHEAD
+        # i hart.task0 i hart.owns bounds ?do i task.row loop
+        .word XT_I, XT_HARTDOTTASK0, XT_I, XT_HARTDOTOWNS, XT_BOUNDS, XT_QDOCHECK, XT_DOCONDBRANCH, 3f, XT_DODO
+4:      .word XT_I, XT_TASKDOTROW, XT_DOLOOP, 4b
+3:
+    # loop ;
+    .word XT_DOLOOP, 2b
 1:  .word XT_EXIT
-END SHOWDOTHARTS
+END SHOWDOTTASKS
 
 # -hart and +hart
 
@@ -164,8 +230,11 @@ END HARTDOTWAIT
 COLON "-hart", MINUSHART /* ( u-hart -- ) stop hart u at its next pause, as -task; needs multi */
     # hart.other
     .word XT_HARTDOTOTHER
-    # ['] pause defer@ ['] nop = if symbol EUNSUP throw then
-    .word XT_DOXLITERAL, XT_PAUSE, XT_DEFER_FETCH, XT_DOXLITERAL, XT_NOP, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EUNSUP, XT_THROW
+    # \ its own task must switch: the pause of its first task (a udefer)
+    # dup symbol HART_UP0 hart.field @ symbol USER_PAUSE + @
+    .word XT_DUP, XT_DOLITERAL, HART_UP0, XT_HARTDOTFIELD, XT_FETCH, XT_DOLITERAL, USER_PAUSE, XT_PLUS, XT_FETCH
+    # ['] nop = if symbol EUNSUP throw then
+    .word XT_DOXLITERAL, XT_NOP, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EUNSUP, XT_THROW
 1:
     # true over symbol HART_STOP hart.field !
     .word XT_TRUE, XT_OVER, XT_DOLITERAL, HART_STOP, XT_HARTDOTFIELD, XT_STORE
@@ -186,167 +255,50 @@ COLON "+hart", PLUSHART /* ( u-hart -- ) let hart u go on after -hart, as +task 
     .word XT_HARTDOTOTHER, XT_FALSE, XT_SWAP, XT_DOLITERAL, HART_STOP, XT_HARTDOTFIELD, XT_STORE, XT_EXIT
 END PLUSHART
 
-# show.ps: every hart, and under it its own tasks. Hart 0 has tasks 0 to
-# taskn-1, hart h has TASKNH from taskn + (h-1)*TASKNH. A hart above 0 keeps
-# its running task's UP in its own register: it is known only when its ring
-# has one task (then that task is R); with more, none is marked R and their
-# depths are as last saved.
-
-# ================================================================================
-# :~ ps.n \# ( a-task -- u-n ) a task's number, from its block address
-# ================================================================================
-NOCOLON "ps.n", PSDOTN /* ( a-task -- u-n ) a task's number, from its block address */
-    # symbol RAM_TASK0 - task-block / ;
-    .word XT_DOLITERAL, RAM_TASK0, XT_MINUS, XT_TASK_BLOCK, XT_SLASH, XT_EXIT
-END PSDOTN
-
-# ================================================================================
-# :~ ps.first \# ( u-hart -- u-n ) the number of a hart's first task
-# ================================================================================
-NOCOLON "ps.first", PSDOTFIRST /* ( u-hart -- u-n ) the number of a hart's first task */
-    # ?dup if 1- symbol TASKNH * taskn + else 0 then ;
-    .word XT_QDUP, XT_DOCONDBRANCH, 1f, XT_1MINUS, XT_DOLITERAL, TASKNH, XT_STAR, XT_TASKN, XT_PLUS, XT_DOBRANCH, 2f
-1:  .word XT_ZERO
-2:  .word XT_EXIT
-END PSDOTFIRST
-
-# ================================================================================
-# :~ ps.owns \# ( u-hart -- u-tasks ) how many tasks a hart has
-# ================================================================================
-NOCOLON "ps.owns", PSDOTOWNS /* ( u-hart -- u-tasks ) how many tasks a hart has */
-    # if symbol TASKNH else taskn then ;
-    .word XT_DOCONDBRANCH, 1f, XT_DOLITERAL, TASKNH, XT_DOBRANCH, 2f
-1:  .word XT_TASKN
-2:  .word XT_EXIT
-END PSDOTOWNS
-
-# ==================================================================================
-# :~ ps.running? \# ( a-task u-hart -- f-running ) is it the task that hart runs now
-# ==================================================================================
-NOCOLON "ps.running?", PSDOTRUNNINGQ /* ( a-task u-hart -- f-running ) is it the task that hart runs now */
-    # if dup symbol USER_LINK + @ = else up@ = then ;
-    .word XT_DOCONDBRANCH, 1f, XT_DUP, XT_DOLITERAL, USER_LINK, XT_PLUS, XT_FETCH, XT_EQUAL, XT_DOBRANCH, 2f
-1:  .word XT_UP_FETCH, XT_EQUAL
-2:  .word XT_EXIT
-END PSDOTRUNNINGQ
-
 # ========================================================================================
-# :~ ps.depth \# ( a-task u-bottom u-saved -- n ) cells on a stack, from its saved pointer
+# :~ hart.came? \# ( u-hart -- f-came ) wait, hart.stop.ms at most, for hart u to be there
 # ========================================================================================
-NOCOLON "ps.depth", PSDOTDEPTH /* ( a-task u-bottom u-saved -- n ) cells on a stack, from its saved pointer */
-    # >r over + swap r> + @ - 2 rshift ;
-    .word XT_TO_R, XT_OVER, XT_PLUS, XT_SWAP, XT_R_FROM, XT_PLUS, XT_FETCH, XT_MINUS, XT_TWO, XT_RSHIFT, XT_EXIT
-END PSDOTDEPTH
-
-# ================================================================================
-# :~ ps.status \# ( a-task f-running -- c-status ) a task's state letter
-# ================================================================================
-NOCOLON "ps.status", PSDOTSTATUS /* ( a-task f-running -- c-status ) a task's state letter */
+NOCOLON "hart.came?", HARTDOTCAMEQ /* ( u-hart -- f-came ) wait, hart.stop.ms at most, for hart u to be there */
 /*
-   R running, F failed, A in a ring, S suspended
+   a hart is there once it reaches our code (hart_entry sets HART_STARTED,
+   hart?); at boot it may still be on its way, or never come (QEMU
+   started without it, a core that fails)
 */
-    # if drop [char] R exit then
-    .word XT_DOCONDBRANCH, 1f, XT_DROP, XT_DOLITERAL, 0x52, XT_FINISH
-1:
-    # dup symbol USER_STATUS + @ task.failed = if drop [char] F exit then
-    .word XT_DUP, XT_DOLITERAL, USER_STATUS, XT_PLUS, XT_FETCH, XT_TASKDOTFAILED, XT_EQUAL, XT_DOCONDBRANCH, 2f, XT_DROP, XT_DOLITERAL, 0x46, XT_FINISH
+    # hart.stop.ms 0 ?do
+    .word XT_HARTDOTSTOPDOTMS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
 2:
-    # symbol USER_LINK + @ if [char] A else [char] S then ;
-    .word XT_DOLITERAL, USER_LINK, XT_PLUS, XT_FETCH, XT_DOCONDBRANCH, 3f, XT_DOLITERAL, 0x41, XT_DOBRANCH, 4f
-3:  .word XT_DOLITERAL, 0x53
-4:  .word XT_EXIT
-END PSDOTSTATUS
-
-# ================================================================================
-# :~ ps.none \# ( -- ) no depths to show
-# ================================================================================
-NOCOLON "ps.none", PSDOTNONE /* ( -- ) no depths to show */
-    # ."   -   - " ;
-    STRING "  -   - "
-    .word XT_TYPE, XT_EXIT
-END PSDOTNONE
-
-# ====================================================================================
-# :~ ps.depths \# ( a-task -- a-task ) its data and return stack depths, as last saved
-# ====================================================================================
-NOCOLON "ps.depths", PSDOTDEPTHS /* ( a-task -- a-task ) its data and return stack depths, as last saved */
-/*
-   a saved SP of 0: a block never set up (a hart's task before hart.start)
-*/
-    # dup symbol USER_SP + @ 0= if ps.none exit then
-    .word XT_DUP, XT_DOLITERAL, USER_SP, XT_PLUS, XT_FETCH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_PSDOTNONE, XT_FINISH
-1:
-    # dup symbol USER_SP0 symbol USER_SP ps.depth 3 u.r space
-    .word XT_DUP, XT_DOLITERAL, USER_SP0, XT_DOLITERAL, USER_SP, XT_PSDOTDEPTH, XT_DOLITERAL, 0x3, XT_UDOTR, XT_SPACE
-    # dup symbol USER_RP0 symbol USER_RP ps.depth 3 u.r space ;
-    .word XT_DUP, XT_DOLITERAL, USER_RP0, XT_DOLITERAL, USER_RP, XT_PSDOTDEPTH, XT_DOLITERAL, 0x3, XT_UDOTR, XT_SPACE, XT_EXIT
-END PSDOTDEPTHS
-
-# ================================================================================
-# :~ ps.task \# ( a-task f-running -- ) one task's line
-# ================================================================================
-NOCOLON "ps.task", PSDOTTASK /* ( a-task f-running -- ) one task's line */
-    # >r
-    .word XT_TO_R
-    # 2 spaces dup ps.n 2 u.r space
-    .word XT_TWO, XT_SPACES, XT_DUP, XT_PSDOTN, XT_TWO, XT_UDOTR, XT_SPACE
-    # dup hex.
-    .word XT_DUP, XT_HEXDOT
-    # dup r@ ps.status emit space
-    .word XT_DUP, XT_R_FETCH, XT_PSDOTSTATUS, XT_EMIT, XT_SPACE
-    # r> if ps.none else ps.depths then
-    .word XT_R_FROM, XT_DOCONDBRANCH, 1f, XT_PSDOTNONE, XT_DOBRANCH, 2f
-1:  .word XT_PSDOTDEPTHS
-2:
-    # symbol USER_XT + @ ?dup if xt>string type else ." -" then cr ;
-    .word XT_DOLITERAL, USER_XT, XT_PLUS, XT_FETCH, XT_QDUP, XT_DOCONDBRANCH, 3f, XT_XT2STRING, XT_TYPE, XT_DOBRANCH, 4f
+        # dup hart? if drop true unloop exit then
+        .word XT_DUP, XT_HARTQ, XT_DOCONDBRANCH, 3f, XT_DROP, XT_TRUE, XT_UNLOOP, XT_FINISH
 3:
-    STRING "-"
-    .word XT_TYPE
-4:  .word XT_CR, XT_EXIT
-END PSDOTTASK
-
-# ================================================================================
-# :~ ps.tasknum \# ( u-n u-hart -- ) the line of task n, one of that hart's
-# ================================================================================
-NOCOLON "ps.tasknum", PSDOTTASKNUM /* ( u-n u-hart -- ) the line of task n, one of that hart's */
-    # >r task@ dup r> ps.running? ps.task ;
-    .word XT_TO_R, XT_TASKAT, XT_DUP, XT_R_FROM, XT_PSDOTRUNNINGQ, XT_PSDOTTASK, XT_EXIT
-END PSDOTTASKNUM
-
-# ================================================================================
-# :~ ps.hart \# ( u-hart -- ) a hart's line, then its tasks
-# ================================================================================
-NOCOLON "ps.hart", PSDOTHART /* ( u-hart -- ) a hart's line, then its tasks */
-    # dup hart.show
-    .word XT_DUP, XT_HARTDOTSHOW
-    # dup ps.first over ps.owns bounds ?do
-    .word XT_DUP, XT_PSDOTFIRST, XT_OVER, XT_PSDOTOWNS, XT_BOUNDS, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
-2:
-        # i over ps.tasknum
-        .word XT_I, XT_OVER, XT_PSDOTTASKNUM
+        # 1 ms
+        .word XT_ONE, XT_MS
     # loop
     .word XT_DOLOOP, 2b
 1:
-    # drop ;
-    .word XT_DROP, XT_EXIT
-END PSDOTHART
+    # hart? 0<> ;
+    .word XT_HARTQ, XT_NOTZEROEQUAL, XT_EXIT
+END HARTDOTCAMEQ
 
-# ================================================================================
-# : show.ps \# ( -- ) every hart, and under it its tasks
-# ================================================================================
-COLON "show.ps", SHOWDOTPS /* ( -- ) every hart, and under it its tasks */
-    # s" H BLOCK... S MAIL  ERR JOB" type cr
-    STRING "H BLOCK... S MAIL  ERR JOB"
-    .word XT_TYPE, XT_CR
-    # s"    # UP...... ? .DS .RS NAME" type
-    STRING "   # UP...... ? .DS .RS NAME"
-    .word XT_TYPE
-    # s"   (R running, A in a ring, S suspended, F failed)" type cr
-    STRING "  (R running, A in a ring, S suspended, F failed)"
-    .word XT_TYPE, XT_CR
-    # symbol HARTN 0 ?do i ps.hart loop ;
-    .word XT_DOLITERAL, HARTN, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
-2:  .word XT_I, XT_PSDOTHART, XT_DOLOOP, 2b
-1:  .word XT_EXIT
-END SHOWDOTPS
+# ===================================================================================
+# : harts.start \# ( -- ) start each hart above 0 that is there and runs no Forth yet
+# ===================================================================================
+COLON "harts.start", HARTSDOTSTART /* ( -- ) start each hart above 0 that is there and runs no Forth yet */
+/*
+   every hart runs Forth from boot (multi-core.md, RC1): warm calls this
+   before turnkey; a soft warm leaves the harts that run as they are. A
+   hart that is not there is skipped, so boot always reaches the prompt:
+   show.tasks shows it held.
+*/
+    # symbol TASKNH 0= if exit then \ no task blocks above hart 0: none to run
+    .word XT_DOLITERAL, TASKNH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_FINISH
+1:
+    # symbol HARTN 1 ?do
+    .word XT_DOLITERAL, HARTN, XT_ONE, XT_QDOCHECK, XT_DOCONDBRANCH, 2f, XT_DODO
+3:
+        # i hart.forth? 0= i hart.came? and if i hart.start then \ 0= and 0<>
+        .word XT_I, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_I, XT_HARTDOTCAMEQ, XT_AND, XT_DOCONDBRANCH, 4f, XT_I, XT_HARTSTART
+4:
+    # loop ;
+    .word XT_DOLOOP, 3b
+2:  .word XT_EXIT
+END HARTSDOTSTART
