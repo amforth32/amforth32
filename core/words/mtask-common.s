@@ -1,4 +1,4 @@
-# transpiling core/src/mtask.f on 2026/12/26 08:19:31
+# transpiling core/src/mtask.f on 2026/12/26 08:56:55
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 
@@ -323,9 +323,9 @@ NOCOLON "task.running?", TASKDOTRUNNINGQ /* ( n-task -- f-running ) is it the ta
 END TASKDOTRUNNINGQ
 
 # ================================================================================
-# :~ hart.forth? \# ( u-hart -- f-forth ) does hart u run Forth (hart 0 always)
+# : hart.forth? \# ( u-hart -- f-forth ) does hart u run Forth (hart 0 always)
 # ================================================================================
-NOCOLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) does hart u run Forth (hart 0 always) */
+COLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) does hart u run Forth (hart 0 always) */
     # dup 0= if drop true exit then
     .word XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_TRUE, XT_FINISH
 1:
@@ -404,9 +404,9 @@ NOCOLON "task.running?", TASKDOTRUNNINGQ /* ( n-task -- f-running ) is it the ru
 END TASKDOTRUNNINGQ
 
 # ================================================================================
-# :~ hart.forth? \# ( u-hart -- f-forth ) one hart: it runs Forth
+# : hart.forth? \# ( u-hart -- f-forth ) one hart: it runs Forth
 # ================================================================================
-NOCOLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) one hart: it runs Forth */
+COLON "hart.forth?", HARTDOTFORTHQ /* ( u-hart -- f-forth ) one hart: it runs Forth */
     # drop true ;
     .word XT_DROP, XT_TRUE, XT_EXIT
 END HARTDOTFORTHQ

@@ -135,7 +135,7 @@
 :~ task.running? \# ( n-task -- f-running ) is it the task its hart runs now
     dup task@ swap task.hart hart.up = ;
 
-:~ hart.forth? \# ( u-hart -- f-forth ) does hart u run Forth (hart 0 always)
+: hart.forth? \# ( u-hart -- f-forth ) does hart u run Forth (hart 0 always)
     dup 0= if drop true exit then
     hart@ symbol HART_FORTH + @ 0<> ;
 
@@ -165,7 +165,7 @@
 :~ task.running? \# ( n-task -- f-running ) is it the running task
     task@ up@ = ;
 
-:~ hart.forth? \# ( u-hart -- f-forth ) one hart: it runs Forth
+: hart.forth? \# ( u-hart -- f-forth ) one hart: it runs Forth
     drop true ;
 
 :~ init-harts \# ( -- ) one hart: no other task blocks

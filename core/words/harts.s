@@ -1,4 +1,4 @@
-# transpiling core/src/harts.f on 2026/12/25 15:31:17
+# transpiling core/src/harts.f on 2026/12/26 10:21:51
 
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # harts.f: show.tasks, every task by hart; -hart +hart. Built with HARTN > 1:
@@ -77,19 +77,21 @@ END HARTDOTJOB
 # (task.head task.row, core/src/mtask.f)
 
 # ================================================================================
-# :~ hart.says \# ( u-hart -- ) what the hart does, in one word
+# :~ hart.says \# ( u-hart -- ) what the hart does, in a word or two
 # ================================================================================
-NOCOLON "hart.says", HARTDOTSAYS /* ( u-hart -- ) what the hart does, in one word */
+NOCOLON "hart.says", HARTDOTSAYS /* ( u-hart -- ) what the hart does, in a word or two */
 /*
-   operator: hart 0; busy: running a job; waiting: in hart.serve for one;
-   stopped: -hart, at a pause; parked: hart.park, for a flash write; idle:
-   started, no Forth yet; held: never started (held since reset)
+   what its first task's word does (the row shows the word: quit on hart 0,
+   hart.serve above), or the hart's own state. prompt: hart 0, quit runs
+   your lines; job <word>: hart.serve runs a job; no job: hart.serve, its
+   inbox empty; stopped: -hart, at a pause; parked: hart.park, for a flash
+   write; idle: started, no Forth yet; held: never started (since reset)
 */
     # dup hart.state case
     .word XT_DUP, XT_HARTDOTSTATE
-        # [char] O of ." operator" endof
+        # [char] O of ." prompt" endof
         .word XT_DOLITERAL, 0x4F, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP
-        STRING "operator"
+        STRING "prompt"
         .word XT_TYPE, XT_DOBRANCH, 2f
 1:
         # [char] P of ." parked" endof
@@ -102,15 +104,15 @@ NOCOLON "hart.says", HARTDOTSAYS /* ( u-hart -- ) what the hart does, in one wor
         STRING "stopped"
         .word XT_TYPE, XT_DOBRANCH, 2f
 4:
-        # $4A of ." busy: " dup hart.job ?dup if xt>string type then endof
+        # $4A of ." job " dup hart.job ?dup if xt>string type then endof
         .word XT_DOLITERAL, 0x4A, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 5f, XT_DROP
-        STRING "busy: "
+        STRING "job "
         .word XT_TYPE, XT_DUP, XT_HARTDOTJOB, XT_QDUP, XT_DOCONDBRANCH, 6f, XT_XT2STRING, XT_TYPE
 6:      .word XT_DOBRANCH, 2f
 5:
-        # [char] F of ." waiting" endof
+        # [char] F of ." no job" endof
         .word XT_DOLITERAL, 0x46, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 7f, XT_DROP
-        STRING "waiting"
+        STRING "no job"
         .word XT_TYPE, XT_DOBRANCH, 2f
 7:
         # $49 of ." idle" endof
@@ -253,3 +255,51 @@ COLON "+hart", PLUSHART /* ( u-hart -- ) let hart u go on after -hart, as +task 
     # hart.other false swap symbol HART_STOP hart.field ! ;
     .word XT_HARTDOTOTHER, XT_FALSE, XT_SWAP, XT_DOLITERAL, HART_STOP, XT_HARTDOTFIELD, XT_STORE, XT_EXIT
 END PLUSHART
+
+# ========================================================================================
+# :~ hart.came? \# ( u-hart -- f-came ) wait, hart.stop.ms at most, for hart u to be there
+# ========================================================================================
+NOCOLON "hart.came?", HARTDOTCAMEQ /* ( u-hart -- f-came ) wait, hart.stop.ms at most, for hart u to be there */
+/*
+   a hart is there once it reaches our code (hart_entry sets HART_STARTED,
+   hart?); at boot it may still be on its way, or never come (QEMU
+   started without it, a core that fails)
+*/
+    # hart.stop.ms 0 ?do
+    .word XT_HARTDOTSTOPDOTMS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 1f, XT_DODO
+2:
+        # dup hart? if drop true unloop exit then
+        .word XT_DUP, XT_HARTQ, XT_DOCONDBRANCH, 3f, XT_DROP, XT_TRUE, XT_UNLOOP, XT_FINISH
+3:
+        # 1 ms
+        .word XT_ONE, XT_MS
+    # loop
+    .word XT_DOLOOP, 2b
+1:
+    # hart? 0<> ;
+    .word XT_HARTQ, XT_NOTZEROEQUAL, XT_EXIT
+END HARTDOTCAMEQ
+
+# ===================================================================================
+# : harts.start \# ( -- ) start each hart above 0 that is there and runs no Forth yet
+# ===================================================================================
+COLON "harts.start", HARTSDOTSTART /* ( -- ) start each hart above 0 that is there and runs no Forth yet */
+/*
+   every hart runs Forth from boot (multi-core.md, RC1): warm calls this
+   before turnkey; a soft warm leaves the harts that run as they are. A
+   hart that is not there is skipped, so boot always reaches the prompt:
+   show.tasks shows it held.
+*/
+    # symbol TASKNH 0= if exit then \ no task blocks above hart 0: none to run
+    .word XT_DOLITERAL, TASKNH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_FINISH
+1:
+    # symbol HARTN 1 ?do
+    .word XT_DOLITERAL, HARTN, XT_ONE, XT_QDOCHECK, XT_DOCONDBRANCH, 2f, XT_DODO
+3:
+        # i hart.forth? 0= i hart.came? and if i hart.start then \ 0= and 0<>
+        .word XT_I, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_I, XT_HARTDOTCAMEQ, XT_AND, XT_DOCONDBRANCH, 4f, XT_I, XT_HARTSTART
+4:
+    # loop ;
+    .word XT_DOLOOP, 3b
+2:  .word XT_EXIT
+END HARTSDOTSTART

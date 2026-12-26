@@ -57,6 +57,11 @@ COLON "warm", WARM /* ( -- ) high level part of the boot sequence, VM is running
   .word XT_ARMFAULTSREADY
 .endif
 
+.if HARTN > 1
+  /* every hart above 0 runs Forth, in hart.serve, before turnkey */
+  .word XT_HARTSDOTSTART
+.endif
+
   .word XT_LBRACKET   
   .word XT_TURNKEY    
   .word XT_QUIT       

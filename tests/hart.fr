@@ -1,12 +1,10 @@
 \ harts (multi-core.md stages 2b, 3): hart@ hart# hart?, the locks, the
-\ inbox, the wake, a job through HART_RUN. Built and run with HARTN > 1
-\ (tests.frt); hart 1 spins in hart_idle (rv/hart.s).
+\ inbox, the wake. Built and run with HARTN > 1 (tests.frt); every hart
+\ runs Forth from boot (warm: harts.start), in hart.serve.
 
 TESTING harts
 
 \ hart block fields (core/config.inc)
-: h.alive ( u-hart -- a-count ) hart@ #9 cells + ;
-: h.run ( u-hart -- a-code ) hart@ #10 cells + ;
 : h.wakes ( u-hart -- a-count ) hart@ #11 cells + ;
 : h.head ( u-hart -- a-count ) hart@ #13 cells + ;
 : h.tail ( u-hart -- a-count ) hart@ #14 cells + ;
@@ -22,8 +20,8 @@ T{ hart# -> 0 }T
 T{ 0 hart? 1 hart? -> -1 -1 }T
 T{ 1 hart@ 0 hart@ - -> #32 cells }T
 
-\ hart 1 runs: its count moves
-T{ 1 h.alive @ 1 h.alive h.until -> -1 }T
+\ every hart runs Forth from boot
+T{ 1 hart.forth?  0 hart.forth? -> -1 -1 }T
 
 \ locks
 variable h.lock
@@ -47,24 +45,14 @@ T{ 5 0 hart.send  6 0 hart.send  hart.receive hart.receive -> 5 6 }T
 variable h.was
 T{ 1 h.wakes @ h.was !  1 hart.wake  h.was @ 1 h.wakes h.until -> -1 }T
 T{ 1 h.wakes @ h.was @ - -> 1 }T
-\ mail for hart 1 wakes it; it waits there (hart 1 runs no Forth)
-T{ 1 h.wakes @ h.was !  7 1 hart.send  h.was @ 1 h.wakes h.until -> -1 }T
-T{ 1 h.wakes @ h.was @ -  1 h.waiting -> 1 1 }T
-T{ 1 h.tail @ 1 h.head !  1 h.waiting -> 0 }T
+\ a job sent to hart 1 wakes it too (hart.serve runs it)
+: h.nothing ( -- ) ;
+T{ 1 h.wakes @ h.was !  ' h.nothing 1 hart.send  h.was @ 1 h.wakes h.until -> -1 }T
 
-\ the lock, both harts at once: hart 1 runs (hart.locktest) from
-\ HART_RUN while hart 0 does the same in Forth; each adds 1 to the
-\ counter h.n times under the lock. (hart.test): lock count n done.
+\ the lock, both harts at once: the lock race below (stage 5), Forth on
+\ both harts; its lock is the first cell of (hart.test)
 : h.t ( u-field -- a-cell ) cells (hart.test) + ;
 #100000 constant h.n
-: h.count ( -- )
-    h.n 0 do
-        0 h.t hart.lock  1 1 h.t +!  0 h.t hart.unlock
-    loop ;
-T{ 0 0 h.t !  0 1 h.t !  h.n 2 h.t !  0 3 h.t !  (hart.fence) -> }T
-T{ (hart.locktest) 1 h.run !  h.count  0 3 h.t h.until -> -1 }T
-T{ 1 h.t @ -> h.n 2* }T
-T{ 1 h.run @ -> 0 }T
 
 \ stage 4: hart 0 stays the operator; pause stays one defer; the ring
 \ words refuse other harts' tasks (numbered from taskn up): ENTASK
@@ -87,20 +75,19 @@ T{ h.was @ to pause -> }T
 \ stage 7: the flash lockout. hart.park parks every other started hart
 \ (hart_park, in RAM); its count stops; hart.unpark lets it go on.
 : h.parked ( u-hart -- a-flag ) hart@ #20 cells + ;
-: h.still ( u-hart -- f-stopped ) \ its count does not move a while
-    h.alive dup @ #10000 0 do over @ over <> if 2drop 0 unloop exit then loop
-    2drop -1 ;
-T{ 1 h.parked @  1 h.still -> 0 0 }T
-T{ hart.park  1 h.parked @  1 h.still -> -1 -1 }T
-T{ hart.unpark  1 h.parked @  1 h.alive @ 1 h.alive h.until -> 0 -1 }T
+\ hart 1 waits in hart.serve: parked, then on (a job that runs while
+\ parked: below)
+T{ 1 h.parked @ -> 0 }T
+T{ hart.park  1 h.parked @ -> -1 }T
+T{ hart.unpark  1 h.parked @ -> 0 }T
 : h.cycle ( u-times -- f-ok ) \ park and unpark u times
     -1 swap 0 do
         hart.park  1 h.parked @ and  hart.unpark  1 h.parked @ 0= and
     loop ;
 T{ #20 h.cycle -> -1 }T
 
-\ stage 5: hart 1 runs Forth (hart.start: hart_forth, hart.warm,
-\ hart.serve); each cell sent to it is an xt it runs
+\ stage 5: hart 1 runs Forth (from boot: hart.start, hart_forth,
+\ hart.warm, hart.serve); each cell sent to it is an xt it runs
 : h.forth ( u-hart -- a-flag ) hart@ #21 cells + ;
 : h.error ( u-hart -- a-code ) hart@ #22 cells + ;
 variable h.v
@@ -108,8 +95,7 @@ variable h.v
 : h.job2 ( -- ) hart# h.v ! ;
 : h.job3 ( -- ) #-77 throw ;
 T{ 0 ' hart.start h.try -> #-24 }T
-T{ 1 h.forth @ -> 0 }T
-T{ 1 hart.start  0 1 h.forth h.until -> -1 }T
+T{ 1 h.forth @ 0<> -> -1 }T
 T{ 1 ' hart.start h.try -> #-265 }T
 T{ 0 h.v !  ' h.job1 1 hart.send  0 h.v h.until  h.v @ -> -1 #42 }T
 T{ -1 h.v !  ' h.job2 1 hart.send  -1 h.v h.until  h.v @ -> -1 1 }T

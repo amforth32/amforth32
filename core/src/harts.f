@@ -33,16 +33,18 @@
 \ show.tasks: a block for each hart, its line in words, then its tasks
 \ (task.head task.row, core/src/mtask.f)
 
-\ operator: hart 0; busy: running a job; waiting: in hart.serve for one;
-\ stopped: -hart, at a pause; parked: hart.park, for a flash write; idle:
-\ started, no Forth yet; held: never started (held since reset)
-:~ hart.says \# ( u-hart -- ) what the hart does, in one word
+\ what its first task's word does (the row shows the word: quit on hart 0,
+\ hart.serve above), or the hart's own state. prompt: hart 0, quit runs
+\ your lines; job <word>: hart.serve runs a job; no job: hart.serve, its
+\ inbox empty; stopped: -hart, at a pause; parked: hart.park, for a flash
+\ write; idle: started, no Forth yet; held: never started (since reset)
+:~ hart.says \# ( u-hart -- ) what the hart does, in a word or two
     dup hart.state case
-        [char] O of ." operator" endof
+        [char] O of ." prompt" endof
         [char] P of ." parked" endof
         [char] S of ." stopped" endof
-        $4A of ." busy: " dup hart.job ?dup if xt>string type then endof
-        [char] F of ." waiting" endof
+        $4A of ." job " dup hart.job ?dup if xt>string type then endof
+        [char] F of ." no job" endof
         $49 of ." idle" endof
         ." held"
     endcase
@@ -92,3 +94,23 @@
 
 : +hart \# ( u-hart -- ) let hart u go on after -hart, as +task
     hart.other false swap symbol HART_STOP hart.field ! ;
+
+\ a hart is there once it reaches our code (hart_entry sets HART_STARTED,
+\ hart?); at boot it may still be on its way, or never come (QEMU
+\ started without it, a core that fails)
+:~ hart.came? \# ( u-hart -- f-came ) wait, hart.stop.ms at most, for hart u to be there
+    hart.stop.ms 0 ?do
+        dup hart? if drop true unloop exit then
+        1 ms
+    loop
+    hart? 0<> ;
+
+\ every hart runs Forth from boot (multi-core.md, RC1): warm calls this
+\ before turnkey; a soft warm leaves the harts that run as they are. A
+\ hart that is not there is skipped, so boot always reaches the prompt:
+\ show.tasks shows it held.
+: harts.start \# ( -- ) start each hart above 0 that is there and runs no Forth yet
+    symbol TASKNH 0= if exit then \ no task blocks above hart 0: none to run
+    symbol HARTN 1 ?do
+        i hart.forth? 0= i hart.came? and if i hart.start then \ 0= and 0<>
+    loop ;
