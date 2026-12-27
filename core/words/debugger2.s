@@ -15,6 +15,7 @@ END PROMPTREADYDEBUGGER
 /*
   used during debugger development
   MUST be used to end debugger word definition 
+*/
 IMMED "\073d", SEMICOLOND
         .word XT_COMPILE
         .word XT_EXITD
@@ -23,4 +24,3 @@ IMMED "\073d", SEMICOLOND
         .word XT_FLASHDOTFLUSH
         .word XT_EXIT
 END SEMICOLOND
-*/

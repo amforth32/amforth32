@@ -70,6 +70,9 @@ jobs:
       - name: QEMU VIRT Transpiler Tests
         run: cd rv/mcu/qemu && make test-transpiler
 
+      - name: QEMU VIRT Debugger Tests
+        run: cd rv/mcu/qemu && make test-debugger
+
       - name: Build QEMU VIRT (WANT_ITC)
         run: cd rv/mcu/qemu && WANT_IGNORECASE=1 WANT_ITC=1 make all
 

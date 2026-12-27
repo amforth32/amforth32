@@ -4,7 +4,7 @@ IMMED "sliteral", SLITERAL /* (C: s -- ) compile code that will append s as a li
     .word XT_COMPILE
     .word XT_DOSLITERAL
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_SLIT
+    .word XT_TPILEDOTSLIT
 .endif
     .word XT_SCOMMA
     .word XT_EXIT

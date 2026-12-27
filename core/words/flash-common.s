@@ -88,6 +88,11 @@ NOCOLON "ram>flash", RAM2FLASH /* ( -- ) assign defer targets for flash mode (me
 	.word XT_DOXLITERAL
 	.word XT_COMMA
 	.word XT_DEFER_STORE
+	.word XT_DOXLITERAL
+	.word XT_TILDEDRESERVE
+	.word XT_DOXLITERAL
+	.word XT_DRESERVE
+	.word XT_DEFER_STORE
 	STRING "targeting flash..."
 	.word XT_TYPE
 	.word XT_CR
@@ -110,6 +115,11 @@ NOCOLON "flash>ram", FLASH2RAM /* ( -- ) assign defer targets for RAM mode (memm
 	.word XT_CARETCOMMA
 	.word XT_DOXLITERAL
 	.word XT_COMMA
+	.word XT_DEFER_STORE
+	.word XT_DOXLITERAL
+	.word XT_CARETDRESERVE
+	.word XT_DOXLITERAL
+	.word XT_DRESERVE
 	.word XT_DEFER_STORE
 	STRING "targeting ram..."
 	.word XT_TYPE

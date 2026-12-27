@@ -53,8 +53,7 @@ COLON "<builds", BUILDS /* (C: "name" -- )( -- ) build dictionary header for nam
     .word XT_REVEAL
     
     .word XT_MEMMODE , XT_DOCONDBRANCH , 1f
-    .word XT_DP
-    .word XT_CELLPLUS
+    .word XT_CELL
 
 .if RA_FLASH == YES
     /* flash.cell of RA_FLASH is atomic - it can only be written once    */
@@ -64,8 +63,7 @@ COLON "<builds", BUILDS /* (C: "name" -- )( -- ) build dictionary header for nam
     .word XT_CELLPLUS
 .endif 
 
-    .word XT_DOTO
-    .word XT_DP
+    .word XT_DRESERVE  /* not written: a page dp enters is erased (snag 86) */
     .word XT_DOBRANCH , 2f
     
 1:  .word XT_DOLITERAL

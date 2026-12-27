@@ -2,7 +2,7 @@
 
 NOCOLON ">resolve", GRESOLVE /* ( addr -- ) resolve forward jump at addr to dp */
 .if WANT_TRANSPILER == YES
-    .word XT_TPILE_LABEL
+    .word XT_TPILEDOTLABEL
 .endif
     .word XT_MEMMODE , XT_DOCONDBRANCH , GRESOLVE0
     .word XT_QSTACK

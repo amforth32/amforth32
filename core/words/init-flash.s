@@ -15,7 +15,7 @@
 # meets the flash words before the core's, and stops at the image's head
 # (core-wordlist): no core word is restored twice, and an empty flash
 # dictionary costs nothing. Pvalues are skipped: pv.init has just replayed
-# them. (inits) is headerless (no-wordlist): tpile+ sets nonly, so it is found
+# them. (inits) is headerless (no-wordlist): +tpile sets nonly, so it is found
 # while transpiling; for a plain load type nonly first.
 
 # ================================================================================

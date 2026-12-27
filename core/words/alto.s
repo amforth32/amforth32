@@ -28,7 +28,7 @@ IMMED "to", TO /* ( x "name" -- ) set value "name" to x */
     .word XT_COMPILE
     .word XT_DOTO
 .if WANT_TRANSPILER == YES
-    .word XT_DUP, XT_TPILE_XT       /* emit the target's X token too */
+    .word XT_DUP, XT_TPILEDOTXT       /* emit the target's X token too */
 .endif
     .word XT_COMMA
     .word XT_EXIT

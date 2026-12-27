@@ -4,7 +4,7 @@ IMMED "xliteral", XLITERAL
         .word XT_COMPILE
         .word XT_DOXLITERAL
 .if WANT_TRANSPILER == YES
-        .word XT_DUP, XT_COMMA, XT_TPILE_XT
+        .word XT_DUP, XT_COMMA, XT_TPILEDOTXT
 .else
         .word XT_COMMA
 .endif

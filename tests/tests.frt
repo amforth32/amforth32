@@ -21,6 +21,7 @@ s" TESTS STARTING" type cr
 #include "tests/hld.fr"
 #include "tests/condcomp.fr"
 #include "tests/tpile.fr"
+#include "tests/debugger.fr"
 #include "tests/xdefer.fr"
 #include "tests/udefer.fr"
 #include "tests/hist.fr"

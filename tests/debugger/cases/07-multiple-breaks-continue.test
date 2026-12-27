@@ -1,0 +1,24 @@
+=== Description ===
+c resumes execution until the next break, then completes.
+
+=== Session ===
+> : two-breaks 1 break 1+ break 1+ ;
+	ok
+> +debug
+	ok
+> two-breaks
+	DS(1): 1
+	RS(+0): two-breaks+3 ...
+	1+ <<(IP)<<
+	break
+	1+
+	XT_EXIT
+# c
+	DS(1): 2
+	RS(+0): two-breaks+5 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	3 ok

@@ -10,7 +10,7 @@ COLON "compile", COMPILE /* ( -- ) append the XT that follows in the calling wor
 .if WANT_TRANSPILER == YES
     .word XT_DUP
     .word XT_COMMA
-    .word XT_TPILE_XT
+    .word XT_TPILEDOTXT
 .else
     .word XT_COMMA
 .endif

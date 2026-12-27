@@ -1,0 +1,229 @@
+\ # SPDX-License-Identifier: GPL-3.0-only
+
+\ Emits a stream of tokens when words are compiled. Tokens can be easily
+\ converted to ITC given a list of XT addresses (from a symbol table).
+\ See (#transpile directive in amforth-shell)
+\
+\ Doesn't handle (see XT_COMMA references):
+\ * :noname (no word token or word XT emitted), use :~ instead
+\ * does> parent/child word
+\ * postpone
+\ * defer : no default action in Forth, so DEFER "name", LABEL, 0; use xdefer
+\   ( xt "name" -- ) for a default: an earlier word, or symbol XT_FOO before it
+\ * to : current definition compiles oddly, e.g.
+\     # pvp cell+ cell+ to pvp \ increment pvp
+\     .word XT_PVP, XT_CELLPLUS, XT_CELLPLUS, XT_DOXLITERAL, 0x400055A8, XT_DEFER_STORE
+
+variable tpile ( -- f ) \ transpiling status
+
+symbol XT_ORDERDOTONLY value~ tpile.saved.order ( -- xt ) \ +tpile saved cfg-order XT to be restored by -tpile
+
+variable tpile.data? ( -- f ) \ currently compiling DATA
+
+\ Also switches to RAM compilation (>ram) since the compiled result may not be valid.
+\ For example the transpiler cannot resolve symbols, it can just pass them through.
+: +tpile ( -- ) \ enable transpiling during compilation
+    false tpile.data? !
+    \ switch to RAM dictionary
+    >ram
+    \ save cfg-order and set it to nonly
+    ['] cfg-order defer@ to tpile.saved.order nonly
+    true tpile ! ;
+
+: -tpile ( -- ) \ disable transpiling during compilation
+    \ restore saved cfg-order
+    tpile.saved.order ['] cfg-order defer!
+    false tpile ! ;
+
+0 value~ tpile.tos.symbol? ( -- f ) \ indicates that a symbol was pushed stack
+
+:~ tpile.sym ( s -- s ) \ emit symbol token
+    dup if 2dup type space then ;
+
+:~ tpile.kind ( -- f ) \ word-type flags with flag.init masked off
+    flag.header flag.init invert and ;
+
+:~ tpile.word ( -- ) \ emits word token prefix indicating the word type; refuses a symbol when not transpiling
+    tpile @ if
+        false tpile.data? !
+        tpile.kind case
+            flag.colon of ." WW" endof
+            flag.immed of ." WI" endof
+            flag.var   of ." WV" endof
+            flag.con   of ." WC" endof
+            flag.value of ." WL" endof
+            flag.defer of ." WF" endof
+            flag.code  of ." WD" endof
+            flag.user  of ." WU" endof
+            ." W?"
+        endcase
+    else
+        \ not transpiling: a symbol is a value Forth cannot know. Refuse it here,
+        \ before the defining word makes its header (constant, value, nvariable,
+        \ user), so no half-built word is left. A defer (xdefer) takes it as 0:
+        \ unset, see tpile.default. catch restores the stack.
+        tpile.tos.symbol? if
+            tpile.kind flag.defer <> if
+                false to tpile.tos.symbol?
+                symbol ETPSYM throw
+            then
+        then
+    then ;
+
+:~ tpile.name ( s -- s ) \ called from header to append the word name to the word token prefix
+    tpile @ if
+        2dup bounds ?do
+            i c@ 2x.
+        loop
+        space
+    then ;
+
+:~ tpile.noword ( -- ) \ emits noname word token prefix; refuses a symbol when not transpiling
+    tpile @ if
+        false tpile.data? !
+        tpile.kind case
+            flag.colon of ." Ww" endof
+            flag.immed of ." Wi" endof
+            flag.var   of ." Wv" endof
+            flag.con   of ." Wc" endof
+            flag.value of ." Wl" endof
+            ." W?"
+        endcase
+    else
+        tpile.tos.symbol? if
+            tpile.kind flag.defer <> if
+                false to tpile.tos.symbol?
+                symbol ETPSYM throw
+            then
+        then
+    then ;
+
+:~ tpile.wxt ( -- ) \ called after word token is emitted, emits XT token of current word
+    tpile @ if
+        [char] X emit
+        dp 8x. space
+    then ;
+
+:~ tpile.end ( -- ) \ called by semicolon to emit end of word token
+    tpile @ if
+        ." END "
+    then ;
+
+:~ tpile.xt ( xt -- ) \ called when XT is compiled, emits XT token
+    tpile @ if
+        dup symbol PFA_DODATA = if
+            true tpile.data? !
+        then
+        [char] X emit
+        8x. space
+    else
+        drop
+    then ;
+
+:~ tpile.lit ( x | s -- x | 0 ) \ called when literal value is compiled, emits literal token; a symbol throws ETPSYM when not transpiling
+    tpile @ if
+        tpile.tos.symbol? if
+            \ TOS should have the symbol string
+            [char] ^ emit
+            tpile.sym
+            false to tpile.tos.symbol?
+            \ pop the string and store 0 in the dictionary
+            2drop 0
+        else
+            [char] # emit
+            dup uhex.
+        then
+    else
+        \ not transpiling: Forth cannot know a symbol's value, so no value is
+        \ right: refuse it, as a compiled symbol does (literal, [char]; the
+        \ defining words are stopped earlier, in tpile.word). xdefer uses
+        \ tpile.default instead (0: unset). catch restores the stack.
+        tpile.tos.symbol? if
+            false to tpile.tos.symbol?
+            symbol ETPSYM throw
+        then
+    then ;
+
+:~ tpile.default ( xt | s -- xt | 0 ) \ called by xdefer, emits the default action as an XT or symbol token
+    tpile.tos.symbol? if
+        \ TOS is a symbol string (symbol XT_FOO xdefer name): emit it when
+        \ transpiling, store 0; the flag is cleared even when not transpiling
+        false to tpile.tos.symbol?
+        tpile @ if
+            [char] ^ emit
+            tpile.sym
+        then
+        2drop 0
+    else
+        dup tpile.xt
+    then ;
+
+:~ tpile.blit ( c | s -- c | 0 ) \ called when literal char is compiled, emits char literal token
+    tpile @ if
+        tpile.tos.symbol? if
+            \ TOS should have the symbol string
+            [char] ` emit
+            tpile.sym
+            false to tpile.tos.symbol?
+            \ pop the string and store 0 in the dictionary
+            2drop 0
+        else
+            [char] $ emit
+            dup uhex.
+        then
+    then ;
+
+:~ tpile.slit ( s -- s ) \ called when string literal is compiled, emits string token
+    tpile @ if
+        [char] S emit
+        2dup bounds ?do
+            i c@ 2x.
+        loop
+        space
+    then ;
+
+:~ tpile.fwd ( a -- a ) \ called by >mark, emits forward jump token
+    tpile @ if
+        [char] F emit
+        dup 8x. space
+    then ;
+
+:~ tpile.back ( a -- a ) \ called by <resolve, emits backward jump token
+    tpile @ if
+        [char] B emit
+        dup 8x. space
+    then ;
+
+:~ tpile.label ( a -- a ) \ called by <mark and >resolve, emits label token
+    tpile @ if
+        [char] L emit
+        dup 8x. space
+    then ;
+
+\ Defined last so self-transpiling this file does not shadow the active
+\ immediate `symbol` word while compiling tpile.word, tpile.xt, and tpile.lit.
+\ Only useful for source code that is to be transpiled since amforth does not have access to assembler symbols.
+\ To protect user from using the (invalid) compilation result that the transpiler produces, it is compiled as a throw.
+\ In interpreter mode pushed the name to data stack as a string, so that it can be potentially picked up by definition
+\ words like constant, value or comma (,) when transpiling. When not transpiling it is basically parse-name.
+:immed symbol ( "name" -- s ) ( C: "name" -- ) \ emits assembler symbol token into transpiler output, compiles as a throw
+    parse-name
+    state @ if
+        \ in compiler mode
+        [compile] (literal)
+        tpile @ if
+            [char] ^ emit
+            tpile.sym
+        then
+        2drop
+        \ Compile as ETPSYM throw to prevent this version of the word being compiled from running,
+        \ instead the transpiled version of the word must be used.
+        \ Need to make sure transpiling is off while compiling the throw to not spoil transpiler output.
+        \ We already compiled XT_DOLITERAL above so we just need to append the ETPSYM literal to it.
+        tpile @ false tpile !
+        symbol ETPSYM , [compile] throw
+        tpile !
+    else
+        \ in interpreter mode mark the TOS as symbol and leave it there
+        true to tpile.tos.symbol?
+    then ;

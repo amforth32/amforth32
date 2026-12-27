@@ -1,5 +1,5 @@
 === Description ===
-Undefined word during transpilation raises an error and still turns off tpile-.
+Undefined word during transpilation raises an error and still turns off -tpile.
 
 === Input ===
 : broken-word

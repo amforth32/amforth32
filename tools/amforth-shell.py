@@ -929,7 +929,7 @@ additional definitions (e.g. register names)
         self.find_prompt()
         if self._amforth_cpu == "":
             self._update_cpu()
-        self.send_line("tpile+\n")
+        self.send_line("+tpile\n")
         response = self.read_response()
         if self.amforth_error_re.search(response):
             msg = "transpiling not supported by target"
@@ -941,7 +941,7 @@ additional definitions (e.g. register names)
             self.upload_file(display_name or source_path, True, source_path)
         finally:
             self._transpiling = False
-            self.send_line("tpile-\n")
+            self.send_line("-tpile\n")
             self.read_response()
         output = StringIO()
         with redirect_stdout(output):
@@ -1798,30 +1798,39 @@ additional definitions (e.g. register names)
                 type = token[1]
                 name = bytes.fromhex(token[2:]).decode(self._encoding)
                 is_nvariable = (
-                    type == 'V'
+                    type in ('V', 'v')
                     and len(tokens) > 3
                     and tokens[3][0] in ('#', '^')
                 )
                 match type:
                     case 'W':
                         print(f'COLON "{name}"', end="")
+                    case 'w':
+                        print(f'NOCOLON "{name}"', end="")
                     case 'I':
                         print(f'IMMED "{name}"', end="")
+                    case 'i':
+                        print(f'NOIMMED "{name}"', end="")
                     case 'V':
                         macro = 'NVARIABLE' if is_nvariable else 'VARIABLE'
                         print(f'{macro} "{name}"', end="")
+                    case 'v':
+                        macro = 'NONVAR' if is_nvariable else 'NOVAR'
+                        print(f'{macro} "{name}"', end="")
                     case 'C':
                         print(f'CONSTANT "{name}"', end="")
-                    case 'R':
-                        print(f'UVAR "{name}"', end="")
+                    case 'c':
+                        print(f'NOCON "{name}"', end="")
                     case 'U':
+                        print(f'UVAR "{name}"', end="")
+                    case 'L':
                         print(f'VALUE "{name}"', end="")
+                    case 'l':
+                        print(f'NOVAL "{name}"', end="")
                     case 'F':
                         print(f'DEFER "{name}"', end="")
                     case 'D':
                         print(f'DATA "{name}"', end="")
-                    case 'N':
-                        print(f'NOCOLON "{name}"', end="")                    
                     case _:
                         msg = f'Unrecognized word type {type}, word "{name}"'
                         self.progress_callback("Error", None,  msg)
@@ -1838,7 +1847,7 @@ additional definitions (e.g. register names)
                 if type == 'W' or type == 'I' or type == 'D':
                     # drop the word XT
                     tokens = tokens[3:]
-                elif type == 'C' or type == 'U':
+                elif type in ('C', 'c', 'L', 'l'):
                     # add the value to the definition
                     val = tokens[3]
                     val = val[1:] if val[0] == '^' else f'0x{val[1:]}'
@@ -1850,7 +1859,7 @@ additional definitions (e.g. register names)
                     size = val[1:] if val[0] == '^' else str(int(val[1:], 16))
                     print(f', {size}', end="")
                     tokens = tokens[4:]
-                elif type == 'R':
+                elif type == 'U':
                     # add the user index (decimal; UVAR range-checks it)
                     print(f', {int(tokens[3][1:], 16)}', end="")
                     tokens = tokens[4:]

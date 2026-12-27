@@ -497,7 +497,7 @@ def main() -> int:
                             )
                     else:
                         detail = f"Unexpected AMForthException: {exc}"
-                    # After an error, reset RAM and verify tpile- ran; restart if dirty
+                    # After an error, reset RAM and verify -tpile ran; restart if dirty
                     if not session.reset_ram():
                         needs_restart = True
                 except Exception as exc:
