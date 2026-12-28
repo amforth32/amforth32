@@ -374,7 +374,7 @@ NOCOLON "init-hart", INITMINUSHART /* ( u-hart -- ) hart u's task blocks, unless
     # hart.task0
     .word XT_HARTDOTTASK0
     # ['] hart.serve over task@ symbol USER_XT + !
-    .word XT_DOXLITERAL, XT_HARTSERVE, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
+    .word XT_DOXLITERAL, XT_HARTDOTSERVE, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
     # dup symbol TASKNH + swap 1+ ?do i task.vacant loop ;
     .word XT_DUP, XT_DOLITERAL, TASKNH, XT_PLUS, XT_SWAP, XT_1PLUS, XT_QDOCHECK, XT_DOCONDBRANCH, 2f, XT_DODO
 3:  .word XT_I, XT_TASKDOTVACANT, XT_DOLOOP, 3b

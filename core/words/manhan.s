@@ -295,7 +295,7 @@ END MANHANDOTRUN
 # ================================================================================
 NOCOLON "manhan.take", MANHANDOTTAKE /* ( -- ) take the screen */
     # manhan.held hart.lock ;
-    .word XT_MANHANDOTHELD, XT_HARTLOCK, XT_EXIT
+    .word XT_MANHANDOTHELD, XT_HARTDOTLOCK, XT_EXIT
 END MANHANDOTTAKE
 
 # ================================================================================
@@ -1290,7 +1290,7 @@ END MANHANDOTSTOP
 # ====================================================================================
 NOCOLON "manhan.hart", MANHANDOTHART /* ( -- ) Forth on hart 1, unless it runs already (from boot it does) */
     # 1 hart.forth? 0= if 1 hart.start then ;
-    .word XT_ONE, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_ONE, XT_HARTSTART
+    .word XT_ONE, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_ONE, XT_HARTDOTSTART
 1:  .word XT_EXIT
 END MANHANDOTHART
 
@@ -1324,7 +1324,7 @@ COLON "manhan2", MANHAN2 /* ( -- ) as manhan, and hart 1 ready to take the Mande
     # 1 -hart
     .word XT_ONE, XT_MINUSHART
     # ['] manhan.mandel 1 hart.send ;
-    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_ONE, XT_HARTSEND, XT_EXIT
+    .word XT_DOXLITERAL, XT_MANHANDOTMANDEL, XT_ONE, XT_HARTDOTSEND, XT_EXIT
 END MANHAN2
 
 # =================================================================================
@@ -1338,13 +1338,13 @@ COLON "manhan2.stop", MANHAN2DOTSTOP /* ( -- ) stop manhan2 or manhan3, the prom
     # false manhan.run !
     .word XT_FALSE, XT_MANHANDOTRUN, XT_STORE
     # hart.unpark
-    .word XT_HARTUNPARK
+    .word XT_HARTDOTUNPARK
     # 2 -task
     .word XT_TWO, XT_MINUSTASK
     # 1 +hart
     .word XT_ONE, XT_PLUSHART
     # ['] manhan.none 1 hart.call
-    .word XT_DOXLITERAL, XT_MANHANDOTNONE, XT_ONE, XT_HARTCALL
+    .word XT_DOXLITERAL, XT_MANHANDOTNONE, XT_ONE, XT_HARTDOTCALL
     # single
     .word XT_SINGLE
     # 1 -task
@@ -1533,7 +1533,7 @@ NOCOLON "manhan.ready3", MANHANDOTREADY3 /* ( -- ) three zones, tasks 1 and 2 lo
     # 1 -hart
     .word XT_ONE, XT_MINUSHART
     # hart.park ;
-    .word XT_HARTPARK, XT_EXIT
+    .word XT_HARTDOTPARK, XT_EXIT
 END MANHANDOTREADY3
 
 # ====================================================================================

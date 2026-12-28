@@ -1,0 +1,186 @@
+\ SPDX-License-Identifier: GPL-3.0-only
+\ hart.tpf: the words on the harts (multi-core.md): the hart blocks, the
+\ inbox, the flash lockout, Forth on the harts above 0, the call. Built with
+\ HARTN > 1: transpiled to core/words/hart.s, included by core/dict_secs.inc
+\ before harts.s (core/src/harts.f). Transpile it on a HARTN > 1 image
+\ (rv/mcu/qemu or arm/mcu/qemu make multi), with empty RAM (snag 84); it is
+\ not in TPF (make transpile), which runs on the one-hart default image.
+\ The fields are the hart block's (core/config.inc HART_...).
+\ Machine code, per architecture: hart# hart.lock? hart.unlock (hart.fence)
+\ hart.doze (rv/words/, arm/words/); hart.wake per target. hart.warm is
+\ rv/src/hart-warm.tpf and arm/src/hart-warm.tpf. hart.start uses
+\ hart.stop.ms from harts.f, already in the image when this transpiles.
+\ Lifted from the Forth comments of the hand-written hart.s (28 Dec 2026)
+\ as they stood, so the transpile could be compared with the hand code word
+\ for word (multi-core.md, 28 Dec 2026); since then only hart.unpark.wait
+\ and hart.serve.clear are factored out (snag 122). hart.park's nesting and
+\ hart.call's r> r@ swap >r break rule 12 of common/coding.md: factoring
+\ them is a later step.
+
+: hart@ \# ( u-hart -- a-block ) the block of hart u, as task@ for tasks
+    symbol hart_size * symbol RAM_lower_HARTS + ;
+
+: hart? \# ( u-hart -- f-started ) has hart u started
+    hart@ symbol HART_STARTED + @ ;
+
+: hart.lock \# ( a-lock -- ) take the lock, pausing while busy
+    begin
+        dup hart.lock? 0=
+    while
+        pause
+    repeat
+    drop ;
+
+\ The inbox: a ring of HART_IN_SIZE cells in each hart block. Tail counts
+\ the cells put, head the cells taken; tail - head is the number waiting.
+\ Senders (any hart, any task) put under HART_IN_LOCK; only the hart
+\ itself takes, so taking needs no lock. (hart.fence): a slot is written
+\ before the tail moves past it, and read before the head does.
+\ HART_IN_SIZE is a power of 2: HART_IN_SIZE-1 masks a count to a slot (an
+\ assembler expression, one literal).
+
+: hart.mail? \# ( -- f-mail ) is anything in my inbox
+    hart# hart@
+    dup symbol HART_IN_TAIL + @
+    swap symbol HART_IN_HEAD + @ <> ;
+
+: hart.send \# ( x-cell u-hart -- ) send x to hart u: waits while full, wakes it
+    dup >r hart@ >r \ ( R: u-hart a-block )
+    begin
+        r@ symbol HART_IN_LOCK + hart.lock
+        r@ symbol HART_IN_TAIL + @ r@ symbol HART_IN_HEAD + @ -
+        symbol HART_IN_SIZE u< 0=
+    while
+        r@ symbol HART_IN_LOCK + hart.unlock
+        pause
+    repeat
+    (hart.fence)
+    r@ symbol HART_IN_TAIL + @ symbol HART_IN_SIZE-1 and cells
+    r@ + symbol HART_IN_SLOTS + !
+    (hart.fence)
+    1 r@ symbol HART_IN_TAIL + +!
+    r> symbol HART_IN_LOCK + hart.unlock
+    r> dup hart# <> if hart.wake else drop then ;
+
+\ hart.doze sleeps only if its task is alone in its ring
+: hart.receive \# ( -- x-cell ) next cell from my inbox, waits
+    begin
+        hart.mail? 0=
+    while
+        pause hart.doze
+    repeat
+    (hart.fence)
+    hart# hart@ >r
+    r@ symbol HART_IN_HEAD + @ symbol HART_IN_SIZE-1 and cells
+    r@ + symbol HART_IN_SLOTS + @
+    (hart.fence)
+    1 r> symbol HART_IN_HEAD + +! ;
+
+\ Flash lockout (multi-core.md stage 7): only hart 0 writes flash; while
+\ it does, the other started harts wait in hart_park, in RAM.
+\ A hart running Forth receives the message to park as an interrupt: while
+\ its interrupts are off the message waits, and so does hart.park. On a
+\ hart above 0 keep interrupts-off sections short, and never wait for
+\ hart 0 in one (hart.park would wait for ever; with hart.park.ms above 0
+\ it lets every hart go again and throws EPARK).
+
+0 value hart.park.ms \# ( -- u-ms ) hart.park's limit a hart, ms; 0: none
+
+\ snag 122: a ?do body that starts with begin hangs the transpiler, so
+\ the wait is a word of its own
+:~ hart.unpark.wait \# ( u-hart -- ) wait till hart u has left hart_park
+    begin
+        dup hart@ symbol HART_PARKED + @
+    while
+        pause
+    repeat
+    drop ;
+
+: hart.unpark \# ( -- ) let the parked harts go on
+    symbol HARTN 1 ?do 0 i hart@ symbol HART_PARK + ! loop
+    symbol HARTN 1 ?do i hart.unpark.wait loop ;
+
+: hart.park \# ( -- ) park the other harts, for a flash write
+    hart# if symbol EUNSUP throw then
+    symbol HARTN 1 ?do
+        i hart? if true i hart@ symbol HART_PARK + ! i hart.wake then
+    loop
+    symbol HARTN 1 ?do
+        i hart? if
+            hart.park.ms \ ( u-ms ) left for this hart; 0: no limit
+            begin
+                i hart@ symbol HART_PARKED + @ 0=
+            while
+                dup if
+                    1- dup 0= if hart.unpark symbol EPARK throw then
+                    1 ms
+                else
+                    pause
+                then
+            repeat
+            drop
+        then
+    loop ;
+
+\ Forth on the harts above 0 (multi-core.md stage 5): hart.start makes
+\ hart_idle run hart_forth (rv/hart.s, arm/hart.s), then hart.warm, then
+\ hart.serve. Jobs are ( -- ): whatever one leaves is dropped.
+
+\ snag 122: begin begin hangs the transpiler, so the clearing loop is a
+\ word of its own
+:~ hart.serve.clear \# ( i*x -- ) drop what the last job left
+    begin depth while drop repeat ;
+
+: hart.serve \# ( -- ) run each xt from my inbox; a throw kept
+    begin
+        hart.serve.clear
+        hart.receive dup hart# hart@ symbol HART_JOB + ! \ show.tasks shows it
+        catch 0 hart# hart@ symbol HART_JOB + !
+        ?dup if hart# hart@ symbol HART_ERROR + ! then
+    again ;
+
+\ Returns once the hart runs Forth, so +task or hart.call on it may follow
+\ at once; a hart that is not there (QEMU without its -smp) throws. With
+\ no task blocks above hart 0 (TASKNH 0) a hart has no task to run Forth.
+: hart.start \# ( u-hart -- ) hart u runs Forth: hart.serve, on return
+{ .if TASKNH == 0 }
+    symbol EUNSUP throw
+{ .endif }
+    dup 1 symbol HARTN within 0= if symbol EARGN throw then
+    dup hart@ symbol HART_FORTH + @ if symbol ETACTV throw then
+    symbol hart_forth over hart@ symbol HART_RUN + !
+    dup hart.wake \ hart_idle sleeps
+    hart.stop.ms 0 ?do \ till it runs Forth (snag 107)
+        dup hart@ symbol HART_FORTH + @ if drop unloop exit then
+        1 ms
+    loop
+    drop symbol EUNSUP throw ; \ it never came up
+
+\ The call (multi-core.md stage 6): run an xt on another hart and wait.
+\ One call slot per hart block; its lock keeps one call at a time. The
+\ fence before HART_CALL_DONE makes all the job wrote visible to the
+\ caller once hart.call returns.
+
+: (hart.call) \# ( -- ) on the called hart: run the call slot's xt
+    hart# hart@ >r
+    r@ symbol HART_CALL_XT + @ catch r@ symbol HART_CALL_ERROR + !
+    (hart.fence) true r> symbol HART_CALL_DONE + ! ;
+
+: hart.call \# ( xt-job u-hart -- ) run xt on hart u and wait; its throw here
+    dup symbol HARTN u< 0= if symbol EARGN throw then
+    dup hart# = if symbol EARGN throw then
+    dup hart@ symbol HART_FORTH + @ 0= if symbol EUNSUP throw then
+    dup >r hart@ >r \ ( R: u-hart a-block )
+    r@ symbol HART_CALL_LOCK + hart.lock
+    r@ symbol HART_CALL_XT + !
+    0 r@ symbol HART_CALL_ERROR + !
+    0 r@ symbol HART_CALL_DONE + !
+    ['] (hart.call) r> r@ swap >r hart.send
+    begin
+        r@ symbol HART_CALL_DONE + @ 0=
+    while
+        pause
+    repeat
+    (hart.fence) r@ symbol HART_CALL_ERROR + @
+    r> symbol HART_CALL_LOCK + hart.unlock rdrop
+    ?dup if throw then ;

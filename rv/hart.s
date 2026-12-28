@@ -164,7 +164,7 @@ hart_forth:
     csrsi   mie, 0x8                # its wake interrupt (MIE: hart.warm)
     li      t0, -1
     sw      t0, HART_FORTH(a0)
-    la      s1, XT_HARTWARM
+    la      s1, XT_HARTDOTWARM
     j       DO_EXECUTE
 
 # hart_locktest: a HART_RUN job, the lock test (tests/hart.fr). In

@@ -257,7 +257,7 @@ hart_forth:
 .endif
     mvn     r1, #0
     str     r1, [r0, #HART_FORTH]
-    ldr     FW, =XT_HARTWARM
+    ldr     FW, =XT_HARTDOTWARM
     b       DO_EXECUTE
 
 /* hart_locktest: a HART_RUN job, the lock test (tests/hart.fr). In
