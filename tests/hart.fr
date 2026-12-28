@@ -155,12 +155,14 @@ T{ ' h.litter 1 hart.call  -1 h.v !  ' h.depth 1 hart.call  h.v @ -> 0 }T
     ['] emit h.slot ['] emit h.default =
     ['] key h.slot ['] key h.default = and h.v ! ;
 T{ 0 h.v !  ' h.defaults 1 hart.call  h.v @ -> -1 }T
-\ an emit set on hart 1 is hart 1's alone
+\ an emit set on hart 1 is hart 1's alone: hart 0's stays as it was
+\ (its default on QEMU; on the Pico 2 usb.start's usb.op-emit)
 : h.mute ( -- ) ['] drop to emit ;
 : h.unmute ( -- ) ['] emit h.default to emit ;
 : h.now ( -- ) ['] emit h.slot h.v ! ;
+variable h.e0  ' emit h.slot h.e0 !
 T{ ' h.mute 1 hart.call  ' h.now 1 hart.call  h.v @ -> ' drop }T
-T{ ' emit h.slot ' emit h.default = -> -1 }T
+T{ ' emit h.slot h.e0 @ = -> -1 }T
 T{ ' h.unmute 1 hart.call  ' h.now 1 hart.call  h.v @ ' emit h.default = -> -1 }T
 
 \ show.tasks: hart.serve keeps the xt it runs in the hart block (HART_JOB,
@@ -186,12 +188,15 @@ T{ #99 ' +hart h.try -> #-24 }T
 \ hart 1's task single, refused; then multi again
 T{ ' single 1 hart.call  1 ' -hart h.try  ' multi 1 hart.call -> #-21 }T
 T{ 0 h.ticks !  0 h.stop !  ' h.ticker 1 hart.send  0 h.ticks h.until -> -1 }T
-T{ multi 1 -hart  1 h.stopped @  h.frozen  single -> -1 -1 }T
-T{ multi 1 +hart  h.ticks @ h.ticks h.until  1 h.stopped @  single -> -1 0 }T
+\ the operator's pause put back after each (single on QEMU; multi on the Pico 2,
+\ where single would stop its other tasks: the LED, the USB task)
+variable h.op  h.pause@ h.op !
+T{ multi 1 -hart  1 h.stopped @  h.frozen  h.op @ to pause -> -1 -1 }T
+T{ multi 1 +hart  h.ticks @ h.ticks h.until  1 h.stopped @  h.op @ to pause -> -1 0 }T
 T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
 \ a job that never pauses: -hart gives up after hart.stop.ms, not stopped
 T{ 0 h.spin !  0 h.stop !  ' h.busy 1 hart.send  0 h.spin h.until -> -1 }T
-T{ multi 1 ' -hart h.try  single  1 h.stopped @ -> #-21 0 }T
+T{ multi 1 ' -hart h.try  h.op @ to pause  1 h.stopped @ -> #-21 0 }T
 T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
 \ show.tasks runs again, after the stops, its output silenced
 T{ ' show.tasks h.quiet -> 0 }T
