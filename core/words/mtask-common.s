@@ -298,10 +298,25 @@ END HARTDOTHOLD
 # :~ hart.let \# ( u-hart f-held -- ) let it go on, if hart.hold stopped it
 # ================================================================================
 NOCOLON "hart.let", HARTDOTLET /* ( u-hart f-held -- ) let it go on, if hart.hold stopped it */
-    # if +hart else drop then ;
-    .word XT_DOCONDBRANCH, 1f, XT_PLUSHART, XT_DOBRANCH, 2f
-1:  .word XT_DROP
-2:  .word XT_EXIT
+    # 0= if drop exit then
+    .word XT_ZEROEQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_FINISH
+1:
+    # dup +hart
+    .word XT_DUP, XT_PLUSHART
+    # \ till it has left its stop: a hart.hold at once after (-task's retry)
+    # \ would see it still stopped and not hold it (a hart that sleeps when
+    # \ idle is slower to leave)
+    # hart.stop.ms 0 ?do
+    .word XT_HARTDOTSTOPDOTMS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 3f, XT_DODO
+2:
+    #     dup hart@ symbol HART_STOPPED + @ 0= if drop unloop exit then
+    .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_STOPPED, XT_PLUS, XT_FETCH
+    .word XT_ZEROEQUAL, XT_DOCONDBRANCH, 4f, XT_DROP, XT_UNLOOP, XT_FINISH
+4:
+    #     1 ms
+    #     loop drop ;
+    .word XT_ONE, XT_MS, XT_DOLOOP, 2b
+3:  .word XT_DROP, XT_EXIT
 END HARTDOTLET
 
 # ================================================================================
@@ -359,7 +374,7 @@ NOCOLON "init-hart", INITMINUSHART /* ( u-hart -- ) hart u's task blocks, unless
     # hart.task0
     .word XT_HARTDOTTASK0
     # ['] hart.serve over task@ symbol USER_XT + !
-    .word XT_DOXLITERAL, XT_HARTSERVE, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
+    .word XT_DOXLITERAL, XT_HARTDOTSERVE, XT_OVER, XT_TASKAT, XT_DOLITERAL, USER_XT, XT_PLUS, XT_STORE
     # dup symbol TASKNH + swap 1+ ?do i task.vacant loop ;
     .word XT_DUP, XT_DOLITERAL, TASKNH, XT_PLUS, XT_SWAP, XT_1PLUS, XT_QDOCHECK, XT_DOCONDBRANCH, 2f, XT_DODO
 3:  .word XT_I, XT_TASKDOTVACANT, XT_DOLOOP, 3b

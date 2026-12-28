@@ -23,7 +23,7 @@
 .include "words/user.s"
 .include "words/isr-common.s"
 .if HARTN > 1
-.include "words/hart.s"           /* hart@ hart? */
+.include "words/hart.s"           /* core/src/hart.tpf transpiled: hart@ hart? the inbox, park, start, call */
 .include "words/harts.s"          /* core/src/harts.f transpiled: show.tasks, -hart +hart */
 .endif
 

@@ -67,7 +67,7 @@ NOCOLON "hart.job", HARTDOTJOB /* ( u-hart -- xt|0 ) the xt it runs; for hart.ca
     # dup symbol HART_JOB hart.field @
     .word XT_DUP, XT_DOLITERAL, HART_JOB, XT_HARTDOTFIELD, XT_FETCH
     # dup ['] (hart.call) = if drop symbol HART_CALL_XT hart.field @ exit then
-    .word XT_DUP, XT_DOXLITERAL, XT_PHARTCALL, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_DOLITERAL, HART_CALL_XT, XT_HARTDOTFIELD, XT_FETCH, XT_FINISH
+    .word XT_DUP, XT_DOXLITERAL, XT_LPARENHARTDOTCALLRPAREN, XT_EQUAL, XT_DOCONDBRANCH, 1f, XT_DROP, XT_DOLITERAL, HART_CALL_XT, XT_HARTDOTFIELD, XT_FETCH, XT_FINISH
 1:
     # nip ;
     .word XT_NIP, XT_EXIT
@@ -238,6 +238,8 @@ COLON "-hart", MINUSHART /* ( u-hart -- ) stop hart u at its next pause, as -tas
 1:
     # true over symbol HART_STOP hart.field !
     .word XT_TRUE, XT_OVER, XT_DOLITERAL, HART_STOP, XT_HARTDOTFIELD, XT_STORE
+    # dup hart.wake  \ a hart dozing in hart.receive wakes, to pause
+    .word XT_DUP, XT_HARTWAKE
     # dup hart.wait if drop exit then
     .word XT_DUP, XT_HARTDOTWAIT, XT_DOCONDBRANCH, 2f, XT_DROP, XT_FINISH
 2:
@@ -296,7 +298,7 @@ COLON "harts.start", HARTSDOTSTART /* ( -- ) start each hart above 0 that is the
     .word XT_DOLITERAL, HARTN, XT_ONE, XT_QDOCHECK, XT_DOCONDBRANCH, 2f, XT_DODO
 3:
         # i hart.forth? 0= i hart.came? and if i hart.start then \ 0= and 0<>
-        .word XT_I, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_I, XT_HARTDOTCAMEQ, XT_AND, XT_DOCONDBRANCH, 4f, XT_I, XT_HARTSTART
+        .word XT_I, XT_HARTDOTFORTHQ, XT_ZEROEQUAL, XT_I, XT_HARTDOTCAMEQ, XT_AND, XT_DOCONDBRANCH, 4f, XT_I, XT_HARTDOTSTART
 4:
     # loop ;
     .word XT_DOLOOP, 3b
