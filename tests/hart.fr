@@ -123,6 +123,17 @@ T{ hart.park  1 h.parked @  h.held -> -1 -1 }T
 T{ hart.unpark  h.spin @ h.spin h.until -> -1 }T
 T{ -1 h.stop !  0 h.v !  ' h.job1 1 hart.send  0 h.v h.until -> -1 }T
 
+\ hart.park.ms: a hart with its interrupts off does not take the park
+\ message; above 0, hart.park gives up after that many ms, lets every hart
+\ go on and throws EPARK; a hart that parks is parked as before
+: h.deaf ( -- ) -1 h.v !  -int begin h.stop @ until +int  0 h.v ! ;
+T{ 0 h.stop !  0 h.v !  ' h.deaf 1 hart.send  0 h.v h.until -> -1 }T
+T{ #20 to hart.park.ms  ' hart.park catch  1 h.parked @  0 to hart.park.ms
+   -> #-276 0 }T
+T{ -1 h.stop !  -1 h.v h.until -> -1 }T
+T{ #20 to hart.park.ms  hart.park 1 h.parked @  hart.unpark  0 to hart.park.ms
+   -> -1 }T
+
 \ stage 6: hart.call runs an xt on hart 1 and waits; its throw comes
 \ back; what the job wrote is there when hart.call returns
 : h.slow ( -- ) #200000 0 do loop #42 h.v ! ;
