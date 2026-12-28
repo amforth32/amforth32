@@ -86,6 +86,10 @@ hart_entry:
 # - a park request (HART_PARK, hart.park) parks it in hart_park;
 # - code in HART_RUN is called once (a0 = its block, ABI rules): a job
 #   for a hart that runs no Forth, as the lock test below.
+# In RAM (amres, copied at start-up), as hart_unwake: an idle hart fetches
+# nothing from flash, so hart 0 may write flash meanwhile (the RP2350).
+.pushsection amres, "ax"
+.balign 4
 hart_idle:
     lw      t0, HART_ALIVE(a0)
     addi    t0, t0, 1
@@ -108,6 +112,7 @@ hart_idle:
     jalr    t0
     csrr    a0, mscratch
     j       hart_idle
+.popsection
 
 # hart_park: a0 = its block; uses t0, t1, keeps a0. Parks this hart
 # while hart 0 writes flash (multi-core.md stage 7): runs from RAM
