@@ -94,8 +94,8 @@
 .endif
 .global TASKNH
 # HARTN > 1: warm starts Forth on every hart above 0 (harts.start). A
-# target turns it off while its harts may not run from flash (the RP2350,
-# until hart.park guards every flash write).
+# target turns it off while its harts may not run from flash yet (the
+# RP2350 did, until its flash words parked the other harts).
 .equ WANT_HARTS_START, YES
 
 # Hart block: the state one hart keeps for itself (core/amforth32.s puts

@@ -93,8 +93,17 @@ END HARTRECEIVE
 #   hart# if EUNSUP throw then
 #   HARTN 1 ?do i hart? if -1 i hart@ HART_PARK + !  i hart.wake then loop
 #   HARTN 1 ?do i hart? if
-#     begin i hart@ HART_PARKED + @ 0= while pause repeat
+#     hart.park.ms                        \ ms left for this hart; 0: no limit
+#     begin i hart@ HART_PARKED + @ 0= while
+#       dup if 1- dup 0= if hart.unpark EPARK throw then  1 ms  else pause then
+#     repeat drop
 #   then loop ;
+# A hart running Forth receives the message to park as an interrupt: while
+# its interrupts are off the message waits, and so does hart.park. On a
+# hart above 0 keep interrupts-off sections short, and never wait for
+# hart 0 in one (hart.park would wait for ever; with hart.park.ms above 0
+# it lets every hart go again and throws EPARK).
+VALUE "hart.park.ms", HARTDOTPARKDOTMS, 0 /* ( -- u ) hart.park's limit a hart, ms; 0: none */
 COLON "hart.park", HARTPARK /* ( -- ) park the other harts, for a flash write */
     .word XT_HARTNUM, XT_DOCONDBRANCH, 1f, XT_DOLITERAL, EUNSUP, XT_THROW
 1:  .word XT_DOLITERAL, HARTN, XT_ONE, XT_DODO
@@ -104,8 +113,15 @@ COLON "hart.park", HARTPARK /* ( -- ) park the other harts, for a flash write */
 3:  .word XT_DOLOOP, 2b
     .word XT_DOLITERAL, HARTN, XT_ONE, XT_DODO
 4:  .word XT_I, XT_HARTQ, XT_DOCONDBRANCH, 6f
+    .word XT_HARTDOTPARKDOTMS
 5:  .word XT_I, XT_HARTAT, XT_DOLITERAL, HART_PARKED, XT_PLUS, XT_FETCH
-    .word XT_ZEROEQUAL, XT_DOCONDBRANCH, 6f, XT_PAUSE, XT_DOBRANCH, 5b
+    .word XT_ZEROEQUAL, XT_DOCONDBRANCH, 8f
+    .word XT_DUP, XT_DOCONDBRANCH, 7f
+    .word XT_1MINUS, XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 9f
+    .word XT_HARTUNPARK, XT_DOLITERAL, EPARK, XT_THROW
+9:  .word XT_ONE, XT_MS, XT_DOBRANCH, 5b
+7:  .word XT_PAUSE, XT_DOBRANCH, 5b
+8:  .word XT_DROP
 6:  .word XT_DOLOOP, 4b
     .word XT_EXIT
 END HARTPARK
