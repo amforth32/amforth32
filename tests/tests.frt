@@ -24,6 +24,8 @@ s" TESTS STARTING" type cr
 #include "tests/xdefer.fr"
 #include "tests/udefer.fr"
 #include "tests/hist.fr"
+#include "lib/task-trace.frt"
+#include "tests/task-trace.fr"
 
 #if ( defined(TARGET_MPS2) || defined(TARGET_AN521) ) && !defined(IRQ_HAMMER)
 #include "tests/fault.fr"

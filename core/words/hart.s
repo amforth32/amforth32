@@ -1,4 +1,4 @@
-# transpiling core/src/hart.tpf on 2026/12/28 16:47:55
+# transpiling core/src/hart.tpf on 2026/12/28 22:24:57
 
 # SPDX-License-Identifier: GPL-3.0-only
 # hart.tpf: the words on the harts (multi-core.md): the hart blocks, the
@@ -15,9 +15,9 @@
 # Lifted from the Forth comments of the hand-written hart.s (28 Dec 2026)
 # as they stood, so the transpile could be compared with the hand code word
 # for word (multi-core.md, 28 Dec 2026); since then only hart.unpark.wait
-# and hart.serve.clear are factored out (snag 122). hart.park's nesting and
-# hart.call's r> r@ swap >r break rule 12 of common/coding.md: factoring
-# them is a later step.
+# and hart.serve.clear are factored out (snag 122), and hart.park.wait
+# (which also fixed hart.park.ms waiting one ms short). hart.call's r> r@
+# swap >r breaks rule 12 of common/coding.md: factoring it is a later step.
 
 # ================================================================================
 # : hart@ \# ( u-hart -- a-block ) the block of hart u, as task@ for tasks
@@ -158,6 +158,48 @@ END HARTDOTRECEIVE
 VALUE "hart.park.ms", HARTDOTPARKDOTMS, 0x0 /* ( -- u-ms ) hart.park's limit a hart, ms; 0: none */
 END HARTDOTPARKDOTMS
 
+# ===================================================================================
+# :~ hart.park.wait \# ( u-hart -- ) wait till hart u is parked, hart.park.ms at most
+# ===================================================================================
+NOCOLON "hart.park.wait", HARTDOTPARKDOTWAIT /* ( u-hart -- ) wait till hart u is parked, hart.park.ms at most */
+/*
+   one hart: wait till it is parked; with hart.park.ms above 0, at most that
+   many ms (1 ms a turn), then a last look: not parked, every hart goes on
+   again and EPARK is thrown. A word of its own (snag 122: a ?do body that
+   starts with begin hangs the transpiler).
+*/
+    # hart.park.ms swap \ ( u-ms u-hart ) ms left; 0: no limit
+    .word XT_HARTDOTPARKDOTMS, XT_SWAP
+    # begin
+1:      # dup hart@ symbol HART_PARKED + @ 0=
+        .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_PARKED, XT_PLUS, XT_FETCH, XT_ZEROEQUAL
+    # while
+    .word XT_DOCONDBRANCH, 2f
+        # over if
+        .word XT_OVER, XT_DOCONDBRANCH, 3f
+            # 1 ms  swap 1- swap
+            .word XT_ONE, XT_MS, XT_SWAP, XT_1MINUS, XT_SWAP
+            # over 0= if
+            .word XT_OVER, XT_ZEROEQUAL, XT_DOCONDBRANCH, 4f
+                # dup hart@ symbol HART_PARKED + @ 0= if
+                .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_PARKED, XT_PLUS, XT_FETCH, XT_ZEROEQUAL, XT_DOCONDBRANCH, 4f
+                    # drop drop hart.unpark symbol EPARK throw
+                    .word XT_DROP, XT_DROP, XT_HARTDOTUNPARK, XT_DOLITERAL, EPARK, XT_THROW
+                # then
+4:          # then
+        # else
+        .word XT_DOBRANCH, 5f
+3:
+            # pause
+            .word XT_PAUSE
+        # then
+5:  # repeat
+    .word XT_DOBRANCH, 1b
+2:
+    # drop drop ;
+    .word XT_DROP, XT_DROP, XT_EXIT
+END HARTDOTPARKDOTWAIT
+
 # ================================================================================
 # :~ hart.unpark.wait \# ( u-hart -- ) wait till hart u has left hart_park
 # ================================================================================
@@ -213,35 +255,10 @@ COLON "hart.park", HARTDOTPARK /* ( -- ) park the other harts, for a flash write
     # symbol HARTN 1 ?do
     .word XT_DOLITERAL, HARTN, XT_ONE, XT_QDOCHECK, XT_DOCONDBRANCH, 5f, XT_DODO
 6:
-        # i hart? if
-        .word XT_I, XT_HARTQ, XT_DOCONDBRANCH, 7f
-            # hart.park.ms \ ( u-ms ) left for this hart; 0: no limit
-            .word XT_HARTDOTPARKDOTMS
-            # begin
-8:              # i hart@ symbol HART_PARKED + @ 0=
-                .word XT_I, XT_HARTAT, XT_DOLITERAL, HART_PARKED, XT_PLUS, XT_FETCH, XT_ZEROEQUAL
-            # while
-            .word XT_DOCONDBRANCH, 9f
-                # dup if
-                .word XT_DUP, XT_DOCONDBRANCH, 10f
-                    # 1- dup 0= if hart.unpark symbol EPARK throw then
-                    .word XT_1MINUS, XT_DUP, XT_ZEROEQUAL, XT_DOCONDBRANCH, 11f, XT_HARTDOTUNPARK, XT_DOLITERAL, EPARK, XT_THROW
-11:
-                    # 1 ms
-                    .word XT_ONE, XT_MS
-                # else
-                .word XT_DOBRANCH, 12f
-10:
-                    # pause
-                    .word XT_PAUSE
-                # then
-12:         # repeat
-            .word XT_DOBRANCH, 8b
-9:
-            # drop
-            .word XT_DROP
-        # then
-7:  # loop ;
+        # i hart? if i hart.park.wait then
+        .word XT_I, XT_HARTQ, XT_DOCONDBRANCH, 7f, XT_I, XT_HARTDOTPARKDOTWAIT
+7:
+    # loop ;
     .word XT_DOLOOP, 6b
 5:  .word XT_EXIT
 END HARTDOTPARK

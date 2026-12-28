@@ -11,7 +11,8 @@
 \ the print (-task) and puts it back (+task), also when the print throws.
 \ Out of the ring is only a skipped turn: the task goes on where it was.
 \ A task already suspended is just printed. The running task cannot be
-\ traced (-task throws ETACTV): ask another task, or use the prompt.
+\ traced: -task refuses it (for task 0, the prompt's, with ENTASK): ask
+\ another task, or use the prompt.
 \ Mind: +task puts the task back after its ring's head, so the order of
 \ turns may change; nothing here depends on it.
 \ Made from the scratch word hb (amchess.md step 5c), without its layout
