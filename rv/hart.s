@@ -65,8 +65,9 @@ harts_init:
 
 # hart_entry: a hart above 0 starts here, a0 = its block (harts_init).
 hart_entry:
-    csrci   mstatus, 0x8            # interrupts stay off
-    csrw    mie, zero
+    csrci   mstatus, 0x8            # interrupts stay off (MIE)
+    li      t0, 0x8                 # but the wake (MSIE) ends a wfi
+    csrw    mie, t0
     csrw    mscratch, a0            # HART_BLOCK works from here on
     la      gp, __global_pointer$
     lw      s11, HART_ISR_TOP(a0)
@@ -79,7 +80,9 @@ hart_entry:
     jr      t0
 
 # hart_idle: a0 = its block. The default entry and a stand-in for the
-# Forth VM (stage 5 passes its own entry in HART_GO). Each pass:
+# Forth VM (stage 5 passes its own entry in HART_GO). It sleeps (wfi)
+# between passes: whoever wants it wakes it (hart.wake: hart.send,
+# hart.park, hart.start). Each pass:
 # - counts HART_ALIVE, so a running hart can be seen;
 # - a wake (mip.MSIP, hart.wake) counts HART_WAKES, cleared by
 #   hart_unwake (the target's);
@@ -106,8 +109,10 @@ hart_idle:
     la      t0, hart_park           # in RAM: hart 0 writes flash
     jalr    t0                      # keeps a0
 2:  lw      t0, HART_RUN(a0)
-    beqz    t0, hart_idle
-    sw      zero, HART_RUN(a0)
+    bnez    t0, 3f
+    wfi                             # till a wake: MSIE on, MIE off, no trap;
+    j       hart_idle               # a wake since the check is still pending
+3:  sw      zero, HART_RUN(a0)
     fence   rw, rw                  # the job's data, as its sender left it
     jalr    t0
     csrr    a0, mscratch

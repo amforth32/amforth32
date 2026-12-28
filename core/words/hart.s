@@ -67,7 +67,7 @@ COLON "hart.send", HARTSEND /* ( x h -- ) send x to hart h: waits while full, wa
 END HARTSEND
 
 # : hart.receive ( -- x )
-#   begin hart.mail? 0= while pause repeat
+#   begin hart.mail? 0= while pause hart.doze repeat   \ hart.doze: sleeps if alone
 #   (hart.fence)
 #   hart# hart@ >r
 #   r@ HART_IN_HEAD + @ HART_IN_SIZE 1- and cells r@ + HART_IN_SLOTS + @
@@ -75,7 +75,7 @@ END HARTSEND
 #   1 r> HART_IN_HEAD + +! ;
 COLON "hart.receive", HARTRECEIVE /* ( -- x ) next cell from my inbox, waits */
 1:  .word XT_HARTMAILQ, XT_ZEROEQUAL, XT_DOCONDBRANCH, 2f
-    .word XT_PAUSE, XT_DOBRANCH, 1b
+    .word XT_PAUSE, XT_HARTDOZE, XT_DOBRANCH, 1b
 2:  .word XT_HARTFENCE
     .word XT_HARTNUM, XT_HARTAT, XT_TO_R
     .word XT_R_FETCH, XT_DOLITERAL, HART_IN_HEAD, XT_PLUS, XT_FETCH
@@ -167,7 +167,7 @@ END HARTSERVE
 #   TASKNH 0= if EUNSUP throw then
 #   dup 1 HARTN within 0= if EARGN throw then
 #   dup hart@ HART_FORTH + @ if ETACTV throw then
-#   hart_forth over hart@ HART_RUN + !
+#   hart_forth over hart@ HART_RUN + !  dup hart.wake   \ hart_idle sleeps
 #   hart.stop.ms 0 ?do                    \ till it runs Forth (snag 107)
 #       dup hart@ HART_FORTH + @ if drop unloop exit then
 #       1 ms
@@ -184,7 +184,7 @@ COLON "hart.start", HARTSTART /* ( h -- ) hart h runs Forth: hart.serve, on retu
 1:  .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_FORTH, XT_PLUS, XT_FETCH
     .word XT_DOCONDBRANCH, 2f, XT_DOLITERAL, ETACTV, XT_THROW
 2:  .word XT_DOLITERAL, hart_forth, XT_OVER, XT_HARTAT
-    .word XT_DOLITERAL, HART_RUN, XT_PLUS, XT_STORE
+    .word XT_DOLITERAL, HART_RUN, XT_PLUS, XT_STORE, XT_DUP, XT_HARTWAKE
     .word XT_HARTDOTSTOPDOTMS, XT_ZERO, XT_QDOCHECK, XT_DOCONDBRANCH, 3f, XT_DODO
 4:  .word XT_DUP, XT_HARTAT, XT_DOLITERAL, HART_FORTH, XT_PLUS, XT_FETCH
     .word XT_DOCONDBRANCH, 5f, XT_DROP, XT_UNLOOP, XT_FINISH

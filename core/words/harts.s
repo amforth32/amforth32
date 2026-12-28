@@ -238,6 +238,8 @@ COLON "-hart", MINUSHART /* ( u-hart -- ) stop hart u at its next pause, as -tas
 1:
     # true over symbol HART_STOP hart.field !
     .word XT_TRUE, XT_OVER, XT_DOLITERAL, HART_STOP, XT_HARTDOTFIELD, XT_STORE
+    # dup hart.wake  \ a hart dozing in hart.receive wakes, to pause
+    .word XT_DUP, XT_HARTWAKE
     # dup hart.wait if drop exit then
     .word XT_DUP, XT_HARTDOTWAIT, XT_DOCONDBRANCH, 2f, XT_DROP, XT_FINISH
 2:

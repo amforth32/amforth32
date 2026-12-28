@@ -87,6 +87,7 @@
     dup symbol HART_UP0 hart.field @ symbol USER_PAUSE + @
     ['] nop = if symbol EUNSUP throw then
     true over symbol HART_STOP hart.field !
+    dup hart.wake  \ a hart dozing in hart.receive wakes, to pause
     dup hart.wait if drop exit then
     false swap symbol HART_STOP hart.field !  \ it never paused: not stopped
     symbol EUNSUP throw ;

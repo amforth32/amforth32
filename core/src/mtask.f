@@ -127,7 +127,15 @@
     dup -hart true ;
 
 :~ hart.let \# ( u-hart f-held -- ) let it go on, if hart.hold stopped it
-    if +hart else drop then ;
+    0= if drop exit then
+    dup +hart
+    \ till it has left its stop: a hart.hold at once after (-task's retry)
+    \ would see it still stopped and not hold it (a hart that sleeps when
+    \ idle is slower to leave)
+    hart.stop.ms 0 ?do
+        dup hart@ symbol HART_STOPPED + @ 0= if drop unloop exit then
+        1 ms
+    loop drop ;
 
 : hart.up \# ( u-hart -- a-up ) the user area of the task hart u runs now
     dup hart# = if drop up@ else hart@ symbol HART_UP + @ then ;
