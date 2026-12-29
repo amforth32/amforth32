@@ -1,0 +1,389 @@
+\ SPDX-License-Identifier: GPL-3.0-only
+\ Unit tests for maptatoo.frt on QEMU (ARM and RV32) using cyw-mock.frt.
+\ Run from examples/pico2/maptatoo with: make test (or make test-arm / test-rv).
+
+decimal
+
+\ --- Test packet builders & assertions ----------------------------------
+
+variable t.pkt  #64 cell- allot
+variable t.n
+: t.reset ( -- )  0 t.n ! ;
+: t.b, ( b -- )  t.pkt t.n @ + c!  1 t.n +! ;
+: t.w, ( u -- )  dup t.b, 8 rshift t.b, ;
+: t.bytes, ( addr u -- )  0 ?do dup i + c@ t.b, loop drop ;
+: t.fill, ( b u -- )  0 ?do dup t.b, loop drop ;
+
+\ Build and deliver an HCI ACL packet (type 2, PB=10) carrying an ATT PDU.
+: t.acl-hdr ( handle att-len -- )
+  t.reset
+  swap $0FFF and $2000 or t.w,
+  dup 4 + t.w,
+  t.w,
+  4 t.w, ;
+
+: t.inject-rx ( type -- )
+  cyw.bt.rxtype !  t.n @ cyw.bt.rx# !  t.pkt cyw.bt.rx t.n @ move ;
+
+: t.acl-run ( -- )
+  mock.tx.reset  2 t.inject-rx  mtt.hci.acl ;
+
+: t.evt-run ( -- )
+  mock.tx.reset  4 t.inject-rx  mtt.hci.event ;
+
+: t.tx@ ( off -- b )  mock.tx.buf + c@ ;
+: t.tx16@ ( off -- u )  dup t.tx@ swap 1+ t.tx@ 8 lshift or ;
+
+\ Enqueue a Command Complete (0x0E) event with opcode and status.
+: t.push-cc ( opcode status -- )
+  >r >r t.reset
+  $0E t.b, 4 t.b, 1 t.b, r> t.w, r> t.b,
+  t.pkt t.n @ 4 mock.rx.push ;
+
+\ Capture console output (emit) into a buffer to verify mtt.status.
+variable t.emit.n
+variable t.emit.old
+create t.emit.buf #512 allot
+: t.cap-emit ( c -- )
+  t.emit.n @ dup #512 < if t.emit.buf + c! else 2drop then
+  1 t.emit.n +! ;
+: t.capture ( xt -- err )
+  0 t.emit.n !
+  ['] emit defer@ t.emit.old !
+  ['] t.cap-emit is emit
+  catch
+  t.emit.old @ is emit ;
+: t.cap-has? ( c-addr u -- f )
+  t.emit.buf t.emit.n @ #512 min 2swap search nip nip ;
+
+\ --- 1. Attribute table & handle helpers --------------------------------
+
+TESTING maptatoo PGN table and handle helpers
+
+T{ 0 mtt.pgn 5 mtt.pgn 6 mtt.pgn -> #129038 #65281 #128267 }T
+T{ 0 mtt.pgn16 5 mtt.pgn16 6 mtt.pgn16 -> $F80E $FF01 $F50B }T
+T{ 0 mtt.decl-h 0 mtt.val-h 0 mtt.cccd-h -> 2 3 4 }T
+T{ 5 mtt.decl-h 5 mtt.val-h 5 mtt.cccd-h -> #17 #18 #19 }T
+T{ 6 mtt.decl-h 6 mtt.val-h 6 mtt.cccd-h -> #20 #21 #22 }T
+T{ 6 mtt.cccd-h mtt.end-h = -> true }T
+
+T{ 0 mtt.pgn$ s" AISA" compare -> 0 }T
+T{ 5 mtt.pgn$ s" LINK" compare -> 0 }T
+T{ 6 mtt.pgn$ s" DPT" compare -> 0 }T
+T{ 9 mtt.pgn$ s" ?" compare -> 0 }T
+
+T{ 1 #22 mtt.range-ok? 0 #22 mtt.range-ok? 5 4 mtt.range-ok? -> true false false }T
+T{ 1 #22 1 mtt.in-range? 2 #22 1 mtt.in-range? -> true false }T
+T{ 0 #22 1 mtt.in-range? 1 #22 #23 mtt.in-range? -> false false }T
+
+T{ 1 #22 mtt.find-decl -> 0 true }T
+T{ 3 #22 mtt.find-decl -> 1 true }T
+T{ #20 #22 mtt.find-decl -> 6 true }T
+T{ #21 #22 mtt.find-decl -> false }T
+
+T{ 1 #22 mtt.find-cccd -> 0 true }T
+T{ 5 #22 mtt.find-cccd -> 1 true }T
+T{ #19 #19 mtt.find-cccd -> 5 true }T
+T{ #22 #22 mtt.find-cccd -> 6 true }T
+T{ #23 $FFFF mtt.find-cccd -> false }T
+
+T{ 2 0 mtt.handle>idx 3 1 mtt.handle>idx 4 2 mtt.handle>idx -> 0 true 0 true 0 true }T
+T{ #20 0 mtt.handle>idx #21 1 mtt.handle>idx #22 2 mtt.handle>idx -> 6 true 6 true 6 true }T
+T{ 1 0 mtt.handle>idx 3 0 mtt.handle>idx #23 0 mtt.handle>idx -> false false false }T
+
+\ --- 2. BT init guard & ring drain --------------------------------------
+
+TESTING mtt.bt.up? and mtt.bt.drain
+
+mock.reset
+\ Cold boot: ring=0 -> false
+T{ mtt.bt.up? -> false }T
+\ Warm BT (e.g. demo chip.on already ran cyw.bt.up) -> true
+cyw.bt.up
+T{ mtt.bt.up? -> true }T
+\ Stale RAM vars after a manual cyw.up power-cycle (chip regs cleared) -> false
+0 mock.bt.ctrl !  0 mock.bt.hctrl !
+T{ mtt.bt.up? -> false }T
+\ Only fw-rdy set without sw-rdy -> still false
+cyw.bt.fw-rdy mock.bt.ctrl !
+T{ mtt.bt.up? -> false }T
+\ Both bits set -> true
+cyw.bt.sw-rdy mock.bt.hctrl !
+T{ mtt.bt.up? -> true }T
+
+\ Drain empties all queued BT->host packets
+$0C03 0 t.push-cc  $200A 0 t.push-cc
+T{ mock.rxq.cnt @ -> 2 }T
+mtt.bt.drain
+T{ mock.rxq.cnt @ -> 0 }T
+
+\ --- 3. HCI setup & advertising -----------------------------------------
+
+TESTING HCI setup commands and mtt.adv-on
+
+mock.reset
+T{ mtt.hci.events -> true }T
+T{ mock.tx.type @ mock.tx.len @ -> 1 #11 }T
+T{ 0 t.tx16@ 2 t.tx@ 3 t.tx@ 4 t.tx@ #10 t.tx@ -> $0C01 8 $10 $60 $20 }T
+
+mock.tx.reset
+T{ mtt.le.events -> true }T
+T{ mock.tx.type @ mock.tx.len @ 0 t.tx16@ 3 t.tx@ -> 1 #11 $2001 1 }T
+
+mock.tx.reset
+T{ mtt.adv-params -> true }T
+T{ mock.tx.type @ mock.tx.len @ 0 t.tx16@ -> 1 #18 $2006 }T
+\ ADV_IND ($00), random own address ($01), channels 37-39 ($07)
+T{ 3 t.tx16@ 5 t.tx16@ 7 t.tx@ 8 t.tx@ #16 t.tx@ -> $00A0 $00A0 0 1 7 }T
+
+\ mtt.adv-disable accepts $00 and $0C (Command Disallowed), rejects $01
+$200A 0 t.push-cc
+T{ ' mtt.adv-disable catch -> 0 }T
+$200A $0C t.push-cc
+T{ ' mtt.adv-disable catch -> 0 }T
+$200A 1 t.push-cc
+T{ ' mtt.adv-disable catch 0<> -> true }T
+
+\ mtt.adv-on clears stale mfr data and sets MAPTATTOO-GW name
+mock.reset
+5 cyw.le.mfr c!
+$200A $0C t.push-cc  $2005 0 t.push-cc  $2006 0 t.push-cc  $200A 0 t.push-cc
+T{ ' mtt.adv-on catch -> 0 }T
+T{ cyw.le.mfr c@ mock.le.upd.n @ -> 0 1 }T
+T{ cyw.le.name dup 1+ swap c@ s" MAPTATTOO-GW" compare -> 0 }T
+
+\ --- 4. HCI connection, RSSI & disconnection events ---------------------
+
+TESTING HCI events (connect, RSSI, disconnect)
+
+mock.reset  mtt.status.init  #1000 mtt.depth!  0 mtt.seq !
+1 0 mtt.cccd!  1 mtt.depth-idx mtt.cccd!  #247 mtt.att.mtu !
+
+\ Real LE Connection Complete packet captured from MAPTATTOO display:
+\ handle=$0040, role=1, peer_type=0 (public), MAC 48:23:35:61:55:E8,
+\ interval=$0028 (50 ms), latency=0, timeout=$01F4 (5000 ms)
+t.reset
+$3E t.b, $13 t.b, $01 t.b, $00 t.b,
+$40 t.b, $00 t.b, $01 t.b, $00 t.b,
+$E8 t.b, $55 t.b, $61 t.b, $35 t.b, $23 t.b, $48 t.b,
+$28 t.b, $00 t.b, $00 t.b, $00 t.b, $F4 t.b, $01 t.b, $00 t.b,
+t.evt-run
+
+T{ mtt.connected @ mtt.conn @ mtt.att.mtu @ -> true $0040 #23 }T
+T{ mtt.peer-type @ mtt.interval @ mtt.latency @ mtt.timeout @ -> 0 $0028 0 $01F4 }T
+T{ mtt.peer c@ mtt.peer 5 + c@ -> $E8 $48 }T
+T{ 0 mtt.cccd@ mtt.depth-idx mtt.cccd@ mtt.log.pending @ -> 0 0 3 }T
+\ Connect must enqueue HCI_Read_RSSI ($1405) for handle $0040
+T{ mock.tx.count @ mock.tx.type @ 0 t.tx16@ 3 t.tx16@ -> 1 1 $1405 $0040 }T
+
+\ Failed LE Connection Complete does not mark connected
+0 mtt.log.pending !  false mtt.connected !
+t.reset $3E t.b, $13 t.b, $01 t.b, $08 t.b, $40 t.w,
+t.evt-run
+T{ mtt.connected @ mtt.log.pending @ -> false 7 }T
+
+\ Re-establish connection on handle $0040 for RSSI & ATT tests
+t.reset
+$3E t.b, $13 t.b, $01 t.b, $00 t.b,
+$40 t.b, $00 t.b, $01 t.b, $00 t.b,
+$E8 t.b, $55 t.b, $61 t.b, $35 t.b, $23 t.b, $48 t.b,
+$28 t.b, $00 t.b, $00 t.b, $00 t.b, $F4 t.b, $01 t.b, $00 t.b,
+t.evt-run
+
+\ HCI Read RSSI Command Complete ($0E for $1405): negative dBm (-62 = $C2)
+t.reset
+$0E t.b, 7 t.b, 1 t.b, $1405 t.w, 0 t.b, $0040 t.w, $C2 t.b,
+t.evt-run
+T{ mtt.rssi@ -> #-62 }T
+
+\ Positive RSSI (+4 dBm)
+t.reset
+$0E t.b, 7 t.b, 1 t.b, $1405 t.w, 0 t.b, $0040 t.w, 4 t.b,
+t.evt-run
+T{ mtt.rssi@ -> 4 }T
+
+\ Restore -62 dBm and ignore failed RSSI status ($02)
+t.reset
+$0E t.b, 7 t.b, 1 t.b, $1405 t.w, 0 t.b, $0040 t.w, $C2 t.b,
+t.evt-run
+t.reset
+$0E t.b, 7 t.b, 1 t.b, $1405 t.w, 2 t.b, $0040 t.w, $99 t.b,
+t.evt-run
+T{ mtt.rssi@ -> #-62 }T
+
+\ --- 5. ATT / GATT exchange & single-buffer ACL framing -----------------
+
+TESTING ATT MTU exchange and service discovery
+
+\ Exchange MTU Request: client 517 ($0205) -> server replies 247 ($00F7)
+$0040 3 t.acl-hdr  $02 t.b, $0205 t.w,  t.acl-run
+T{ mock.tx.type @ mock.tx.len @ -> 2 #11 }T
+\ Outgoing ACL header: PB=00 ($0040), acl_len=7, l2cap_len=3, CID=4
+T{ 0 t.tx16@ 2 t.tx16@ 4 t.tx16@ 6 t.tx16@ -> $0040 7 3 4 }T
+T{ 8 t.tx@ 9 t.tx16@ mtt.att.mtu @ mtt.log.pending @ -> $03 #247 #247 6 }T
+
+\ Client MTU 100 -> negotiated 100; client MTU 10 -> clamped to 23
+$0040 3 t.acl-hdr  $02 t.b, #100 t.w,  t.acl-run
+T{ mtt.att.mtu @ 9 t.tx16@ -> #100 #247 }T
+$0040 3 t.acl-hdr  $02 t.b, #10 t.w,  t.acl-run
+T{ mtt.att.mtu @ -> #23 }T
+\ Restore MTU 247
+$0040 3 t.acl-hdr  $02 t.b, #517 t.w,  t.acl-run
+T{ mtt.att.mtu @ -> #247 }T
+
+\ Primary Service Discovery ($10 $2800): handles 1..22, UUID 8f00ffff-...
+$0040 7 t.acl-hdr  $10 t.b, 1 t.w, $FFFF t.w, $2800 t.w,  t.acl-run
+T{ mock.tx.len @ 8 t.tx@ 9 t.tx@ -> #30 $11 #20 }T
+T{ #10 t.tx16@ #12 t.tx16@ -> 1 #22 }T
+T{ #14 t.tx@ #26 t.tx16@ #28 t.tx16@ -> $34 $FFFF $8F00 }T
+
+\ Continuation after end handle (23..$FFFF) -> Attribute Not Found ($0A)
+$0040 7 t.acl-hdr  $10 t.b, #23 t.w, $FFFF t.w, $2800 t.w,  t.acl-run
+T{ 8 t.tx@ 9 t.tx@ #10 t.tx16@ #12 t.tx@ -> $01 $10 #23 $0A }T
+
+\ Secondary Services ($10 $2801) -> Attribute Not Found ($0A), NOT $06
+$0040 7 t.acl-hdr  $10 t.b, 1 t.w, $FFFF t.w, $2801 t.w,  t.acl-run
+T{ 8 t.tx@ 9 t.tx@ #10 t.tx16@ #12 t.tx@ -> $01 $10 1 $0A }T
+
+\ Unsupported group type ($2802) -> $06; invalid range (start=0) -> $01
+$0040 7 t.acl-hdr  $10 t.b, 1 t.w, $FFFF t.w, $2802 t.w,  t.acl-run
+T{ 8 t.tx@ #12 t.tx@ -> $01 $06 }T
+$0040 7 t.acl-hdr  $10 t.b, 0 t.w, $FFFF t.w, $2800 t.w,  t.acl-run
+T{ 8 t.tx@ #12 t.tx@ -> $01 $01 }T
+
+TESTING characteristic and descriptor discovery walk
+
+\ Walk all 7 characteristics with Read By Type ($08 $2803), verifying
+\ handle, properties ($12), value handle, and PGN low-16 in UUID
+: t.walk-chars ( -- count )
+  0 1                                          ( count start )
+  begin
+    $0040 7 t.acl-hdr  $08 t.b, dup t.w, #22 t.w, $2803 t.w,  t.acl-run
+    8 t.tx@ $09 =
+  while
+    drop                                       ( count )
+    dup mtt.decl-h #10 t.tx16@ = 0= abort" decl handle"
+    #12 t.tx@ $12 = 0= abort" char props"
+    dup mtt.val-h #13 t.tx16@ = 0= abort" val handle"
+    dup mtt.pgn16 #27 t.tx16@ = 0= abort" char uuid"
+    #10 t.tx16@ 1+                             ( count next-start )
+    swap 1+ swap                               ( count+1 next-start )
+  repeat
+  drop
+  8 t.tx@ $01 = #12 t.tx@ $0A = and 0= abort" end with 0x0A" ;
+
+T{ t.walk-chars -> 7 }T
+
+\ Read By Type for Server Supported Features ($2B3A) and 128-bit UUID -> $0A
+$0040 7 t.acl-hdr  $08 t.b, 1 t.w, $FFFF t.w, $2B3A t.w,  t.acl-run
+T{ 8 t.tx@ #12 t.tx@ -> $01 $0A }T
+$0040 #21 t.acl-hdr  $08 t.b, 1 t.w, $FFFF t.w,  $55 #16 t.fill,  t.acl-run
+T{ 8 t.tx@ #12 t.tx@ -> $01 $0A }T
+
+\ Find Information ($04): discovers CCCD $2902 for idx 0 (4), 5 (19), 6 (22)
+$0040 5 t.acl-hdr  $04 t.b, 4 t.w, 4 t.w,  t.acl-run
+T{ 8 t.tx@ 9 t.tx@ #10 t.tx16@ #12 t.tx16@ -> $05 1 4 $2902 }T
+$0040 5 t.acl-hdr  $04 t.b, #19 t.w, #19 t.w,  t.acl-run
+T{ 8 t.tx@ #10 t.tx16@ #12 t.tx16@ -> $05 #19 $2902 }T
+$0040 5 t.acl-hdr  $04 t.b, #23 t.w, $FFFF t.w,  t.acl-run
+T{ 8 t.tx@ #12 t.tx@ -> $01 $0A }T
+
+\ Find By Type Value ($06): exact service UUID matches, mismatched fails
+$0040 #23 t.acl-hdr  $06 t.b, 1 t.w, $FFFF t.w, $2800 t.w,
+  mtt.service-uuid #16 t.bytes,  t.acl-run
+T{ 8 t.tx@ 9 t.tx16@ #11 t.tx16@ -> $07 1 #22 }T
+$0040 #23 t.acl-hdr  $06 t.b, 1 t.w, $FFFF t.w, $2800 t.w,
+  $AA #16 t.fill,  t.acl-run
+T{ 8 t.tx@ #12 t.tx@ -> $01 $0A }T
+
+TESTING CCCD writes, reads, and unknown ATT opcode stack safety
+
+\ Enable Link Status CCCD (handle 19) via Write Request ($12)
+$0040 5 t.acl-hdr  $12 t.b, #19 t.w, 1 t.w,  t.acl-run
+T{ 8 t.tx@ mock.tx.len @ mtt.status-idx mtt.cccd@ -> $13 9 1 }T
+T{ mtt.log.pending @ mtt.log.idx @ -> 1 5 }T
+
+\ Enable Water Depth CCCD (handle 22) via Write Command ($52): no reply
+$0040 5 t.acl-hdr  $52 t.b, #22 t.w, 1 t.w,  t.acl-run
+T{ mock.tx.count @ mtt.depth-idx mtt.cccd@ -> 0 1 }T
+
+\ Read CCCD (handle 22) must return 0x0001 (NOT 0xFFFF)
+$0040 3 t.acl-hdr  $0A t.b, #22 t.w,  t.acl-run
+T{ mock.tx.len @ 8 t.tx@ 9 t.tx16@ -> #11 $0B 1 }T
+
+\ Read By Type ($08 $2902) on handle 19 returns 0x0001
+$0040 7 t.acl-hdr  $08 t.b, #19 t.w, #19 t.w, $2902 t.w,  t.acl-run
+T{ 8 t.tx@ 9 t.tx@ #10 t.tx16@ #12 t.tx16@ -> $09 4 #19 1 }T
+
+\ Write Request to non-CCCD handle (21) -> Write Not Permitted ($03)
+$0040 5 t.acl-hdr  $12 t.b, #21 t.w, 1 t.w,  t.acl-run
+T{ 8 t.tx@ #12 t.tx@ -> $01 $03 }T
+
+\ Read empty AIS value (handle 3), 2B Link Status (18), 9B Depth (21), invalid (99)
+$0040 3 t.acl-hdr  $0A t.b, 3 t.w,  t.acl-run
+T{ mock.tx.len @ 8 t.tx@ -> 9 $0B }T
+$0040 3 t.acl-hdr  $0A t.b, #18 t.w,  t.acl-run
+T{ mock.tx.len @ 8 t.tx@ 9 t.tx@ #10 t.tx@ -> #11 $0B #42 $C2 }T
+$0040 3 t.acl-hdr  $0A t.b, #21 t.w,  t.acl-run
+T{ mock.tx.len @ 8 t.tx@ 9 t.tx@ -> #18 $0B #42 }T
+$0040 3 t.acl-hdr  $0A t.b, #99 t.w,  t.acl-run
+T{ 8 t.tx@ #12 t.tx@ -> $01 $01 }T
+
+\ Unknown ATT opcode ($FE) -> Error $06 with no stack underflow
+T{ $0040 1 t.acl-hdr  $FE t.b,  t.acl-run  8 t.tx@ #12 t.tx@ -> $01 $06 }T
+
+\ Malformed ACL packets (wrong CID, bad L2CAP length, wrong handle)
+0 mtt.log.pending !
+t.reset $2040 t.w, 5 t.w, 1 t.w, 5 t.w, $01 t.b,  t.acl-run
+T{ mock.tx.count @ mtt.log.pending @ -> 0 5 }T
+0 mtt.log.pending !
+t.reset $2041 t.w, 7 t.w, 3 t.w, 4 t.w, $02 t.b, #247 t.w,  t.acl-run
+T{ mock.tx.count @ mtt.log.pending @ -> 0 0 }T
+
+\ --- 6. NMEA 2000 depth encoding, notifications & mtt.status ------------
+
+TESTING depth encoding, notifications, and mtt.status
+
+\ PGN 128267 encoding: source=42, SID wraps at 253, depth=1250 cm ($000004E2 LE)
+#252 mtt.seq !  #1250 mtt.depth!
+T{ mtt.frame c@ mtt.frame 1+ c@ -> #42 #252 }T
+T{ mtt.frame 2 + c@ mtt.frame 3 + c@ mtt.frame 4 + c@ mtt.frame 5 + c@ -> $E2 $04 0 0 }T
+T{ mtt.frame 6 + c@ mtt.frame 7 + c@ mtt.frame 8 + c@ -> 0 0 0 }T
+\ Next call wraps SID to 0
+#1500 mtt.depth!
+T{ mtt.frame 1+ c@ -> 0 }T
+
+\ Depth notification sends opcode $1B on handle 21 with 9-byte frame
+mock.tx.reset
+mtt.depth.notify
+T{ mtt.notify.ok @ mock.tx.count @ mock.tx.type @ mock.tx.len @ -> true 1 2 #20 }T
+T{ 0 t.tx16@ 2 t.tx16@ 4 t.tx16@ 6 t.tx16@ -> $0040 #16 #12 4 }T
+T{ 8 t.tx@ 9 t.tx16@ #11 t.tx@ #13 t.tx16@ -> $1B #21 #42 #1500 }T
+
+\ Link Status notification sends $1B on handle 18 and queues HCI_Read_RSSI ($1405)
+mock.tx.reset
+mtt.status.notify
+T{ mock.tx.count @ mock.tx.type @ 0 t.tx16@ -> 2 1 $1405 }T
+
+\ mtt.status prints peer MAC, MTU, RSSI, interval, timeout, and NMEA acronyms
+#1500 mtt.sample !
+T{ ' mtt.status t.capture -> 0 }T
+T{ s" 48:23:35:61:55:E8" t.cap-has? -> true }T
+T{ s" mtu 247" t.cap-has? -> true }T
+T{ s" rssi -62 dBm" t.cap-has? -> true }T
+T{ s" interval 50 ms" t.cap-has? -> true }T
+T{ s" timeout 5000 ms" t.cap-has? -> true }T
+T{ s" LINK DPT" t.cap-has? -> true }T
+
+\ Disconnection Complete ($05) clears state/CCCDs and re-enables advertising
+t.reset $05 t.b, 4 t.b, 0 t.b, $0040 t.w, $13 t.b,  t.evt-run
+T{ mtt.connected @ mtt.conn @ mtt.att.mtu @ -> false 0 #23 }T
+T{ mtt.status-idx mtt.cccd@ mtt.depth-idx mtt.cccd@ -> 0 0 }T
+T{ mock.tx.type @ 0 t.tx16@ 3 t.tx@ -> 1 $200A 1 }T
+
+\ Notifications are suppressed when disconnected
+mock.tx.reset  mtt.depth.notify
+T{ mtt.notify.ok @ mock.tx.count @ -> false 0 }T
+
+\ Lock discipline: no recursive cyw.locked calls occurred across all tests
+T{ mock.lock.err @ mock.lock.depth @ -> 0 0 }T
