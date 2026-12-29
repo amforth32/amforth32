@@ -257,9 +257,11 @@ QEMU_TEST_RUN = $(AMFORTH)/tools/run-qemu-tests.py \
 ifneq ($(strip $(TEST)),)
 test: TIMEOUT ?= 10s
 test: TESTER ?= $(AMFORTH)/tests/tester.frt
-TEST_PREP = @{ cat $(TESTER); \
+TEST_FILE = $(firstword $(wildcard $(TEST)) $(wildcard $(AMFORTH)/tests/*$(TEST)*.f*))
+TEST_PREP = @test -n "$(TEST_FILE)" || { echo "No test file matching '$(TEST)'"; exit 1; }; \
+	{ cat $(TESTER); \
 	  echo '\ TESTS STARTING' ; \
-	  cat $(firstword $(wildcard $(AMFORTH)/tests/*$(TEST)*.f*)); \
+	  cat $(TEST_FILE); \
 	  echo 's" TESTS FINISHED" type cr' ; \
 	} > build/tests.frt
 else
