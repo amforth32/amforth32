@@ -1,5 +1,5 @@
 \ SPDX-License-Identifier: GPL-3.0-only
-\ Minimal MAPTATTOO Water Depth GATT server over HCI ACL + ATT.
+\ MAPTATTOO BLE GATT server over HCI ACL + ATT (Water Depth + §7 required PGNs).
 \ Acronyms used below:
 \   BLE    Bluetooth Low Energy
 \   LE     Low Energy
@@ -25,10 +25,9 @@
 \ BLE architecture: the CYW43439 provides the radio/controller. This Forth
 \ code is the host-side GAP/GATT server: it receives ATT requests as HCI ACL
 \ data, responds on L2CAP fixed CID 0x0004, and sends notifications itself.
-\ Experimental first pass for Pico 2 W: one connection, one service,
-\ one characteristic, no pairing, ATT MTU 23, unfragmented ACL packets.
-\ Only Water Depth PGN 128267 is exposed; AIS, Link Status and full
-\ protocol compliance are deferred. Not yet validated against a display.
+\ Exposes the 6 required MAPTATTOO characteristics (§7: five AIS PGNs plus
+\ PGN 65281 Gateway Link Status at 5 s) and optional PGN 128267 Water Depth
+\ (synthetic 1 Hz sequence), with ATT MTU exchange up to 247.
 \
 \ Load cyw.frt first, then load this file into RAM, for example:
 \   ../../../tools/amforth-shell.py --port <MODEM> --speed 115200 \
@@ -38,7 +37,7 @@
 \   mtt.start         advertise and start the server task
 \   mtt.stop          stop the server task
 \ Logging is off by default. This file is not in the filesystem image;
-\ reload after reset. Verify ACL/ATT behavior with a BLE client and display.
+\ reload after reset.
 \ Unless noted as a byte buffer, each `variable` below stores one 32-bit
 \ Forth cell on this target. Buffer counts are bytes.
 
@@ -46,49 +45,73 @@ decimal
 
 \ --- MAPTATTOO attribute database ---------------------------------------
 
-$0001 constant mtt.service-h \ ATT handle for the primary service declaration
-$0002 constant mtt.char-h    \ ATT handle for the characteristic declaration
-$0003 constant mtt.value-h   \ ATT handle used for Read and notifications
-$0004 constant mtt.cccd-h    \ ATT handle for the client configuration descriptor
+$0001 constant mtt.service-h   \ ATT handle for the primary service declaration
+7 constant mtt.char#           \ 6 required PGNs (§7) + Water Depth (§8)
+$0016 constant mtt.end-h       \ Last ATT handle (1 + 7 * 3 = 22)
+5 constant mtt.status-idx      \ Characteristic index: PGN 65281 Link Status
+6 constant mtt.depth-idx       \ Characteristic index: PGN 128267 Water Depth
+#247 constant mtt.max-mtu      \ Server ATT MTU (spec §4: 247 rec, min 80)
 
 \ ATT uses 16-bit handles to address attributes in the GATT database.
-\ This minimal database uses fixed handles: service 1, characteristic
-\ declaration 2, value 3, and CCCD 4. Characteristic properties $12 means
-\ Read ($02) plus Notify ($10).
+\ Service declaration is handle 1. Each characteristic i (0..6) uses three
+\ consecutive handles: declaration 2+3i, value 3+3i, CCCD 4+3i.
+\ Characteristic properties $12 means Read ($02) plus Notify ($10).
 
 \ UUID bytes on the ATT wire are little-endian relative to the canonical
-\ UUID text, so each 128-bit UUID below is stored in reverse byte order.
+\ UUID text 8f00XXXX-1a12-4a86-9e26-9f1c9f0e1234.
+create mtt.uuid-base
+  $34 c, $12 c, $0E c, $9F c, $1C c, $9F c, $26 c, $9E c,
+  $86 c, $4A c, $12 c, $1A c,
+
 create mtt.service-uuid                         \ 16-byte service UUID, ATT byte order
   $34 c, $12 c, $0E c, $9F c, $1C c, $9F c, $26 c, $9E c,
   $86 c, $4A c, $12 c, $1A c, $FF c, $FF c, $00 c, $8F c,
-create mtt.depth-uuid                           \ 16-byte PGN 128267 characteristic UUID
-  $34 c, $12 c, $0E c, $9F c, $1C c, $9F c, $26 c, $9E c,
-  $86 c, $4A c, $12 c, $1A c, $0B c, $F5 c, $00 c, $8F c,
+
+\ Lower 16 bits of each exposed PGN in handle order (indices 0..6):
+\   0: 129038 AIS Class A Position          ($F80E)  handles $02..$04
+\   1: 129039 AIS Class B Position          ($F80F)  handles $05..$07
+\   2: 129794 AIS Class A Static & Voyage   ($FB02)  handles $08..$0A
+\   3: 129809 AIS Class B Static Part A     ($FB11)  handles $0B..$0D
+\   4: 129810 AIS Class B Static Part B     ($FB12)  handles $0E..$10
+\   5:  65281 Gateway Link Status           ($FF01)  handles $11..$13
+\   6: 128267 Water Depth                   ($F50B)  handles $14..$16
+create mtt.pgns
+  $F80E , $F80F , $FB02 , $FB11 , $FB12 , $FF01 , $F50B ,
+
+: mtt.pgn16 ( idx -- u16 )  cells mtt.pgns + @ ;
+: mtt.decl-h ( idx -- h )  3 * 2 + ;
+: mtt.val-h ( idx -- h )   3 * 3 + ;
+: mtt.cccd-h ( idx -- h )  3 * 4 + ;
 
 variable mtt.conn       \ Cell: 12-bit HCI handle; may be zero even while connected
-variable mtt.connected \ Cell flag: true after successful LE Connection Complete
-variable mtt.cccd       \ Cell: CCCD notify bit 0 (0 or 1) for current link
-variable mtt.att.mtu    \ Cell, bytes: server ATT MTU (fixed at 23 in this prototype)
+variable mtt.connected  \ Cell flag: true after successful LE Connection Complete
+variable mtt.cccds      mtt.char# cells cell- allot \ 7 cells: CCCD bit 0 (0 or 1)
+variable mtt.att.mtu    \ Cell, bytes: negotiated ATT MTU (default 23, up to 247)
 variable mtt.log        \ Cell flag: optional console logging, false by default
 variable mtt.seq        \ Cell counter; low 8-bit SID is seq mod 253
 variable mtt.sample     \ Cell, centimetres: most recently selected demo depth
-variable mtt.frame      2 cells allot \ 12 bytes (9 used): source address + 8-byte PGN 128267 payload
+variable mtt.frame      2 cells allot \ 12 bytes (9 used): source + PGN 128267 payload
+variable mtt.status.frame             \ 4 bytes (2 used): PGN 65281 [source, rssi]
 
-\ Separate ATT and HCI ACL buffers. The current requests/replies fit these
-\ sizes and the CYW receive buffer; this prototype does not reassemble ACL
-\ continuation fragments or larger L2CAP PDUs.
-variable mtt.att.tx     40 allot \ Byte buffer: outgoing ATT PDU (max used size 23)
-variable mtt.att.n                   \ Cell, bytes: current ATT PDU length
-variable mtt.acl.tx     64 allot \ Byte buffer: HCI ACL header + L2CAP + ATT PDU
-variable mtt.acl.n                   \ Cell, bytes: current outgoing HCI ACL length
-variable mtt.req.addr                \ Cell, address of ATT request in cyw.bt.rx
-variable mtt.req.len                 \ Cell, bytes: ATT request length (excludes L2CAP)
-variable mtt.req.op                  \ Cell: ATT request opcode byte
+\ Separate ATT and HCI ACL buffers sized for ATT MTU up to 247.
+variable mtt.att.tx     #248 cell- allot \ Outgoing ATT PDU
+variable mtt.att.n                       \ Cell, bytes: current ATT PDU length
+variable mtt.acl.tx     #256 cell- allot \ HCI ACL header + L2CAP + ATT PDU
+variable mtt.acl.n                       \ Cell, bytes: current outgoing HCI ACL length
+variable mtt.req.addr                    \ Cell, address of ATT request in cyw.bt.rx
+variable mtt.req.len                     \ Cell, bytes: ATT request length (excludes L2CAP)
+variable mtt.req.op                      \ Cell: ATT request opcode byte
 \ Pending event codes: 1 CCCD on, 2 CCCD off, 3 connected, 4 disconnected,
 \ 5 malformed ACL/L2CAP, 6 MTU exchange, 7 connection failed.
-variable mtt.log.pending             \ Cell event code: 0 none, 1-7 mtt.log.flush cases
-variable mtt.period                  \ Cell, milliseconds remaining to next depth sample
-variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notification packet
+variable mtt.log.pending                 \ Cell event code: 0 none, 1-7 mtt.log.flush cases
+variable mtt.log.idx                     \ Cell: characteristic index for CCCD log events
+variable mtt.period                      \ Cell, ms remaining to next depth sample
+variable mtt.status.period               \ Cell, ms remaining to next link status sample
+variable mtt.notify.ok                   \ Cell flag: CYW ring accepted last notification
+
+: mtt.cccd@ ( idx -- u )  cells mtt.cccds + @ ;
+: mtt.cccd! ( u idx -- )  cells mtt.cccds + ! ;
+: mtt.cccds.clear ( -- )  mtt.cccds mtt.char# cells 0 fill ;
 
 : mtt.log-on ( -- )  true mtt.log ! ;
 : mtt.log-off ( -- )  false mtt.log ! ;
@@ -99,6 +122,11 @@ variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notific
   mtt.att.tx mtt.att.n @ + c!  1 mtt.att.n +! ;
 : mtt.att16, ( u -- )  dup mtt.att, 8 rshift mtt.att, ;
 : mtt.att.reset ( -- )  0 mtt.att.n ! ;
+
+\ Append 16-byte MAPTATTOO UUID 8f00<pgn16>-1a12-4a86-9e26-9f1c9f0e1234.
+: mtt.uuid, ( pgn16 -- )
+  mtt.uuid-base #12 0 do dup i + c@ mtt.att, loop drop
+  mtt.att16,  $00 mtt.att,  $8F mtt.att, ;
 
 : mtt.acl, ( b -- )
   mtt.acl.tx mtt.acl.n @ + c!  1 mtt.acl.n +! ;
@@ -131,52 +159,96 @@ variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notific
   mtt.att.reset  $01 mtt.att,  mtt.req.op @ mtt.att,
   mtt.req.handle mtt.att16,  mtt.att,  (mtt.att.send) drop ;
 
+: mtt.range-ok? ( start end -- f )  over 0> rot rot <= and ;
 : mtt.in-range? ( start end handle -- f )
   >r  over 0>  rot r@ <= and  swap r> >= and ;
+
+: mtt.find-decl ( start end -- idx true | false )
+  mtt.char# 0 do
+    2dup i mtt.decl-h mtt.in-range? if 2drop i true unloop exit then
+  loop 2drop false ;
+
+: mtt.find-cccd ( start end -- idx true | false )
+  mtt.char# 0 do
+    2dup i mtt.cccd-h mtt.in-range? if 2drop i true unloop exit then
+  loop 2drop false ;
+
+\ Map handle h to characteristic index for offset 0=decl, 1=val, 2=cccd.
+: mtt.handle>idx ( h offset -- idx true | false )
+  swap 2 - swap - dup 0< if drop false exit then
+  dup 3 mod if drop false exit then
+  3 / dup mtt.char# < if true else drop false then ;
 
 \ ATT Read By Group Type (0x10) asks for primary services using type 0x2800.
 \ Response 0x11 has one entry: entry length 20, start handle, end handle,
 \ then the 128-bit service UUID. The client repeats discovery by handle.
 : mtt.att.group ( start end -- )
+  2dup mtt.range-ok? 0= if 2drop $01 mtt.att.error exit then
   mtt.service-h mtt.in-range? if
-  mtt.att.reset  $11 mtt.att, 20 mtt.att,
-  mtt.service-h mtt.att16,  mtt.cccd-h mtt.att16,
-  mtt.service-uuid 16 0 do dup i + c@ mtt.att, loop drop
-  (mtt.att.send) drop
+    mtt.att.reset  $11 mtt.att, #20 mtt.att,
+    mtt.service-h mtt.att16,  mtt.end-h mtt.att16,
+    $FFFF mtt.uuid,
+    (mtt.att.send) drop
   else $0A mtt.att.error then ;
 
 \ ATT Read By Type (0x08), type 0x2803: return one characteristic
 \ declaration. Entry length 21 covers declaration handle plus its 19-byte
 \ value: properties, value handle, then the 128-bit characteristic UUID.
-: mtt.att.characteristic ( -- )
-  mtt.att.reset  $09 mtt.att, 21 mtt.att,
-  mtt.char-h mtt.att16,  $12 mtt.att,  mtt.value-h mtt.att16,
-  mtt.depth-uuid 16 0 do dup i + c@ mtt.att, loop drop
+: mtt.att.characteristic ( idx -- )
+  mtt.att.reset  $09 mtt.att, #21 mtt.att,
+  dup mtt.decl-h mtt.att16,  $12 mtt.att,  dup mtt.val-h mtt.att16,
+  mtt.pgn16 mtt.uuid,
   (mtt.att.send) drop ;
 
-\ ATT Find Information (0x04) discovers descriptors. Handle 4 is the
-\ 16-bit CCCD UUID 0x2902; format byte 1 means 16-bit UUIDs follow.
-: mtt.att.find-info ( -- )
+\ ATT Find Information (0x04) discovers descriptors. Format byte 1 means
+\ 16-bit UUIDs follow (CCCD 0x2902).
+: mtt.att.find-info ( idx -- )
   mtt.att.reset  $05 mtt.att, 1 mtt.att,  mtt.cccd-h mtt.att16,
   $2902 mtt.att16,  (mtt.att.send) drop ;
 
 \ ATT Find By Type Value (0x06) response gives the matching service range.
 : mtt.att.find-service ( -- )
-  mtt.att.reset  $07 mtt.att, mtt.service-h mtt.att16,
-  mtt.cccd-h mtt.att16, (mtt.att.send) drop ;
+  mtt.att.reset  $07 mtt.att,  mtt.service-h mtt.att16,
+  mtt.end-h mtt.att16,  (mtt.att.send) drop ;
 
 \ CCCD value 0x0001 enables notifications, 0x0000 disables them. The
 \ server replies to Write Request (0x12) with Write Response (0x13).
-: mtt.att.write-cccd ( value -- )
-  1 and mtt.cccd !
+: mtt.att.write-cccd ( value idx -- )
+  swap 1 and swap 2dup mtt.cccd!
   mtt.att.reset  $13 mtt.att,  (mtt.att.send) drop
-  mtt.cccd @ if 1 else 2 then mtt.log.pending ! ;
+  mtt.log.idx !  if 1 else 2 then mtt.log.pending ! ;
 
 \ ATT Read By Type (0x08), type 0x2902: expose the current CCCD value.
-: mtt.att.cccd-by-type ( -- )
+: mtt.att.cccd-by-type ( idx -- )
   mtt.att.reset  $09 mtt.att, 4 mtt.att,
-  mtt.cccd-h mtt.att16, mtt.cccd @ mtt.att16,
+  dup mtt.cccd-h mtt.att16,  mtt.cccd@ mtt.att16,
   (mtt.att.send) drop ;
+
+\ ATT Read Request (0x0A): serve service, declarations, values, or CCCDs.
+: mtt.att.read ( handle -- )
+  dup mtt.service-h = if
+    drop mtt.att.reset  $0B mtt.att,  $FFFF mtt.uuid,
+    (mtt.att.send) drop exit
+  then
+  dup 0 mtt.handle>idx if
+    nip mtt.att.reset  $0B mtt.att,  $12 mtt.att,
+    dup mtt.val-h mtt.att16,  mtt.pgn16 mtt.uuid,
+    (mtt.att.send) drop exit
+  then
+  dup 1 mtt.handle>idx if
+    nip mtt.att.reset  $0B mtt.att,
+    dup mtt.depth-idx = if
+      drop mtt.frame 9 0 do dup i + c@ mtt.att, loop drop
+    else mtt.status-idx = if
+      mtt.status.frame c@ mtt.att,  mtt.status.frame 1+ c@ mtt.att,
+    then then
+    (mtt.att.send) drop exit
+  then
+  dup 2 mtt.handle>idx if
+    nip mtt.att.reset  $0B mtt.att,  mtt.cccd@ mtt.att16,
+    (mtt.att.send) drop exit
+  then
+  drop $01 mtt.att.error ;
 
 \ Used inside the CYW lock after a disconnect: enqueue LE Set Advertising
 \ Enable (opcode 0x200A) without recursively acquiring the lock.
@@ -216,78 +288,89 @@ variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notific
   #500 mtt.hci.wait dup 0= swap $0C = or 0= abort" mtt.adv-off: status" ;
 
 \ Handle the ATT PDU after HCI ACL (4-byte) and L2CAP (4-byte) headers.
-\ Implement only discovery, read, write/CCCD and MTU exchange needed here.
 \ Unknown requests receive ATT Error Response (or are ignored for commands).
 : mtt.att.handle ( addr len -- )
   swap >r mtt.req.len !  r> mtt.req.addr !
   0 mtt.req.op !  mtt.req.len @ if 0 mtt.req.c@ mtt.req.op ! then
   mtt.req.op @
   case
-    $02 of                                     \ Exchange MTU Request; reply with server MTU 23
+    $02 of                                     \ Exchange MTU Request; negotiate up to 247
       mtt.req.len @ 3 = if
-        mtt.att.reset  $03 mtt.att, 23 mtt.att16, (mtt.att.send) drop
+        1 mtt.req.u16 mtt.max-mtu min #23 max mtt.att.mtu !
+        mtt.att.reset  $03 mtt.att,  mtt.max-mtu mtt.att16,
+        (mtt.att.send) drop
         6 mtt.log.pending !
       else $04 mtt.att.error then
     endof
-    $04 of                                     \ Find Information: return CCCD descriptor if in range
+    $04 of                                     \ Find Information: return first CCCD in range
       mtt.req.len @ 5 = if
-        1 mtt.req.u16 3 mtt.req.u16 mtt.cccd-h mtt.in-range? if
-          mtt.att.find-info
-        else $0A mtt.att.error then
+        1 mtt.req.u16 3 mtt.req.u16 2dup mtt.range-ok? if
+          mtt.find-cccd if mtt.att.find-info else $0A mtt.att.error then
+        else 2drop $01 mtt.att.error then
       else $04 mtt.att.error then
     endof
     $06 of                                     \ Find By Type Value: primary-service lookup
       mtt.req.len @ 7 >= if
-        1 mtt.req.u16 3 mtt.req.u16 mtt.service-h mtt.in-range?
-        5 mtt.req.u16 $2800 = and
-        mtt.req.len @ 23 = and if
-          mtt.req.addr @ 7 + 16 mtt.service-uuid 16 compare 0= if
-            mtt.att.find-service
+        1 mtt.req.u16 3 mtt.req.u16 2dup mtt.range-ok? 0= if
+          2drop $01 mtt.att.error
+        else
+          mtt.service-h mtt.in-range?
+          5 mtt.req.u16 $2800 = and
+          mtt.req.len @ #23 = and if
+            mtt.req.addr @ 7 + #16 mtt.service-uuid #16 compare 0= if
+              mtt.att.find-service
+            else $0A mtt.att.error then
           else $0A mtt.att.error then
-        else $0A mtt.att.error then
+        then
       else $04 mtt.att.error then
     endof
-    $08 of                                     \ Read By Type: characteristic declaration or CCCD
+    $08 of                                     \ Read By Type: characteristic declarations or CCCDs
       mtt.req.len @ 7 = if
-        5 mtt.req.u16 dup $2803 = if
-          drop 1 mtt.req.u16 3 mtt.req.u16 mtt.char-h mtt.in-range? if
-            mtt.att.characteristic
-          else $0A mtt.att.error then
-        else dup $2902 = if
-          drop 1 mtt.req.u16 3 mtt.req.u16 mtt.cccd-h mtt.in-range? if
-            mtt.att.cccd-by-type
-          else $0A mtt.att.error then
-        else drop $0A mtt.att.error then then
-      else mtt.req.len @ 21 = if
+        1 mtt.req.u16 3 mtt.req.u16 mtt.range-ok? 0= if
+          $01 mtt.att.error
+        else
+          5 mtt.req.u16 dup $2803 = if
+            drop 1 mtt.req.u16 3 mtt.req.u16 mtt.find-decl if
+              mtt.att.characteristic
+            else $0A mtt.att.error then
+          else $2902 = if
+            1 mtt.req.u16 3 mtt.req.u16 mtt.find-cccd if
+              mtt.att.cccd-by-type
+            else $0A mtt.att.error then
+          else $0A mtt.att.error then then
+        then
+      else mtt.req.len @ #21 = if
         $0A mtt.att.error
       else $04 mtt.att.error then then
     endof
-    $0A of                                     \ Read Request: latest Water Depth frame or CCCD state
-      mtt.req.handle dup mtt.value-h = if
-        drop mtt.att.reset  $0B mtt.att,
-        mtt.frame 9 0 do dup i + c@ mtt.att, loop drop
-        (mtt.att.send) drop
-      else dup mtt.cccd-h = if
-        drop mtt.att.reset $0B mtt.att, mtt.cccd @ mtt.att16,
-        (mtt.att.send) drop
-      else drop $01 mtt.att.error then then
+    $0A of                                     \ Read Request
+      mtt.req.len @ 3 = if mtt.req.handle mtt.att.read
+      else $04 mtt.att.error then
     endof
     $12 of                                     \ Write Request: CCCD update, then Write Response
-      mtt.req.handle mtt.cccd-h = mtt.req.len @ 5 = and if
-        3 mtt.req.u16 mtt.att.write-cccd
-      else $01 mtt.att.error then
+      mtt.req.len @ 5 = if
+        mtt.req.handle 2 mtt.handle>idx if
+          3 mtt.req.u16 swap mtt.att.write-cccd
+        else $03 mtt.att.error then
+      else $04 mtt.att.error then
     endof
     $52 of                                     \ Write Command: CCCD update, with no ATT response
-      mtt.req.handle mtt.cccd-h = mtt.req.len @ 5 = and if
-        3 mtt.req.u16 1 and mtt.cccd !
-        mtt.cccd @ if 1 else 2 then mtt.log.pending !
+      mtt.req.len @ 5 = if
+        mtt.req.handle 2 mtt.handle>idx if
+          3 mtt.req.u16 1 and over mtt.cccd!
+          mtt.log.idx !
+          mtt.log.idx @ mtt.cccd@ if 1 else 2 then mtt.log.pending !
+        then
       then
     endof
-    $10 of                                     \ Read By Group Type: primary-service discovery
-      mtt.req.len @ 7 >= if
-        5 mtt.req.u16 $2800 = if
-          1 mtt.req.u16 3 mtt.req.u16 mtt.att.group
-        else $06 mtt.att.error then
+    $10 of                                     \ Read By Group Type: primary/secondary services
+      mtt.req.len @ 7 = if
+        5 mtt.req.u16 dup $2800 = if
+          drop 1 mtt.req.u16 3 mtt.req.u16 mtt.att.group
+        else $2801 = if
+          1 mtt.req.u16 3 mtt.req.u16 mtt.range-ok?
+          if $0A else $01 then mtt.att.error
+        else $06 mtt.att.error then then
       else $04 mtt.att.error then
     endof
     ( default ) $06 mtt.att.error
@@ -305,7 +388,8 @@ variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notific
           cyw.bt.rx 4 + c@ cyw.bt.rx 5 + c@ 8 lshift or $0FFF and mtt.conn !
           \ A connection handle may be zero, so track connection state apart.
           \ CCCD values are per connection and must be enabled again by client.
-          true mtt.connected !  0 mtt.cccd !
+          true mtt.connected !  mtt.cccds.clear  #23 mtt.att.mtu !
+          #500 mtt.status.period !  #1000 mtt.period !
           3 mtt.log.pending !
         else 7 mtt.log.pending !
         then
@@ -313,7 +397,8 @@ variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notific
     endof
     $05 of                                    \ Disconnection Complete
       cyw.bt.rx# @ 6 >= cyw.bt.rx 2 + c@ 0= and if
-        0 mtt.conn !  false mtt.connected !  0 mtt.cccd !
+        0 mtt.conn !  false mtt.connected !
+        mtt.cccds.clear  #23 mtt.att.mtu !
         4 mtt.log.pending !  mtt.adv-enable-raw
       then
     endof
@@ -338,27 +423,36 @@ variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notific
     then
   then ;
 
-:~ (mtt.poll) ( -- )
+:~ (mtt.poll) ( -- got? )
   cyw.bt.recv if
     cyw.bt.rxtype @ 4 = if mtt.hci.event then
     cyw.bt.rxtype @ 2 = if mtt.hci.acl then
-  then ;
+    true
+  else false then ;
 
 \ Poll and dispatch one CYW HCI event or ACL packet. CYW access is serialized
 \ by cyw.lock; event details are printed later by mtt.log.flush.
-: mtt.poll ( -- )  ['] (mtt.poll) cyw.locked ;
+: mtt.poll ( -- got? )  ['] (mtt.poll) cyw.locked ;
+
+: mtt.log.cccd ( c-addr u -- )
+  mtt.log @ if
+    type s"  pgn $" type
+    base @ hex mtt.log.idx @ mtt.pgn16 . base ! cr
+  else 2drop then ;
 
 : mtt.log.flush ( -- )
   \ Event IDs are recorded under cyw.lock and formatted only after release.
   mtt.log.pending @ dup if
     0 mtt.log.pending !
     case
-      1 of s" MAPTATTOO CCCD enabled" mtt.log-line endof
-      2 of s" MAPTATTOO CCCD disabled" mtt.log-line endof
+      1 of s" MAPTATTOO CCCD enabled" mtt.log.cccd endof
+      2 of s" MAPTATTOO CCCD disabled" mtt.log.cccd endof
       3 of s" MAPTATTOO connected" mtt.log-line endof
       4 of s" MAPTATTOO disconnected" mtt.log-line endof
       5 of s" MAPTATTOO ignored malformed BLE packet" mtt.log-line endof
-      6 of s" MAPTATTOO MTU exchange; server MTU 23" mtt.log-line endof
+      6 of mtt.log @ if
+        s" MAPTATTOO MTU exchange; mtu " type mtt.att.mtu @ . cr
+      then endof
       7 of s" MAPTATTOO connection failed" mtt.log-line endof
     endcase
   else drop then ;
@@ -387,15 +481,31 @@ variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notific
   true cyw.le.adv-enable mtt.hci.done 0= abort" mtt.adv-on: enable"
   s" MAPTATTOO advertising" mtt.log-line ;
 
+\ PGN 65281 Gateway Link Status (§9): [source address][signed int8 RSSI dBm].
+: mtt.status.init ( -- )
+  #42 mtt.status.frame c!
+  #-50 $FF and mtt.status.frame 1+ c! ;
+
+: mtt.status.notify ( -- )
+  mtt.connected @ mtt.status-idx mtt.cccd@ and if
+    mtt.att.reset  $1B mtt.att,  mtt.status-idx mtt.val-h mtt.att16,
+    mtt.status.frame c@ mtt.att,  mtt.status.frame 1+ c@ mtt.att,
+    mtt.att.send
+    mtt.log @ if
+      s" MAPTATTOO link status; notify " type
+      if s" queued" else s" failed" then type cr
+    else drop then
+  then ;
+
 \ PGN 128267 is 8 bytes: SID (1), depth (u32, 0.01 m), offset (s16,
 \ 0.001 m), range (u8, 10 m). mtt.frame prefixes the NMEA source address,
 \ so the BLE characteristic value is [source][8-byte PGN payload].
 \ Demo depths are stored in centimetres; offset and range are zero here.
 : mtt.depth! ( centimetres -- )
-  mtt.frame 42 swap c!                       \ N2K source address
-  mtt.seq @ 253 mod mtt.frame 1+ c!          \ SID
+  mtt.frame #42 swap c!                      \ N2K source address
+  mtt.seq @ #253 mod mtt.frame 1+ c!         \ SID
   dup mtt.frame 2 + c!  dup 8 rshift mtt.frame 3 + c!
-  dup 16 rshift mtt.frame 4 + c! 24 rshift mtt.frame 5 + c!
+  dup #16 rshift mtt.frame 4 + c! #24 rshift mtt.frame 5 + c!
   0 mtt.frame 6 + c!  0 mtt.frame 7 + c!
   0 mtt.frame 8 + c!
   1 mtt.seq +! ;
@@ -404,8 +514,8 @@ variable mtt.notify.ok               \ Cell flag: CYW ring accepted last notific
 \ header: one complete [source address][PGN payload] value per notification.
 : mtt.depth.notify ( -- )
   false mtt.notify.ok !
-  mtt.cccd @ mtt.connected @ and if
-    mtt.att.reset  $1B mtt.att,  mtt.value-h mtt.att16,
+  mtt.connected @ mtt.depth-idx mtt.cccd@ and if
+    mtt.att.reset  $1B mtt.att,  mtt.depth-idx mtt.val-h mtt.att16,
     mtt.frame 9 0 do dup i + c@ mtt.att, loop drop
     mtt.att.send mtt.notify.ok !
   then ;
@@ -439,30 +549,42 @@ create mtt.depths 1000 , 1250 , 1500 , 1750 , 2000 , 1250 ,
 : mtt.bt.drain ( -- )  ['] (mtt.bt.drain) cyw.locked ;
 
 : mtt.server ( -- )
-  \ Poll at 100 Hz; count those intervals while subscribed to publish at 1 Hz.
+  \ Drain incoming packets without delay; when idle wait 10 ms and tick
+  \ the 5 s Gateway Link Status and 1 s Water Depth notification timers.
   begin
-    mtt.poll
-    mtt.log.flush
-    mtt.connected @ mtt.cccd @ and if
-      10 ms mtt.period @ #10 - mtt.period !
-      mtt.period @ 0 <= if #1000 mtt.period ! mtt.depth.once then
-    else 10 ms then
+    mtt.poll  mtt.log.flush
+    0= if
+      #10 ms
+      mtt.connected @ if
+        mtt.status-idx mtt.cccd@ if
+          mtt.status.period @ #10 - mtt.status.period !
+          mtt.status.period @ 0 <= if
+            #5000 mtt.status.period ! mtt.status.notify
+          then
+        then
+        mtt.depth-idx mtt.cccd@ if
+          mtt.period @ #10 - mtt.period !
+          mtt.period @ 0 <= if #1000 mtt.period ! mtt.depth.once then
+        then
+      then
+    else pause then
   again ;
 
 \ Start the radio if needed, initialize the HCI event masks, then run the
-\ single poller task. That task serializes CYW access and sends at 1 Hz only
-\ while connected and subscribed.
+\ single poller task. That task serializes CYW access and sends periodic
+\ link-status (5 s) and depth (1 s) notifications while subscribed.
 : mtt.start ( -- )
   mtt.task# task.active? if exit then
   cyw.up? 0= if cyw.lock release cyw.up cyw.wifi.drain then
   mtt.bt.up? 0= if cyw.bt.up then
   mtt.bt.drain
   s" MAPTATTOO starting" mtt.log-line
-  cyw.hci.reset mtt.hci.done 0= abort" maptatoo: HCI reset"
-  mtt.hci.events mtt.hci.done 0= abort" maptatoo: HCI events"
-  mtt.le.events mtt.hci.done 0= abort" maptatoo: LE events"
-  0 mtt.conn !  false mtt.connected !  0 mtt.cccd !
-  23 mtt.att.mtu !  0 mtt.seq !  #1000 mtt.period !
+  cyw.hci.reset mtt.hci.done 0= abort" mtt: HCI reset"
+  mtt.hci.events mtt.hci.done 0= abort" mtt: HCI events"
+  mtt.le.events mtt.hci.done 0= abort" mtt: LE events"
+  0 mtt.conn !  false mtt.connected !  mtt.cccds.clear
+  #23 mtt.att.mtu !  0 mtt.seq !  #1000 mtt.period !  #500 mtt.status.period !
+  mtt.status.init  #1000 mtt.depth!  0 mtt.seq !
   mtt.adv-on
   ['] mtt.server mtt.task# task!  mtt.task# +task  multi ;
 
