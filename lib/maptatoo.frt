@@ -36,6 +36,7 @@
 \   mtt.log-on        optional one-line BLE event/sample logging
 \   mtt.start         advertise and start the server task
 \   mtt.stop          stop the server task
+\   mtt.status        summarize connection, MTU, RSSI, subscriptions, depth
 \ Logging is off by default. This file is not in the filesystem image;
 \ reload after reset.
 \ Unless noted as a byte buffer, each `variable` below stores one 32-bit
@@ -67,7 +68,7 @@ create mtt.service-uuid                         \ 16-byte service UUID, ATT byte
   $34 c, $12 c, $0E c, $9F c, $1C c, $9F c, $26 c, $9E c,
   $86 c, $4A c, $12 c, $1A c, $FF c, $FF c, $00 c, $8F c,
 
-\ Lower 16 bits of each exposed PGN in handle order (indices 0..6):
+\ Full PGNs in handle order (indices 0..6); low 16 bits form the UUID:
 \   0: 129038 AIS Class A Position          ($F80E)  handles $02..$04
 \   1: 129039 AIS Class B Position          ($F80F)  handles $05..$07
 \   2: 129794 AIS Class A Static & Voyage   ($FB02)  handles $08..$0A
@@ -76,15 +77,21 @@ create mtt.service-uuid                         \ 16-byte service UUID, ATT byte
 \   5:  65281 Gateway Link Status           ($FF01)  handles $11..$13
 \   6: 128267 Water Depth                   ($F50B)  handles $14..$16
 create mtt.pgns
-  $F80E , $F80F , $FB02 , $FB11 , $FB12 , $FF01 , $F50B ,
+  #129038 , #129039 , #129794 , #129809 , #129810 , #65281 , #128267 ,
 
-: mtt.pgn16 ( idx -- u16 )  cells mtt.pgns + @ ;
+: mtt.pgn ( idx -- pgn )    cells mtt.pgns + @ ;
+: mtt.pgn16 ( idx -- u16 )  mtt.pgn $FFFF and ;
 : mtt.decl-h ( idx -- h )  3 * 2 + ;
 : mtt.val-h ( idx -- h )   3 * 3 + ;
 : mtt.cccd-h ( idx -- h )  3 * 4 + ;
 
 variable mtt.conn       \ Cell: 12-bit HCI handle; may be zero even while connected
 variable mtt.connected  \ Cell flag: true after successful LE Connection Complete
+variable mtt.peer       cell allot  \ 8 bytes (6 used): peer BD_ADDR, LSB first
+variable mtt.peer-type  \ Cell: peer address type (0 public, 1 random)
+variable mtt.interval   \ Cell: LE connection interval (1.25 ms units)
+variable mtt.latency    \ Cell: LE peripheral latency (connection events)
+variable mtt.timeout    \ Cell: LE supervision timeout (10 ms units)
 variable mtt.cccds      mtt.char# cells cell- allot \ 7 cells: CCCD bit 0 (0 or 1)
 variable mtt.att.mtu    \ Cell, bytes: negotiated ATT MTU (default 23, up to 247)
 variable mtt.log        \ Cell flag: optional console logging, false by default
@@ -93,11 +100,9 @@ variable mtt.sample     \ Cell, centimetres: most recently selected demo depth
 variable mtt.frame      2 cells allot \ 12 bytes (9 used): source + PGN 128267 payload
 variable mtt.status.frame             \ 4 bytes (2 used): PGN 65281 [source, rssi]
 
-\ Separate ATT and HCI ACL buffers sized for ATT MTU up to 247.
-variable mtt.att.tx     #248 cell- allot \ Outgoing ATT PDU
-variable mtt.att.n                       \ Cell, bytes: current ATT PDU length
-variable mtt.acl.tx     #256 cell- allot \ HCI ACL header + L2CAP + ATT PDU
-variable mtt.acl.n                       \ Cell, bytes: current outgoing HCI ACL length
+\ Single outgoing packet buffer: 4-byte HCI ACL + 4-byte L2CAP + ATT PDU (<= 247).
+variable mtt.tx         #256 cell- allot \ Outgoing HCI ACL + L2CAP + ATT buffer
+variable mtt.tx.n                        \ Cell, bytes: packet length (8 + ATT len)
 variable mtt.req.addr                    \ Cell, address of ATT request in cyw.bt.rx
 variable mtt.req.len                     \ Cell, bytes: ATT request length (excludes L2CAP)
 variable mtt.req.op                      \ Cell: ATT request opcode byte
@@ -117,30 +122,26 @@ variable mtt.notify.ok                   \ Cell flag: CYW ring accepted last not
 : mtt.log-off ( -- )  false mtt.log ! ;
 : mtt.log-line ( c-addr u -- )  mtt.log @ if type cr else 2drop then ;
 
-\ Append one byte / one little-endian 16-bit field to the ATT PDU buffer.
+\ Append one byte / one little-endian 16-bit field to the ATT PDU payload.
 : mtt.att, ( b -- )
-  mtt.att.tx mtt.att.n @ + c!  1 mtt.att.n +! ;
+  mtt.tx mtt.tx.n @ + c!  1 mtt.tx.n +! ;
 : mtt.att16, ( u -- )  dup mtt.att, 8 rshift mtt.att, ;
-: mtt.att.reset ( -- )  0 mtt.att.n ! ;
+: mtt.att.reset ( -- )  8 mtt.tx.n ! ;
 
 \ Append 16-byte MAPTATTOO UUID 8f00<pgn16>-1a12-4a86-9e26-9f1c9f0e1234.
 : mtt.uuid, ( pgn16 -- )
   mtt.uuid-base #12 0 do dup i + c@ mtt.att, loop drop
   mtt.att16,  $00 mtt.att,  $8F mtt.att, ;
 
-: mtt.acl, ( b -- )
-  mtt.acl.tx mtt.acl.n @ + c!  1 mtt.acl.n +! ;
-: mtt.acl16, ( u -- )  dup mtt.acl, 8 rshift mtt.acl, ;
+: mtt.tx16! ( u off -- )
+  mtt.tx +  2dup c!  swap 8 rshift swap 1+ c! ;
 
 :~ (mtt.att.send) ( -- f )
-  0 mtt.acl.n !
-  mtt.conn @ $0FFF and mtt.acl16,      \ handle, PB=00 (first non-flushable LE ACL)
-  mtt.att.n @ 4 + mtt.acl16,           \ ACL data length
-  mtt.att.n @ mtt.acl16,               \ L2CAP payload length
-  4 mtt.acl16,                         \ fixed ATT CID
-  mtt.att.tx mtt.acl.tx mtt.acl.n @ + mtt.att.n @ move
-  mtt.att.n @ mtt.acl.n +!
-  mtt.acl.tx mtt.acl.n @ 2 cyw.bt.send ; \ HCI packet type 2 = ACL
+  mtt.conn @ $0FFF and  0 mtt.tx16!    \ handle, PB=00 (first non-flushable LE ACL)
+  mtt.tx.n @ 4 -        2 mtt.tx16!    \ ACL data length (4 + ATT len)
+  mtt.tx.n @ 8 -        4 mtt.tx16!    \ L2CAP payload length (ATT len)
+  4                     6 mtt.tx16!    \ fixed ATT CID
+  mtt.tx mtt.tx.n @ 2 cyw.bt.send ;    \ HCI packet type 2 = ACL
 
 \ Send the buffered ATT PDU inside an L2CAP PDU on fixed CID 0x0004, then
 \ wrap it as an HCI ACL packet. Lengths/CID are little-endian. PB=00 marks
@@ -255,6 +256,12 @@ variable mtt.notify.ok                   \ Cell flag: CYW ring accepted last not
 : mtt.adv-enable-raw ( -- )
   $200A 1 cyw.hci.cmd 1 cyw.hci.b,
   cyw.hci.pkt cyw.hci.n @ 1 cyw.bt.send drop ;
+
+\ Enqueue HCI Read RSSI (opcode 0x1405) for the active connection handle.
+: mtt.rssi-req-raw ( -- )
+  $1405 2 cyw.hci.cmd  mtt.conn @ $0FFF and cyw.hci.w,
+  cyw.hci.pkt cyw.hci.n @ 1 cyw.bt.send drop ;
+: mtt.rssi.req ( -- )  ['] mtt.rssi-req-raw cyw.locked ;
 
 \ HCI Set Event Mask: enable Disconnection Complete, Command Complete /
 \ Status, and LE Meta events. LE-specific subevents are masked separately.
@@ -386,12 +393,28 @@ variable mtt.notify.ok                   \ Cell flag: CYW ring accepted last not
       cyw.bt.rx# @ 6 >= cyw.bt.rx 2 + c@ $01 = and if \ LE Connection Complete
         cyw.bt.rx 3 + c@ 0= if
           cyw.bt.rx 4 + c@ cyw.bt.rx 5 + c@ 8 lshift or $0FFF and mtt.conn !
+          cyw.bt.rx# @ #20 >= if
+            cyw.bt.rx 7 + c@ mtt.peer-type !
+            cyw.bt.rx 8 + mtt.peer 6 move
+            cyw.bt.rx #14 + c@ cyw.bt.rx #15 + c@ 8 lshift or mtt.interval !
+            cyw.bt.rx #16 + c@ cyw.bt.rx #17 + c@ 8 lshift or mtt.latency !
+            cyw.bt.rx #18 + c@ cyw.bt.rx #19 + c@ 8 lshift or mtt.timeout !
+          then
           \ A connection handle may be zero, so track connection state apart.
           \ CCCD values are per connection and must be enabled again by client.
           true mtt.connected !  mtt.cccds.clear  #23 mtt.att.mtu !
           #500 mtt.status.period !  #1000 mtt.period !
+          mtt.rssi-req-raw
           3 mtt.log.pending !
         else 7 mtt.log.pending !
+        then
+      then
+    endof
+    $0E of                                    \ Command Complete: HCI Read RSSI ($1405)
+      cyw.bt.rx# @ 9 >= if
+        cyw.bt.rx 3 + c@ cyw.bt.rx 4 + c@ 8 lshift or $1405 =
+        cyw.bt.rx 5 + c@ 0= and if
+          cyw.bt.rx 8 + c@ mtt.status.frame 1+ c!
         then
       then
     endof
@@ -434,10 +457,21 @@ variable mtt.notify.ok                   \ Cell flag: CYW ring accepted last not
 \ by cyw.lock; event details are printed later by mtt.log.flush.
 : mtt.poll ( -- got? )  ['] (mtt.poll) cyw.locked ;
 
+: mtt.pgn$ ( idx -- c-addr u )
+  case
+    0 of s" AISA" endof
+    1 of s" AISB" endof
+    2 of s" AISA-S" endof
+    3 of s" AISB-A" endof
+    4 of s" AISB-B" endof
+    5 of s" LINK" endof
+    6 of s" DPT" endof
+    s" ?" rot
+  endcase ;
+
 : mtt.log.cccd ( c-addr u -- )
   mtt.log @ if
-    type s"  pgn $" type
-    base @ hex mtt.log.idx @ mtt.pgn16 . base ! cr
+    type space mtt.log.idx @ mtt.pgn$ type cr
   else 2drop then ;
 
 : mtt.log.flush ( -- )
@@ -491,6 +525,7 @@ variable mtt.notify.ok                   \ Cell flag: CYW ring accepted last not
     mtt.att.reset  $1B mtt.att,  mtt.status-idx mtt.val-h mtt.att16,
     mtt.status.frame c@ mtt.att,  mtt.status.frame 1+ c@ mtt.att,
     mtt.att.send
+    mtt.rssi.req
     mtt.log @ if
       s" MAPTATTOO link status; notify " type
       if s" queued" else s" failed" then type cr
@@ -590,3 +625,40 @@ create mtt.depths 1000 , 1250 , 1500 , 1750 , 2000 , 1250 ,
 
 : mtt.stop ( -- )
   mtt.task# task.active? if mtt.task# cyw.-task then ;
+
+: mtt.rssi@ ( -- n )
+  mtt.status.frame 1+ c@ dup $80 and if #-256 or then ;
+
+: mtt.peer. ( -- )
+  base @ >r hex
+  6 0 do
+    mtt.peer 5 i - + c@ 0 <# # # #> type
+    i 5 < if [char] : emit then
+  loop
+  r> base ! ;
+
+\ Print a summary of server state, connection parameters, RSSI, MTU,
+\ active PGN subscriptions, and latest Water Depth sample (no CYW I/O).
+: mtt.status ( -- )
+  ." server: " mtt.task# task.active? if
+    ." active (task " mtt.task# . ." )"
+  else ." stopped" then
+  ." , log " mtt.log @ if ." on" else ." off" then cr
+  ." link:   " mtt.connected @ if
+    ." connected, handle $" base @ hex mtt.conn @ . base !
+    ." peer " mtt.peer.
+    mtt.peer-type @ if ."  (random)" else ."  (public)" then cr
+    ." params: mtu " mtt.att.mtu @ .
+    ." rssi " mtt.rssi@ . ." dBm, interval "
+    mtt.interval @ 5 * 4 / . ." ms, lat " mtt.latency @ .
+    ." timeout " mtt.timeout @ #10 * . ." ms" cr
+  else
+    mtt.task# task.active? if ." advertising" else ." disconnected" then cr
+  then
+  ." subs:   " 0
+  mtt.char# 0 do
+    i mtt.cccd@ if i mtt.pgn$ type space 1+ then
+  loop
+  0= if ." none" then cr
+  ." depth:  #" mtt.seq @ . mtt.sample @ . ." cm, last notify "
+  mtt.notify.ok @ if ." ok" else ." none/fail" then cr ;
