@@ -74,7 +74,7 @@ The current prototype cycles through a handful of hardcoded depths at 1 Hz
 and publishes each frame directly to the Water Depth attribute. Use a fixed
 demo source address (42) and label readings as synthetic in the code and
 console output. Once the BLE path works, separate the producer behind a
-transport-neutral `maptatoo.pgn!` interface. Defer link status and RSSI.
+transport-neutral `mtt.pgn!` interface. Defer link status and RSSI.
 
 ### Lifecycle
 
@@ -98,7 +98,7 @@ status or stage for failures where available.
 ### Target integration
 
 Keep deployment manual, matching the current CYW workflow: upload
-`lib/cyw.frt`, then `lib/maptatoo.frt`, then run `maptatoo.start`. Do not
+`lib/cyw.frt`, then `lib/maptatoo.frt`, then run `mtt.start`. Do not
 integrate it into boot/filesystem packaging yet.
 Avoid changing the RISC-V copy or general CYW behavior unless the shared Forth
 layer needs a cross-target fix; both Pico 2 W targets share `lib/cyw.frt` but
@@ -240,7 +240,7 @@ time.
 
 | Offset | Size | Field | Demo value / meaning |
 |---:|---:|---|---|
-| 0 | 2 | Connection handle and packet-boundary/broadcast flags | `handle OR 0x2000`; PB=`10` means first automatically-flushable ACL fragment, BC=`00` |
+| 0 | 2 | Connection handle and packet-boundary/broadcast flags | `handle AND 0x0FFF`; PB=`00` means first non-automatically-flushable LE-U ACL fragment, BC=`00` |
 | 2 | 2 | ACL data length | `0x0010` (16 bytes: 4-byte L2CAP header + 12-byte ATT PDU) |
 | 4 | 2 | L2CAP payload length | `0x000c` (12-byte ATT PDU) |
 | 6 | 2 | L2CAP channel ID (CID) | `0x0004`, fixed ATT channel |

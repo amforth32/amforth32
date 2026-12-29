@@ -24,7 +24,7 @@ ASFLAGS += --defsym WANT_PLL=0
 endif
 
 # Board tools; override in .env
-OPENOCD_DIR ?= $(AMFORTH)/toolchain/rpi-openocd-0.12.0+dev-2.3.1
+OPENOCD_DIR ?= $(AMFORTH)/toolchain/rpi-openocd-0.12.0+dev-2.3.1/openocd
 OPENOCD ?= $(OPENOCD_DIR)/openocd
 OPENOCD_SCRIPTS ?= $(OPENOCD_DIR)/scripts
 PICOTOOL ?= picotool
