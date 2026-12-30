@@ -145,3 +145,76 @@ PFA_NOP:
     cmp  r0, r1
     blo  1b
 .endm
+
+# HART_BLOCK reg, tmp: this hart's block (core/amforth32.s: in HARTS)
+# into reg, tmp is used. The Cortex-M has no scratch register like RV's
+# mscratch. A target gives HART_CPUID, the address of a register that
+# reads 0, 1 ... on each core (the an521: CPU_IDENTITY; the RP2350: SIO
+# CPUID), read once, in arm_reset. hart_entry then keeps h * 8 in the
+# M33's MSPLIM, a core register: a stack limit near 0 that never trips
+# (hart 0's resets to 0). HART_BLOCK reads MSPLIM, not the device: under
+# QEMU a device read takes the global lock (snag 99).
+# HARTS + MSPLIM * 16 (hart_size 128). Only for HARTN > 1.
+.if HARTN > 1
+.ifndef HART_CPUID
+.error "HARTN > 1: this target has no HART_CPUID (multi-core.md)"
+.endif
+.if hart_size != 128
+.error "HART_BLOCK: the shift below is for a hart_size of 128"
+.endif
+.endif
+# MRS_MSPLIM reg / MSR_MSPLIM reg: the M33's MSPLIM (SYSm $0A). Encoded:
+# the assembler is set for the M4 (amforth.s), which has no MSPLIM.
+.macro MRS_MSPLIM reg
+.ifc \reg,r0
+    .inst.w 0xF3EF800A
+.else
+.ifc \reg,r1
+    .inst.w 0xF3EF810A
+.else
+.ifc \reg,r2
+    .inst.w 0xF3EF820A
+.else
+.error "MRS_MSPLIM: r0, r1 or r2"
+.endif
+.endif
+.endif
+.endm
+
+.macro MSR_MSPLIM reg
+.ifc \reg,r1
+    .inst.w 0xF381880A
+.else
+.error "MSR_MSPLIM: r1"
+.endif
+.endm
+
+.macro HART_BLOCK reg, tmp
+    MRS_MSPLIM \reg                @ h * 8
+    ldr \tmp, =RAM_lower_HARTS
+    add \reg, \tmp, \reg, lsl #4
+.endm
+
+# HART_VAR reg, tmp, field, global: the address of a per-hart variable
+# into reg: the field of this hart's block with HARTN > 1 (tmp is used),
+# else the one global (the code and bytes of a one-hart build stay as
+# they were).
+.macro HART_VAR reg, tmp, field, global
+.if HARTN > 1
+    HART_BLOCK \reg, \tmp
+    add \reg, \reg, #\field
+.else
+    ldr \reg, =\global
+.endif
+.endm
+
+# HART_OPERATOR reg, tmp: the first task of this hart, the operator of its
+# ring, into reg: its HART_UP0 with HARTN > 1, else TASK0.
+.macro HART_OPERATOR reg, tmp
+.if HARTN > 1
+    HART_BLOCK \reg, \tmp
+    ldr \reg, [\reg, #HART_UP0]
+.else
+    ldr \reg, =RAM_TASK0
+.endif
+.endm

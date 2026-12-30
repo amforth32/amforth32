@@ -22,6 +22,10 @@
 .include "words/mtask-common.s"
 .include "words/user.s"
 .include "words/isr-common.s"
+.if HARTN > 1
+.include "words/hart.s"           /* core/src/hart.tpf transpiled: hart@ hart? the inbox, park, start, call */
+.include "words/harts.s"          /* core/src/harts.f transpiled: show.tasks, -hart +hart */
+.endif
 
 # these move from pri-
 .include "words/dabs.s"
@@ -183,6 +187,7 @@
 .include "words/semicolon.s"
 .include "words/semicoloni.s"
 .include "words/variable.s"
+.include "words/buffer.s"
 .include "words/wlscope.s"
 .include "words/to-body.s"
 .include "words/greater-zero.s"

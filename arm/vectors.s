@@ -3,7 +3,11 @@
 .else
 .word RAM_upper_TASK0_returnstack @ 00: initial MSP value
 .endif
+.if HARTN > 1
+.word arm_reset       @ 01: Reset Vector: by core, COLD or hart_entry (arm/hart.s)
+.else
 .word PFA_COLD        @ 01: Reset Vector
+.endif
 .word nullhandler     @ 02: NMI
 .word faulthandler    @ 03: HARD fault; handler gates until WARM
 .if CORTEXM == YES
@@ -28,4 +32,15 @@
 .else
 .word nullhandler     @ 14: PendSV handler
 .word nullhandler     @ 15: SysTick handler
+.endif
+
+/* HARTN > 1: the target's wake interrupt (HART_WAKE_IRQ, an IRQ number),
+   handled in isrstub (arm/isr.s); the IRQs below it are not used. */
+.if HARTN > 1
+.ifdef HART_WAKE_IRQ
+.rept HART_WAKE_IRQ
+.word nullhandler
+.endr
+.word isrstub         @ 16 + HART_WAKE_IRQ: the hart's wake
+.endif
 .endif

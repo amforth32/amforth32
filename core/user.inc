@@ -29,8 +29,9 @@
 
 # task number base
 .equ USER_BASE       ,  11*cellsize
-# task emit word (unused)
-.equ USER_EMIT       ,  12*cellsize
+# the task's switch point: the udefer pause (UDEFER), nop or mtpause;
+# each task its own (multi-core.md), set with to, read with Udefer@
+.equ USER_PAUSE      ,  12*cellsize
 
 .if WANT_DEBUGGER == YES
 .equ USER_DEBUG_BREAK,  13*cellsize
@@ -46,7 +47,13 @@
 # own hold buffer (core/amforth32.s, USER_HLD0)
 .equ USER_HLD        ,  16*cellsize
 
-# slots 17-23 are spare for future system slots
+# the task's console: the udefers emit, emit?, key, key? (UDEFER)
+.equ USER_EMIT       ,  17*cellsize
+.equ USER_EMITQ      ,  18*cellsize
+.equ USER_KEY        ,  19*cellsize
+.equ USER_KEYQ       ,  20*cellsize
+
+# slots 21-23 are spare for future system slots
 
 .equ userarea_size, 32 * cellsize
 .global userarea_size
@@ -58,7 +65,7 @@
 .equ USER_UBASE      ,  userarea_size - USER_VARS*cellsize
 
 # the user-index range must lie above the highest system slot;
-# a new system slot above USER_HLD must move this check to that slot
-.if USER_UBASE <= USER_HLD
+# a new system slot above USER_KEYQ must move this check to that slot
+.if USER_UBASE <= USER_KEYQ
 .error "user.inc: user-index range overlaps system user slots"
 .endif

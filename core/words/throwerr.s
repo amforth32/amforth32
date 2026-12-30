@@ -81,6 +81,7 @@ THROWERR EMEM,     -272 , "memory management fault"
 THROWERR EBUS,     -273 , "bus fault"
 THROWERR EUSAGE,   -274 , "usage fault"
 THROWERR EHARD,    -275 , "hard fault"
+THROWERR EPARK,    -276 , "hart.park: a hart did not park"
 
 .if WANT_TRANSPILER == YES
 THROWERR ETPSYM,   -1000 , "tpile: raw symbol"

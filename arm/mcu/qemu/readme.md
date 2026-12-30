@@ -19,6 +19,24 @@ The `mps2-an386` machine of `qemu-system-arm` is a Cortex-M4 FPGA based board as
 
 This build is configured for 256K of RAM backed FLASH memory region and 256K of RAM memory region (see mps2.ld for details).
 
+# Single core and multicore
+
+Two builds, from this directory:
+
+| Build | Make | Machine | Cores | Tasks |
+|---|---|---|---|---|
+| single core | `make single` | mps2-an386 | 1 | 4 (the operator and 3) |
+| multicore | `make multi` | mps2-an521 | 2 | 4 on each core: task n runs on core n/4 |
+
+`make stdio`, `make test`, `make shell` and the other run targets then
+run the image that was built, on its machine: `make all` writes its
+layout into `build/layout` (TARGET on the make line still wins). The
+multicore image runs with
+```
+qemu-system-arm -M mps2-an521 -accel tcg,thread=multi -kernel amforth.elf \
+  -display none -serial stdio
+```
+
 # Running AmForth
 
 To run this AmForth build you will need `qemu-system-arm` which is best installed through

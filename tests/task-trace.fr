@@ -1,0 +1,23 @@
+\ task.trace (lib/task-trace.frt, included by tests/tests.frt before this
+\ file; run alone, TEST=task-trace has not got it and the tests are skipped)
+
+[defined] task.trace [if]
+TESTING task.trace
+
+\ the trace is printed: emit silenced meanwhile, as hart.fr's h.quiet
+: tt.quiet ( n-task -- n-err )
+    ['] emit >body @ Udefer@ >r  ['] drop to emit
+    ['] task.trace catch  r> to emit ;
+variable tt.n
+: tt.wait ( -- ) begin 1 tt.n +! 1 ms again ;
+' tt.wait 1 task!
+\ a suspended task: just printed
+T{ 1 task.suspended?  1 tt.quiet -> true 0 }T
+\ a task in its round: out of it for the print, back in after
+1 +task
+T{ 1 task.active?  1 tt.quiet  1 task.active? -> true 0 true }T
+\ the prompt's own task cannot be traced: -task refuses task 0 (ENTASK)
+T{ 0 tt.quiet nip -> #-262 }T
+1 -task
+T{ 1 task.suspended? -> true }T
+[then]

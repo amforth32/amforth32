@@ -81,6 +81,59 @@
 .set TASKN , 4
 .global TASKN
 
+# Harts (cores) running AmForth: 1, or more on a multi-core MCU. TASKNH:
+# the tasks of each hart above 0, numbered on from hart 0's in the same
+# task array (core/amforth32.s). HARTN 1 allocates nothing more. Both can
+# also come from the make line (HARTN=2 TASKNH=1 make all).
+.ifndef HARTN
+.set HARTN , 1
+.endif
+.global HARTN
+.ifndef TASKNH
+.set TASKNH , 0
+.endif
+.global TASKNH
+# HARTN > 1: warm starts Forth on every hart above 0 (harts.start). A
+# target turns it off while its harts may not run from flash yet (the
+# RP2350 did, until its flash words parked the other harts).
+.equ WANT_HARTS_START, YES
+
+# Hart block: the state one hart keeps for itself (core/amforth32.s puts
+# one per hart in HARTS; HART_BLOCK in rv/macros.inc, arm/macros.inc finds
+# it). Here, not with the RAM: a start-up file uses the fields before
+# core/amforth32.s. Fields are only appended, inside hart_size, so the
+# layout never moves.
+.equ HART_ISR_TOP      , 0 * cellsize  /* top of its ISR stack (RV s11, Arm MSP) */
+.equ HART_SP_TOP       , 1 * cellsize  /* top of its C stack (sp) */
+.equ HART_UP0          , 2 * cellsize  /* its first task's user area */
+.equ HART_INISR        , 3 * cellsize  /* in-isr?: its Forth handlers running */
+.equ HART_FAULT_READY  , 4 * cellsize  /* rv/isr.s: fault THROW allowed */
+.equ HART_FAULT_ACTIVE , 5 * cellsize  /* rv/isr.s: a fault being thrown */
+.equ HART_MTVEC        , 6 * cellsize  /* its trap entry (hart 0's) */
+.equ HART_GO           , 7 * cellsize  /* launch: its entry, 0 = wait */
+.equ HART_STARTED      , 8 * cellsize  /* true once it runs (hart?) */
+.equ HART_ALIVE        , 9 * cellsize  /* hart_idle counts here */
+.equ HART_RUN          , 10 * cellsize /* hart_idle calls this code, 0 = none */
+.equ HART_WAKES        , 11 * cellsize /* hart_idle counts its wakes here */
+.equ HART_IN_LOCK      , 12 * cellsize /* inbox: senders take this lock */
+.equ HART_IN_HEAD      , 13 * cellsize /* inbox: cells taken, the receiver's */
+.equ HART_IN_TAIL      , 14 * cellsize /* inbox: cells put, the senders' */
+.equ HART_IN_SLOTS     , 15 * cellsize /* inbox: HART_IN_SIZE cells */
+.equ HART_IN_SIZE      , 4             /* inbox depth, a power of 2 */
+.equ HART_PARK         , 19 * cellsize /* hart.park: true asks it to park */
+.equ HART_PARKED       , 20 * cellsize /* hart_park: true while parked */
+.equ HART_FORTH        , 21 * cellsize /* true once it runs Forth (hart.start) */
+.equ HART_ERROR        , 22 * cellsize /* hart.serve: the last job's throw */
+.equ HART_CALL_LOCK    , 23 * cellsize /* hart.call: one call at a time */
+.equ HART_CALL_XT      , 24 * cellsize /* hart.call: the xt to run */
+.equ HART_CALL_DONE    , 25 * cellsize /* hart.call: true once it has run */
+.equ HART_CALL_ERROR   , 26 * cellsize /* hart.call: its throw, 0 = none */
+.equ HART_JOB          , 27 * cellsize /* hart.serve: the xt it runs, 0 = none */
+.equ HART_STOP         , 28 * cellsize /* -hart: true asks it to stop at a pause */
+.equ HART_STOPPED      , 29 * cellsize /* mtpause: true while it is stopped */
+.equ HART_UP           , 30 * cellsize /* mtpause: the UP of the task it runs */
+.equ hart_size         , 32 * cellsize /* room for the fields still to come */
+
 # Feature flags
 
 .equ YES , 1
@@ -100,6 +153,8 @@
 
 .equ WANT_DEBUGGER, NO
 .equ WANT_TRANSPILER, NO
+# prompt line editing and history (core/src/hist.tpf)
+.equ WANT_HIST, NO
 
 .equ WANT_CASE         , YES
 .equ WANT_MATCH        , YES

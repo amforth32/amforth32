@@ -25,10 +25,10 @@ create mt_buf 128 allot
     1 mt_emitted +! ;
 : mt_capture ( ... xt -- ... err )
     0 mt_emitted !
-    ['] emit defer@ mt_old_emit !
-    ['] mt_cap_emit is emit
+    ['] emit >body @ Udefer@ mt_old_emit !
+    ['] mt_cap_emit to emit
     catch
-    mt_old_emit @ is emit ;
+    mt_old_emit @ to emit ;
 : mt_cap_has? ( c-addr u -- f )
     mt_buf mt_emitted @ 128 min 2swap search nip nip ;
 
@@ -277,11 +277,11 @@ TESTING error handling (ENTASK, ETACTV)
 \ Slot-management words must reject out-of-range indices (and reject slot 0
 \ for operations that only apply to application tasks) with ENTASK (-262).
 : mt_badn ( xt -- e1 e2 e3 )
-    >r  0 r@ mt_try1  -1 r@ mt_try1  taskn r> mt_try1 ;
+    >r  0 r@ mt_try1  -1 r@ mt_try1  tasks r> mt_try1 ;
 : mt_badn0 ( xt -- e1 e2 )
-    >r  -1 r@ mt_try1  taskn r> mt_try1 ;
+    >r  -1 r@ mt_try1  tasks r> mt_try1 ;
 T{ ' vacant 0 mt_try_task! ' vacant -1 mt_try_task! -> -262 -262 }T
-T{ ' vacant taskn mt_try_task! -> -262 }T
+T{ ' vacant tasks mt_try_task! -> -262 }T
 T{ ' task.warm mt_badn -> -262 -262 -262 }T
 T{ ' +task mt_badn -> -262 -262 -262 }T
 T{ ' -task mt_badn -> -262 -262 -262 }T

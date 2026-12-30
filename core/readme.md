@@ -120,6 +120,29 @@ The word definition must end with the `END` macro (it allows emitting proper fun
 
 `NOCOLON`, `NOCODE`, etc macro invocations must include a name argument. The name is used when transpiling Forth code to ITC. These "NOWORD" definitions are excluded from the default reference card; a separate "(NOWORD)" reference card is generated for the these words. Both kinds of words should have a standard comment line.
 
+## Transpiled sources (.tpf)
+
+Some core words are written in Forth and transpiled to assembler: their source
+is `core/src/<name>.tpf` ("transpilable Forth") and the result
+`core/words/<name>.s`. The `.s` must be a pure transpile, never edited by hand:
+change the `.tpf` and transpile again. The first line of each `.s` names its
+source; the header of each `.tpf` names its `.s` and says whether the file also
+loads as an ordinary library.
+
+`TPF` in `core/dev/Makefile` lists the `.tpf` names in load order (each may use
+the words of those before it). In `rv/mcu/qemu` or `arm/mcu/qemu`:
+
+- `make transpile` transpiles every `.tpf` in `TPF` into `core/words`, in one
+  shell session;
+- `make transpile-check` transpiles into `build/transpile` and compares with
+  `core/words` (the header line, whitespace and blank lines ignored): any
+  difference fails, naming the file. RV and Arm give the same output.
+
+A `.tpf` must not decide anything about the target at transpile time (an
+`[undefined]` test, a constant computed from `flash.page`): the `.s` is shared by
+every target. Target facts come from core words whose values each target's
+build supplies (such as `flash.page`).
+
 ## Cooperative multitasking
 
 The shared core reserves task user areas and stacks at build time. `TASKN` in

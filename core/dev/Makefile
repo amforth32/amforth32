@@ -9,6 +9,15 @@
 
 AMFORTH ?= $(shell git rev-parse --show-toplevel)
 
+# The image's layout, written by make all into build/layout (HARTN and
+# TASKNH as config.inc takes them: 1 and 0 when not given). The run
+# targets (stdio, pty, socket, test, shell ...) follow the image that was
+# built, not the make line: no HARTN= to run it (snag 102). No rule makes
+# build/layout: make would remake an included file before reading it.
+-include build/layout
+RUN_HARTN = $(or $(IMAGE_HARTN),$(HARTN),1)
+RUN_MULTI = $(filter-out 1,$(RUN_HARTN))
+
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD)
 COMMIT := $(shell git rev-parse --short HEAD)
 MODIFIED := $(shell git diff --quiet HEAD || echo "*")
@@ -91,7 +100,9 @@ help:
 all: config build/amforth.bin build/amforth.hex build/amforth.lst \
 	build/amforth.sal build/amforth.sym build/amforth.toc \
 	build/amforth.txt build/amforthno.txt build/amforth.html build/amforthno.html
-	@echo INFO: Built $(TARGET) $(REVISION) using $(TC_DIR)
+	@printf 'IMAGE_TARGET := %s\nIMAGE_HARTN := %s\nIMAGE_TASKNH := %s\n' \
+	  $(TARGET) $(or $(HARTN),1) $(or $(TASKNH),0) > build/layout
+	@echo INFO: Built $(TARGET) HARTN=$(or $(HARTN),1) TASKNH=$(or $(TASKNH),0) $(REVISION) using $(TC_DIR)
 	@$(SIZE) build/amforth.elf
 	@cd build && ls -l amforth.bin amforth.hex amforth.elf
 
@@ -105,6 +116,12 @@ buildinfo:
 # Symbol value must be a number, so TARGET=XXX wouldn't work.
 ASFLAGS += -g --warn --fatal-warnings -ahlmn=build/amforth.lst-as --defsym TARGET_$(TARGET)=1
 # if you want to run standard tests you need WANT_IGNORECASE flag set
+ifdef HARTN
+ASFLAGS +=--defsym HARTN=$(HARTN)
+endif
+ifdef TASKNH
+ASFLAGS +=--defsym TASKNH=$(TASKNH)
+endif
 ifdef WANT_IGNORECASE
 ASFLAGS +=--defsym WANT_IGNORECASE=1
 endif
@@ -246,6 +263,7 @@ endif
 # WARNING: some of the tests can run destructive operations,
 # don't run against real MCUs without reviewing the tests.
 SKIP_OPTS := -w -E --no-line-commands -x assembler-with-cpp -DTARGET_$(TARGET)
+SKIP_OPTS += -DHARTN=$(RUN_HARTN)
 ifdef HAMMER
 SKIP_OPTS += -DIRQ_HAMMER
 endif
@@ -263,7 +281,7 @@ TEST_PREP = @{ cat $(TESTER); \
 	  echo 's" TESTS FINISHED" type cr' ; \
 	} > build/tests.frt
 else
-test: TIMEOUT ?= 30s
+test: TIMEOUT ?= $(if $(RUN_MULTI),90s,30s)
 TEST_PREP = $(SKIP) -I $(AMFORTH) $(AMFORTH)/tests/tests.frt > build/tests.frt
 endif
 ## Run standard test suite, or single test file when TEST=<name> is set (QEMU only)
@@ -354,6 +372,12 @@ unused:
 	diff -U0 build/word-files - | \
 	egrep -v -e '^(@@|\+\+\+|---) '
 	@rm build/word-files
+
+# Transpiled core sources: core/src/<name>.tpf transpiles to core/words/<name>.s.
+# In load order: each may use the words of those before it, so they are
+# transpiled in one shell session in this order (make transpile,
+# make transpile-check) and loaded as a library in this order.
+TPF := hist
 
 # File system make rules, only for targets that set FS_ADDR (filesys.md section 5d)
 ifdef FS_ADDR

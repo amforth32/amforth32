@@ -33,6 +33,27 @@
 : task@ \# ( n -- a ) returns task block of task n
     task-block * task0 + ;
 
+\ Task numbers run over every hart's task blocks, one array: hart 0's 0 ..
+\ taskn-1, then TASKNH for each hart above 0 (multi-core.md). tasks is
+\ their count; a hart's first task is the head of its ring (its operator,
+\ or hart.serve) and cannot be loaded, warmed or unlinked.
+: tasks \# ( -- u-count ) all task blocks: hart 0's, then TASKNH a hart
+    symbol HARTN 1- symbol TASKNH * taskn + ;
+
+: task.hart \# ( n-task -- u-hart ) the hart task n belongs to
+    dup taskn u< if drop 0 exit then
+    taskn - symbol TASKNH / 1+ ;
+
+: hart.task0 \# ( u-hart -- n-task ) hart u's first task: the head of its ring
+    ?dup if 1- symbol TASKNH * taskn + else 0 then ;
+
+:~ task.first? \# ( n-task -- f-first ) is task n a hart's first task
+    dup task.hart hart.task0 = ;
+
+:~ task.chk \# ( n-task -- n-task ) ENTASK unless a task, not a hart's first
+    dup tasks u< 0= if symbol ENTASK throw then
+    dup task.first? if symbol ENTASK throw then ;
+
 : task.active? \# ( n -- f ) is task n active
     task@ task.next 0 <> ;
 
@@ -53,6 +74,7 @@
     r@ symbol USER_RP0 +  r@ symbol USER_RP + !
     r@ symbol USER_LP0 +  r@ symbol USER_LP + !
     task.ready            r@ symbol USER_STATUS + !
+    r@ udefer.init        \ its console: emit emit? key key? defaults
     rdrop ;
 
 :~ init-uvars \# ( n -- ) zero the user-index slots of task n
@@ -61,12 +83,14 @@
     drop ;
 
 : task.warm \# ( n -- ) reset task n
-    dup 1 taskn within not if symbol ENTASK throw then
+    task.chk
     \ make sure the task is not resetting itself while running
     dup task.active? if symbol ETACTV throw then
 
     \ configure the task
     dup init-task
+    \ a task other than the operator switches: its pause is mtpause
+    ['] mtpause over task@ symbol USER_PAUSE + !
     \ user variables (user / UVAR) start at 0
     dup init-uvars
     \ reset task state
@@ -78,13 +102,83 @@
     rdrop ;
 
 : task! \# ( xt n -- ) write task to slot n
-    dup 1 taskn within not if symbol ENTASK throw then
+    task.chk
     dup task.active? if symbol ETACTV throw then
     swap over task@ symbol USER_XT + ! 
     task.warm ;
 
 : task.warm-all \# ( -- ) reset all suspended tasks
-    taskn 1- 1 ?do i task.suspended? if i task.warm then loop ;
+    tasks 1 ?do
+        i task.first? 0= if
+            i task.suspended? if i task.warm then
+        then
+    loop ;
+
+\ +task and -task change the ring of the task's own hart. Another hart's
+\ ring is changed while that hart is stopped at its next pause (as -hart),
+\ then it goes on (as +hart) if it was stopped here: it does not walk its
+\ ring meanwhile. Not hart.call: a hart busy with a long job would answer
+\ only when the job ends (multi-core.md).
+{ .if HARTN > 1 }
+:~ hart.hold \# ( n-task -- u-hart f-held ) stop the task's hart, if another's
+    task.hart dup hart# = if false exit then
+    dup hart@ symbol HART_FORTH + @ 0= if symbol EUNSUP throw then
+    dup hart@ symbol HART_STOPPED + @ if false exit then
+    dup -hart true ;
+
+:~ hart.let \# ( u-hart f-held -- ) let it go on, if hart.hold stopped it
+    0= if drop exit then
+    dup +hart
+    \ till it has left its stop: a hart.hold at once after (-task's retry)
+    \ would see it still stopped and not hold it (a hart that sleeps when
+    \ idle is slower to leave)
+    hart.stop.ms 0 ?do
+        dup hart@ symbol HART_STOPPED + @ 0= if drop unloop exit then
+        1 ms
+    loop drop ;
+
+: hart.up \# ( u-hart -- a-up ) the user area of the task hart u runs now
+    dup hart# = if drop up@ else hart@ symbol HART_UP + @ then ;
+
+:~ task.running? \# ( n-task -- f-running ) is it the task its hart runs now
+    dup task@ swap task.hart hart.up = ;
+
+: hart.forth? \# ( u-hart -- f-forth ) does hart u run Forth (hart 0 always)
+    dup 0= if drop true exit then
+    hart@ symbol HART_FORTH + @ 0<> ;
+
+:~ task.vacant \# ( n-task -- ) a task doing nothing: vacant, suspended, warmed
+    ['] vacant over task@ symbol USER_XT + !
+    0 over task@ task.link !
+    task.warm ;
+
+\ warm runs init-user again while harts above 0 keep running (harts_init
+\ only at power-up): a hart that runs Forth keeps its live ring as it is
+:~ init-hart \# ( u-hart -- ) hart u's task blocks, unless it runs Forth
+    dup hart.forth? if drop exit then
+    hart.task0
+    ['] hart.serve over task@ symbol USER_XT + !
+    dup symbol TASKNH + swap 1+ ?do i task.vacant loop ;
+
+:~ init-harts \# ( -- ) the task blocks of every hart above 0
+    symbol TASKNH 0= if exit then \ no task blocks above hart 0
+    symbol HARTN 1 ?do i init-hart loop ;
+{ .else }
+:~ hart.hold \# ( n-task -- u-hart f-held ) one hart: nothing to stop
+    drop 0 false ;
+
+:~ hart.let \# ( u-hart f-held -- ) one hart: nothing to let go on
+    2drop ;
+
+:~ task.running? \# ( n-task -- f-running ) is it the running task
+    task@ up@ = ;
+
+: hart.forth? \# ( u-hart -- f-forth ) one hart: it runs Forth
+    drop true ;
+
+:~ init-harts \# ( -- ) one hart: no other task blocks
+    ;
+{ .endif }
 
 :~ init-user \# ( -- )
 
@@ -107,19 +201,23 @@
             0 i task@ task.link !
             i task.warm
         then 
-    loop ;
+    loop
+    init-harts ;
 
-\ activate the task by inserting it into the ring after TASK0
+:~ ring.head \# ( n-task -- a-head ) the first task of task n's hart: its ring's head
+    task.hart hart.task0 task@ ;
+
+\ activate the task by inserting it into its hart's ring, after the head
 : +task \# ( n -- ) make task n active
-    dup 1 taskn within not if symbol ENTASK throw then
+    task.chk
     dup task.active? if drop exit then
     dup task.failed? if symbol ETFAIL throw then
-    task@ >r
-    task0 task.link dup @ \ ( address link ) read TASK0 link (save the link field address)
-    r@ task.link ! \ ( address ) store it in curren task's link
-    r> swap ! ; \ insert task in TASK0 link 
+    dup hart.hold 2>r
+    dup ring.head task.link swap task@ >r \ ( link-addr ) of the head
+    dup @ r@ task.link !                  \ the task links to the head's next
+    r> swap !                             \ and the head to the task
+    2r> hart.let ;
 
-\ unlink task at taddr from the ring, returning next active task
 :~ suspend \# ( taddr -- taddr' ) unlink task from ring, returning next task
     >r r@ \ r@ = task address; follow the ring to find the task before r@
     begin
@@ -131,20 +229,29 @@
 
 \ deactivate the task by removing it from the ring
 : -task \# ( n -- ) make task n inactive (suspend)
-    dup 1 taskn within not if symbol ENTASK throw then
+    task.chk
     dup task.failed? if symbol ETFAIL throw then \ don't allow failed tasks
     dup task.active? not if drop exit then \ already suspended
-    task@ dup up@ = if symbol ETACTV throw then \ running task cannot unlink itself
-    suspend drop ;
+    \ not the task its hart runs now. Another hart that hart.hold stopped in
+    \ that task is let go and stopped again, in another task of its ring
+    \ (its first is always there). Not stopped here (this hart: the caller
+    \ itself; or a hart stopped by -hart in that task): ETACTV at once.
+    #100 0 do
+        dup hart.hold 2>r
+        dup task.running? 0= if task@ suspend drop 2r> hart.let unloop exit then
+        2r> dup 0= if hart.let symbol ETACTV throw then
+        hart.let pause
+    loop
+    symbol ETACTV throw ;
 
 : single \# ( -- ) disable task switching
-    ['] nop is pause ;
+    ['] nop to pause ;
 
 : multi \# ( -- ) enable task switching
-    ['] mtpause is pause ;
+    ['] mtpause to pause ;
 
 : task.ds \# ( n -- ) show datastack of task n (when dormant)
-    dup 0 taskn within not if symbol ENTASK throw then
+    dup tasks u< 0= if symbol ENTASK throw then
     dup task.active? if symbol ETACTV throw then
     task@ dup symbol USER_SP0 + swap symbol USER_SP + @     \# ( sp0 sp ) 
     over over - 2 rshift s" DS(" type dec. s" ): " type
@@ -152,7 +259,7 @@
     cr ;
 
 : task.rs \# ( n -- ) show return stack of task n (when dormant)
-    dup 0 taskn within not if symbol ENTASK throw then
+    dup tasks u< 0= if symbol ENTASK throw then
     dup task.active? if symbol ETACTV throw then
     task@ dup symbol USER_RP0 + swap symbol USER_RP + @     \# ( sp0 sp ) 
     over over - 2 rshift s" RS(" type dec. s" ): " type
@@ -160,7 +267,7 @@
     cr ;
 
 : task.bt \# ( n -- ) show backtrace of task n (when dormant)
-    dup 0 taskn within not if symbol ENTASK throw then
+    dup tasks u< 0= if symbol ENTASK throw then
     dup task.active? if symbol ETACTV throw then
     s" BT: " type
     task@ dup symbol USER_RP0 + swap dup symbol USER_RP + @ swap   \# ( sp0 sp up )
@@ -212,36 +319,66 @@
     loop
     drop ;
 
-: show.tasks \# ( -- ) show all tasks
-    \ need single or multi
-    ['] pause defer@ ['] nop = if
-        s" single"
-    else
-        s" multi"
-    then type cr
-    s" # UP...... ? LINK.... .DS .RS .LS NAME...." type cr
-    taskn 0 ?do
-        i .
-        i task@
-        dup hex.
-        dup task.next 0 <> if
-            [char] A emit
-        else
-            dup symbol USER_STATUS + @
-            case
-            task.ready   of [char] S emit endof
-            task.failed  of [char] F emit endof
-            [char] ? emit
-            endcase
-        then
-        space
-        dup symbol USER_LINK   + @ hex.
-        dup dup symbol USER_SP0 + swap symbol USER_SP + @ - 2 rshift 3 u.r space
-        dup dup symbol USER_RP0 + swap symbol USER_RP + @ - 2 rshift 3 u.r space
-        dup dup symbol USER_LP0 + swap symbol USER_LP + @ - 2 rshift 3 u.r space
-        symbol USER_XT + @ xt>string type
-        cr
-    loop ;
+\ --- show.tasks: every task, by hart, in words (multi-core.md) ---
+\ HARTN > 1: show.tasks is in core/src/harts.f, a block for each hart.
+
+\ show.tasks reads the task a hart runs once, at its hart line: the hart
+\ goes on switching while the rows are printed
+variable task.now \# ( -- a-now ) the running task's user area, for the rows
+:~ task.shown? \# ( n-task -- f-running ) the running task, as read for the rows
+    task@ task.now @ = ;
+
+:~ task.pad \# ( s-text u-width -- ) the string, then blanks to the width
+    over - 0 max >r type r> spaces ;
+
+:~ task.unstarted? \# ( n-task -- f-unstarted ) a hart's first task, no Forth there yet
+    \ (its saved SP stays 0 while it runs alone: a ring of one never saves it)
+    dup task.first? if task.hart hart.forth? 0= exit then
+    drop false ;
+
+\ the states as task.active? task.suspended? task.failed? name them; a
+\ suspended task holds its word (vacant or another): +task runs it
+:~ task.state \# ( n-task -- s-state ) running, active, suspended, failed, -
+    dup task.shown? if drop s" running" exit then
+    dup task.unstarted? if drop s" -" exit then
+    dup task.active? if drop s" active" exit then
+    task.failed? if s" failed" else s" suspended" then ;
+
+:~ task.switch \# ( n-task -- s-switch ) its pause: multi (mtpause) or single (nop)
+    dup task.unstarted? if drop s" -" exit then
+    task@ symbol USER_PAUSE + @ ['] nop = if s" single" else s" multi" then ;
+
+:~ task.depth \# ( a-task u-bottom u-saved -- n-cells ) cells on a stack, as saved
+    >r over + swap r> + @ - cell / ;
+
+\ a running task's pointers are in its hart's registers, not saved; a
+\ saved SP of 0: a block never set up (a hart's task before hart.start)
+:~ task.depths \# ( n-task -- ) its data and return stack depths, as last saved
+    dup task.shown? over task.unstarted? or
+    over task@ symbol USER_SP + @ 0= or if drop ."    -   -" exit then
+    task@
+    dup symbol USER_SP0 symbol USER_SP task.depth 4 u.r
+    symbol USER_RP0 symbol USER_RP task.depth 4 u.r ;
+
+:~ task.name \# ( n-task -- ) its word, - if none
+    task@ symbol USER_XT + @ ?dup if xt>string type else ." -" then ;
+
+: task.head \# ( -- ) the column heads of show.tasks
+    ."   task  state      switch  ds  rs  runs" cr ;
+
+: task.row \# ( n-task -- ) task n's line of show.tasks
+    dup 6 u.r 2 spaces
+    dup task.state #11 task.pad
+    dup task.switch 6 task.pad
+    dup task.depths 2 spaces
+    task.name cr ;
+
+{ .if HARTN == 1 }
+: show.tasks \# ( -- ) every task: state, switch, stack depths, its word
+    up@ task.now !
+    task.head
+    taskn 0 ?do i task.row loop ;
+{ .endif }
 
 { .if WANT_THROWTXT == YES }
 

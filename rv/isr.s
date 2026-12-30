@@ -10,13 +10,13 @@ faulthandler: 1: j 1b
 _trap_exception:
 	# Keep the extended path dormant until WARM has finished initializing
 	# the VM. A fault before then cannot safely enter THROW.
-	la t0, RAM_rv_fault_ready
+	HART_VAR t0, HART_FAULT_READY, RAM_rv_fault_ready
 	lw t1, 0(t0)
 	beqz t1, .Lrv_fault_spin
 
 	# Re-entry means the first fault handler or injected THROW faulted too.
 	# Keep the guard set on every spin/rejected path.
-	la t0, RAM_rv_fault_active
+	HART_VAR t0, HART_FAULT_ACTIVE, RAM_rv_fault_active
 	lw t1, 0(t0)
 	bnez t1, .Lrv_fault_spin
 	li t1, 1
@@ -32,15 +32,21 @@ _trap_exception:
 
 	# M-mode also covers Forth ISRs and trap code, so the nesting count is
 	# required to keep a fault from unwinding an ISR or nested trap context.
-	la t0, IN_ISRQ_ram
+	HART_VAR t0, HART_INISR, IN_ISRQ_ram
 	lw t0, 0(t0)
 	bnez t0, .Lrv_fault_spin
 
 	# A catch frame handles either task. Without one, only a background
 	# task can be abandoned: unhandled operator THROW returns to its caller.
+	# The operator is each hart's first task.
 	lw t0, USER_HANDLER(s6)
 	bnez t0, .Lrv_fault_context_ok
+.if HARTN > 1
+	HART_BLOCK t0
+	lw t0, HART_UP0(t0)
+.else
 	la t0, RAM_TASK0
+.endif
 	beq s6, t0, .Lrv_fault_spin
 .Lrv_fault_context_ok:
 	# Only data access and data alignment faults have a supported recovery
@@ -81,12 +87,14 @@ _trap_exception:
 
 # Runs after _trap_restore has restored the interrupted VM registers.
 fault_to_throw:
-	la t0, RAM_rv_fault_active
+	HART_VAR t0, HART_FAULT_ACTIVE, RAM_rv_fault_active
 	sw zero, 0(t0)
 	la s1, XT_THROW
 	j DO_EXECUTE
 
 # Cell-sized flags outside task user areas. Startup and WARM own their state.
+# With HARTN > 1 each hart has its own, in its hart block.
+.if HARTN == 1
 .section amramlo,"aw",%nobits
 .balign 4
 .set RAM_rv_fault_ready, .
@@ -95,16 +103,17 @@ fault_to_throw:
 .space 4
 .balign 4
 .section amforth,"ax"
+.endif
 
 NOCODE "(rv-faults-ready)", RVFAULTSREADY /* enable fault THROW path after WARM initialization */
-	la t0, RAM_rv_fault_ready
+	HART_VAR t0, HART_FAULT_READY, RAM_rv_fault_ready
 	li t1, 1
 	sw t1, 0(t0)
 	NEXT
 END RVFAULTSREADY
 
 NOCODE "(rv-faults-not-ready)", RVFAULTSNOTREADY /* gate fault handling during WARM initialization */
-	la t0, RAM_rv_fault_ready
+	HART_VAR t0, HART_FAULT_READY, RAM_rv_fault_ready
 	sw zero, 0(t0)
 	NEXT
 END RVFAULTSNOTREADY
@@ -193,6 +202,26 @@ isrstub:
 1:	slli t0, t0, 1                 # drop the interrupt bit
 	srli t0, t0, 1                 # t0 has the interrupt code
 
+.if HARTN > 1
+	# A hart above 0: its software interrupt is its wake (hart.wake),
+	# handled here, never in Forth: count it, clear it, park if asked
+	# (hart.park, the RAM routine hart_park). Hart 0's is as before.
+	li t1, 3                       # machine software interrupt
+	bne t0, t1, 3f
+	HART_BLOCK a0
+	la t1, RAM_lower_HARTS
+	beq a0, t1, 3f
+	lw t1, HART_WAKES(a0)
+	addi t1, t1, 1
+	sw t1, HART_WAKES(a0)
+	call hart_unwake               # keeps a0
+	lw t1, HART_PARK(a0)
+	beqz t1, _trap_return
+	la t1, hart_park
+	jalr t1                        # keeps a0
+	j _trap_return
+3:
+.endif
 	li t1, MCAUSE_MEI
 	bne t0, t1, 2f
 
@@ -213,7 +242,7 @@ isrstub:
 	lw t2, 0(t1)                   #
 	beqz t2, _trap_return          # if zero (currently) just exit cleanly 
 
-	la t0, IN_ISRQ_ram             # one more Forth handler running
+	HART_VAR t0, HART_INISR, IN_ISRQ_ram  # one more Forth handler running
 	lw t1, 0(t0)
 	addi t1, t1, 1
 	sw t1, 0(t0)

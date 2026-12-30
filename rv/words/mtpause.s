@@ -50,7 +50,7 @@ NOCODE "trace.save", TRACE_SAVE /* ( n -- ) save return stack snapshot with thro
     csrrci  t6, mstatus, 0x8            # save mstatus and clear MIE for atomic snapshot
 
     # Select task vs. ISR return stack based on in-isr? nesting count.
-    la      t0, IN_ISRQ_ram
+    HART_VAR t0, HART_INISR, IN_ISRQ_ram
     lw      t0, 0(t0)
     bnez    t0, .Ltrace_isr
 
@@ -145,9 +145,28 @@ NOCODE "mtpause", MTPAUSE
     /* No task switch inside an interrupt handler: in-isr? counts the
        Forth handlers that are running (+1 in isrstub, -1 in (exiti)) */
 
-    la      t0, IN_ISRQ_ram
+    HART_VAR t0, HART_INISR, IN_ISRQ_ram
     lw      t1, 0(t0)
     bnez    t1, MTPAUSE_done
+
+.if HARTN > 1
+    /* -hart: this hart stops here, at a pause, until +hart; in whichever
+       task of its ring gets here first, the others being at their own
+       pauses. Not HART_PARKED: that says "in RAM, for a flash write", and
+       this loop is not. Interrupts stay on, so hart.park still parks it. */
+    csrr    t0, mscratch
+    sw      s6, HART_UP(t0)     /* the task here: -task, show.tasks */
+    lw      t1, HART_STOP(t0)
+    beqz    t1, MTPAUSE_go
+    fence   rw, rw
+    li      t1, -1
+    sw      t1, HART_STOPPED(t0)
+1:  lw      t1, HART_STOP(t0)
+    bnez    t1, 1b
+    fence   rw, rw
+    sw      zero, HART_STOPPED(t0)
+MTPAUSE_go:
+.endif
 
     lw      t0, USER_LINK(s6)
     beq     t0, s6, MTPAUSE_done /* sole task in ring, no switch */
@@ -161,6 +180,10 @@ NOCODE "mtpause", MTPAUSE
 
     /* Switch to next task */
     mv      s6, t0
+.if HARTN > 1
+    HART_BLOCK t0
+    sw      s6, HART_UP(t0)     /* the task it runs now (show.tasks) */
+.endif
 
     /* Load incoming state */
     lw      s4, USER_SP(s6)

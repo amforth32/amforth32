@@ -1,6 +1,6 @@
 
 COLON "appl-turnkey", APPLTURNKEY
-.if TARGET_MPS2==1
+.if TARGET_MPS2==1 || TARGET_AN521==1
   .word XT_DOLITERAL, UART0, XT_UART_INIT
 .endif
 

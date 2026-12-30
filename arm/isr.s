@@ -20,7 +20,7 @@ faulthandler:
        always point here. COLD starts RAM_arm_fault_ready at zero and
        WARM sets it only after VM initialization. Until then, take the
        early-boot spin path without touching Forth task state. */
-    ldr     r0, =RAM_arm_fault_ready
+    HART_VAR r0, r1, HART_FAULT_READY, RAM_arm_fault_ready
     ldr     r1, [r0]
     cmp     r1, #1
     bne     .Lspin_fault
@@ -28,7 +28,7 @@ faulthandler:
     /* Set the one-shot guard before inspecting the exception context.
        A nested fault before fault_to_throw clears the guard must not try to
        inject a second THROW. Leave it set on every rejected path. */
-    ldr     r0, =RAM_arm_fault_active
+    HART_VAR r0, r1, HART_FAULT_ACTIVE, RAM_arm_fault_active
     ldr     r1, [r0]
     cmp     r1, #0
     bne     .Lspin_fault
@@ -50,7 +50,7 @@ faulthandler:
     /* A fault while a Forth ISR is running cannot use the interrupted
        task's catch frame: isrstub has isolated USER_HANDLER and the ISR
        owns the live Forth context. Keep all such faults on the spin path. */
-    ldr     r0, =IN_ISRQ_ram
+    HART_VAR r0, r1, HART_INISR, IN_ISRQ_ram
     ldr     r0, [r0]
     cmp     r0, #0
     bne     .Lspin_fault
@@ -58,11 +58,12 @@ faulthandler:
     /* A catch frame can recover either the operator or a background task.
        Without one, only a background task can be abandoned: THROW marks it
        failed and switches to the next task. An unhandled operator THROW
-       returns to its caller and would resume the faulting instruction. */
+       returns to its caller and would resume the faulting instruction.
+       The operator is each hart's first task. */
     ldr     r0, [UP, #USER_HANDLER]
     cmp     r0, #0
     bne     .Lfault_allowed
-    ldr     r0, =RAM_TASK0
+    HART_OPERATOR r0, r1
     cmp     UP, r0
     beq     .Lspin_fault
 .Lfault_allowed:
@@ -144,13 +145,15 @@ faulthandler:
 .if CORTEXM == YES
     .thumb_func
 fault_to_throw:
-    ldr     r0, =RAM_arm_fault_active
+    HART_VAR r0, r2, HART_FAULT_ACTIVE, RAM_arm_fault_active
     movs    r1, #0
     str     r1, [r0]
     ldr     FW, =XT_THROW
     b       DO_EXECUTE
 
-    /* Cell-sized flags outside task user areas. */
+    /* Cell-sized flags outside task user areas. With HARTN > 1 each
+       hart has its own, in its hart block. */
+.if HARTN == 1
     .section amramlo,"aw",%nobits
     .balign 4
     .set RAM_arm_fault_active, .
@@ -159,16 +162,17 @@ fault_to_throw:
     .space 4
     .balign 4
     .section amforth,"ax"
+.endif
 
 NOCODE "(arm-faults-ready)", ARMFAULTSREADY /* mark fault handler ready after WARM initialization */
-    ldr     r0, =RAM_arm_fault_ready
+    HART_VAR r0, r2, HART_FAULT_READY, RAM_arm_fault_ready
     movs    r1, #1
     str     r1, [r0]
     NEXT
 END ARMFAULTSREADY
 
 NOCODE "(arm-faults-not-ready)", ARMFAULTSNOTREADY /* gate fault handler during WARM initialization */
-    ldr     r0, =RAM_arm_fault_ready
+    HART_VAR r0, r2, HART_FAULT_READY, RAM_arm_fault_ready
     movs    r1, #0
     str     r1, [r0]
     NEXT
@@ -195,6 +199,30 @@ isrstub:
 
     /* get the handler from the forth vector table */
     mrs     r0, ipsr
+.if HARTN > 1
+.ifdef HART_WAKE_IRQ
+    /* A hart above 0: its wake interrupt (hart.wake) is handled here,
+       never in Forth: count it, clear it, park if asked (hart.park, the
+       RAM routine hart_park). Hart 0 does not enable it. */
+    cmp     r0, #16 + HART_WAKE_IRQ
+    bne     1f
+    HART_BLOCK r1, r2
+    ldr     r2, =RAM_lower_HARTS
+    cmp     r1, r2
+    beq     1f
+    mov     r0, r1                  @ r0 = its block
+    ldr     r1, [r0, #HART_WAKES]
+    adds    r1, r1, #1
+    str     r1, [r0, #HART_WAKES]
+    bl      hart_unwake             @ keeps r0
+    ldr     r1, [r0, #HART_PARK]
+    cbz     r1, 2f
+    ldr     r1, =hart_park
+    blx     r1                      @ keeps r0
+2:  b       stub_exit
+1:
+.endif
+.endif
     ldr     r1, =RAM_lower_ram_vector
     ldr     FW, [r1, r0, lsl #2]    @ FW = XT for this exception
     cmp     FW, #0                  @ null — no handler?
@@ -223,7 +251,7 @@ isrstub:
 .endif
     msr PSP, r0
 
-    ldr     r1, =IN_ISRQ_ram        @ increment in-isr?
+    HART_VAR r1, r2, HART_INISR, IN_ISRQ_ram  @ increment in-isr?
     ldr     r0, [r1]
     add     r0, #1
     str     r0, [r1]
@@ -234,4 +262,7 @@ isrstub:
 
 stub_exit:
     pop     {r4-r11, pc}
+.if HARTN > 1
+.ltorg
+.endif
 .endif

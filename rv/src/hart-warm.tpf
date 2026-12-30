@@ -1,0 +1,21 @@
+\ SPDX-License-Identifier: GPL-3.0-only
+\ hart-warm.tpf: a hart above 0 starts Forth (multi-core.md stage 5), RISC-V.
+\ Built with HARTN > 1: transpiled to rv/words/hart-warm.s, included by
+\ rv/arch_prims.inc. Transpile it after core/src/hart.tpf, in the same
+\ session, on a HARTN > 1 image with empty RAM (snag 84). arm/src/hart-warm.tpf
+\ is the Arm one: only the faults word differs.
+\ hart_forth (rv/hart.s) sets the VM registers and a fresh user area, then
+\ runs hart.warm. The dictionary, pvalues and flash are hart 0's: none of
+\ that here. emit emit? key key? are user defers: their defaults go into
+\ this hart's own slots (udefer.init). A job here may print only through an
+\ emit it sets itself, under a lock it shares with the operator; key stays
+\ the operator's.
+
+: hart.warm \# ( -- ) a hart above 0: its own warm, then hart.serve
+    #10 base !
+    up@ udefer.init
+    ['] mtpause up@ symbol USER_PAUSE + ! \ its pause: mtpause, it switches
+    \ its xt, for show.tasks: hart_forth zeroed the user area
+    ['] hart.serve up@ symbol USER_XT + !
+    up@ symbol USER_LP0 + up@ symbol USER_LP + !
+    (rv-faults-ready) +int hart.serve ;

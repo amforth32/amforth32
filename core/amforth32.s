@@ -10,7 +10,27 @@
 RAMALLOT ram_vector, ram_vector_size, pad
 RAMALLOT ISR_stack, isr_stack_size, pad
 
-# DO_TASK allocates RAM for task number i
+# Hart blocks (fields in core/config.inc): HARTS holds one per hart,
+# hart h's at HARTS + h * hart_size, found by HART_BLOCK.
+
+# Harts 1 to HARTN-1: their ISR stacks and C stacks, one after another
+# (hart h's top at the base + h * size), and the hart blocks; below TASK0:
+# rv/isr.s needs every task's return stack above its hart's ISR stack. A C
+# stack top goes into HART_SP_TOP rounded down to 16 (stage 5); a .balign
+# here would hide the distances from the assembler's checks. Hart 0 keeps
+# ISR_stack and the C stack (.stack in the linker script).
+.if HARTN < 2 && TASKNH > 0
+.error "TASKNH tasks need HARTN 2 or more"
+.endif
+.if HARTN > 1
+RAMALLOT ISRH_stack , (HARTN - 1) * isr_stack_size , pad
+RAMALLOT CSTACKH    , (HARTN - 1) * __stack_size   , pad
+RAMALLOT HARTS      , HARTN * hart_size            , pad
+.endif
+
+# DO_TASK allocates RAM for task number i. One array for all harts:
+# tasks 0 to TASKN-1 are hart 0's, then TASKNH for each hart h above 0,
+# from TASKN + (h-1) * TASKNH (task@ and task# span them all).
 .macro DO_TASK i
     .section amramlo
     .set RAM_TASK\i\() , . /* TASK area start  */
@@ -28,7 +48,7 @@ RAMALLOT ISR_stack, isr_stack_size, pad
 
 .altmacro
 .set i, 0
-.rept TASKN 
+.rept TASKN + (HARTN - 1) * TASKNH
     DO_TASK %i
     .set i, i+1
 .endr

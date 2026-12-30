@@ -133,3 +133,22 @@ PFA_NOP:
     la s1, XT_THROW        /* move XT to W reg      */
     j DO_EXECUTE           /* execute via ITC VM    */
 .endm
+
+# HART_BLOCK reg: this hart's block (core/amforth32.s: in HARTS) into
+# reg. mscratch holds it, written once when the hart starts. Only for
+# HARTN > 1: with one hart there are no hart blocks.
+.macro HART_BLOCK reg
+    csrr \reg, mscratch
+.endm
+
+# HART_VAR reg, field, global: the address of a per-hart variable into
+# reg: the field of this hart's block with HARTN > 1, else the one global
+# (the code and bytes of a one-hart build stay as they were).
+.macro HART_VAR reg, field, global
+.if HARTN > 1
+    HART_BLOCK \reg
+    addi \reg, \reg, \field
+.else
+    la \reg, \global
+.endif
+.endm

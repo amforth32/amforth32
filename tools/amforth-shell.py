@@ -208,7 +208,7 @@
 #       environment variable.
 #
 #   #transpile <filename>
-#       Transpile a Forth source file (.f, .frt, .fr, .fs, or .fth), or
+#       Transpile a Forth source file (.f, .frt, .fr, .fs, .fth, or .tpf), or
 #       pass an assembler target file (.s or .S) from a words directory
 #       to transpile the source named by its provenance header.  A ~/ prefix
 #       on the filename path is relative to the AmForth root; other relative
@@ -960,7 +960,7 @@ additional definitions (e.g. register names)
         if not self._filedirs and not self._word_files:
             self._update_files()
         ext = os.path.splitext(filename)[1]
-        source_extensions = (".f", ".frt", ".fr", ".fs", ".fth")
+        source_extensions = (".f", ".frt", ".fr", ".fs", ".fth", ".tpf")
         target_path = None
         if not ext and os.path.basename(filename) == filename:
             stem = filename

@@ -23,8 +23,12 @@ s" TESTS STARTING" type cr
 #include "tests/tpile.fr"
 #include "tests/debugger.fr"
 #include "tests/xdefer.fr"
+#include "tests/udefer.fr"
+#include "tests/hist.fr"
+#include "lib/task-trace.frt"
+#include "tests/task-trace.fr"
 
-#if defined(TARGET_MPS2) && !defined(IRQ_HAMMER)
+#if ( defined(TARGET_MPS2) || defined(TARGET_AN521) ) && !defined(IRQ_HAMMER)
 #include "tests/fault.fr"
 #endif
 
@@ -32,16 +36,20 @@ s" TESTS STARTING" type cr
 #include "tests/fault.fr"
 #endif
 
-#if ( defined(TARGET_MPS2) || defined(TARGET_RVQEMU) ) && !defined(IRQ_HAMMER)
+#if ( defined(TARGET_MPS2) || defined(TARGET_AN521) || defined(TARGET_RVQEMU) ) && !defined(IRQ_HAMMER)
 #include "tests/interrupts.fr"
 #endif
 
-#if defined(TARGET_MPS2) && !defined(IRQ_HAMMER)
+#if ( defined(TARGET_MPS2) || defined(TARGET_AN521) ) && !defined(IRQ_HAMMER)
 #include "tests/interrupts-arm-nested.fr"
 #endif
 
 #if defined(TARGET_RVQEMU) && !defined(IRQ_HAMMER)
 #include "tests/interrupts-rv-nested.fr"
+#endif
+
+#if ( defined(TARGET_RVQEMU) || defined(TARGET_AN521) ) && defined(HARTN) && HARTN > 1 && !defined(IRQ_HAMMER)
+#include "tests/hart.fr"
 #endif
 
 \ Do not remove as required by awk processing script

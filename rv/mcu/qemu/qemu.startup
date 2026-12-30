@@ -42,16 +42,40 @@
 
 .section .init
 _start:
+.if HARTN > 1
+	# Only hart 0 starts AmForth. A hart below HARTN waits for HART_GO
+	# in its block (its entry, rv/hart.s), then starts at hart_entry,
+	# which goes there; any other hart QEMU runs (-smp above HARTN)
+	# waits for ever.
+	csrr t0, mhartid
+	beqz t0, 3f
+	li t1, HARTN
+	bgeu t0, t1, 2f
+	li t1, hart_size
+	mul t1, t0, t1
+	la a0, RAM_lower_HARTS
+	add a0, a0, t1
+1:	lw t1, HART_GO(a0)
+	beqz t1, 1b
+	fence rw, rw
+	j hart_entry
+2:	wfi
+	j 2b
+3:
+.endif
 	la gp, __global_pointer$
 	la sp, _eusrstack
 
 	la s11, isr_stack_top
 
 	# Faults stay on the spin path until WARM opens the VM-ready gate.
+	# (HARTN > 1: harts_init below clears each hart's flags.)
+.if HARTN == 1
 	la t0, RAM_rv_fault_ready
 	sw zero, 0(t0)
 	la t0, RAM_rv_fault_active
 	sw zero, 0(t0)
+.endif
 
 	la t0, RAM_lower_ram_vector    # clear the trap! table
 	la t1, RAM_upper_ram_vector
@@ -59,8 +83,10 @@ _start:
 	addi t0, t0, cellsize
 	bltu t0, t1, 1b
 
+.if HARTN == 1
 	la t0, IN_ISRQ_ram             # not in any isr
 	sw zero, 0(t0)
+.endif
 
 	li t0, PLIC_THRESHOLD          # let any enabled PLIC source through
 	sw zero, 0(t0)
@@ -76,6 +102,27 @@ _start:
 	csrw mtvec, t0
 .endif
 
+.if HARTN > 1
+	la t0, FSH_lower_res           # the RAM-resident code (amres:
+	la t1, FSH_upper_res           # hart_park) to its place in RAM
+	la t2, RAM_lower_res
+5:	bgeu t0, t1, 6f
+	lw t3, 0(t0)
+	sw t3, 0(t2)
+	addi t0, t0, cellsize
+	addi t2, t2, cellsize
+	j 5b
+6:	fence.i
+	call harts_init                # every hart block; mscratch (rv/hart.s)
+	fence rw, rw                   # the blocks before any HART_GO
+	la t0, RAM_lower_HARTS + hart_size
+	la t1, hart_idle               # hart 1 and up: start, at hart_idle
+	li t2, HARTN - 1               # (rv/hart.s)
+4:	sw t1, HART_GO(t0)
+	addi t0, t0, hart_size
+	addi t2, t2, -1
+	bnez t2, 4b
+.endif
 	csrsi mstatus, 0x8             # global enable, as on the 307
 
 	j PFA_COLD
