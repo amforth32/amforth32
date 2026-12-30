@@ -22,7 +22,7 @@ USBSHELL=python3 $(AMFORTH)/tools/usbshell.py
 
 # Default target to build
 TARGET ?= 307
-TARGETS = 307 305 203 
+TARGETS = 307 305
 
 CHIPSET=$(TARGET)
 MCU_LD := ./$(TARGET).ld
