@@ -295,7 +295,7 @@ T{ s" END" 4 tp.tok= -> true }T
 T{ ' tpx defer@ -> ' dup }T
 
 \ xdefer, default by symbol: a word not defined yet ("tpy" = 74 70 79)
-T{ s" symbol XT_LATER xdefer tpy" tp.capture -> 0 }T
+T{ s" <<$ XT_LATER xdefer tpy" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
 T{ s" WF747079" 0 tp.tok= -> true }T
 T{ ' tpy 1 tp.xt= -> true }T
@@ -365,26 +365,30 @@ T{ s" $FF" 6 tp.tok= -> true }T
 T{ s" : tpafter ;" tp.capture -> 0 }T
 T{ tpile.data? @ -> false }T
 
-TESTING transpiler symbol word and XT compilation hooks
+TESTING transpiler <<$ word, symbol alias, and XT compilation hooks
 
-\ symbol in compile mode emits X<DOLITERAL> ^SYM and compiles ETPSYM throw
-T{ s" : tpsym symbol MY_SYM ;" tp.capture -> 0 }T
+\ Both <<$ and its backward-compatibility alias symbol are immediate words
+T{ s" <<$" find-xt nip -> 1 }T
+T{ s" symbol" find-xt nip -> 1 }T
+
+\ <<$ in compile mode emits X<DOLITERAL> ^SYM and compiles ETPSYM throw
+T{ s" : tpsym <<$ MY_SYM ;" tp.capture -> 0 }T
 T{ tp.count -> 7 }T
 T{ s" (literal)" tp.noxt 3 tp.xt= -> true }T
 T{ s" ^MY_SYM" 4 tp.tok= -> true }T
 T{ s" (exit)" tp.noxt 5 tp.xt= -> true }T
 T{ s" END" 6 tp.tok= -> true }T
-\ Running a word compiled with symbol throws ETPSYM (-1000)
+\ Running a word compiled with <<$ throws ETPSYM (-1000)
 T{ ' tpsym catch -> -1000 }T
 
-\ symbol compiled while tpile is OFF must not disturb cfg-order
+\ <<$ compiled while tpile is OFF must not disturb cfg-order
 : tp.check-symoff ( -- ior len ord-ok exc )
     ['] cfg-order defer@ tp.saved-ord !
-    s" : tpsymoff symbol FOO ;" tp.cap-off
+    s" : tpsymoff <<$ FOO ;" tp.cap-off
     tp.len @  ['] cfg-order defer@ tp.saved-ord @ =  s" tpsymoff" find-xt drop catch ;
 T{ tp.check-symoff -> 0 0 true -1000 }T
 
-\ symbol interpreted while tpile is OFF: no value is right, so the defining
+\ <<$ interpreted while tpile is OFF: no value is right, so the defining
 \ words that store one (constant, value, nvariable) throw ETPSYM and clear
 \ the flag; xdefer alone takes 0 (unset), as defer. (, does not check: it
 \ reaches tpile.lit only in DATA mode, while transpiling.)
@@ -392,17 +396,17 @@ T{ tp.check-symoff -> 0 0 true -1000 }T
 \ like tp.cap-off, but after a throw only the ior (catch keeps evaluate's two
 \ input cells)
 : tp.off-ior ( addr u -- ior )  tp.cap-off dup if nip nip then ;
-T{ s" symbol SYM_C constant tpoffc" tp.off-ior -> -1000 }T
+T{ s" <<$ SYM_C constant tpoffc" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
-T{ s" symbol SYM_C constant~ tpoffnc" tp.off-ior -> -1000 }T
+T{ s" <<$ SYM_C constant~ tpoffnc" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
-T{ s" symbol SYM_C value tpoffv" tp.off-ior -> -1000 }T
+T{ s" <<$ SYM_C value tpoffv" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
-T{ s" symbol SYM_C value~ tpoffnv" tp.off-ior -> -1000 }T
+T{ s" <<$ SYM_C value~ tpoffnv" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
-T{ s" symbol SYM_C nvariable tpoffn" tp.off-ior -> -1000 }T
+T{ s" <<$ SYM_C nvariable tpoffn" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
-T{ s" symbol SYM_C nvariable~ tpoffnn" tp.off-ior -> -1000 }T
+T{ s" <<$ SYM_C nvariable~ tpoffnn" tp.off-ior -> -1000 }T
 T{ tp.symflag -> false }T
 T{ s" 5 constant tpoffk" tp.off-ior -> 0 }T
 T{ tpoffk -> 5 }T
@@ -413,43 +417,68 @@ T{ s" tpoffv" find-xt -> 0 }T
 T{ s" tpoffnv" find-xt -> 0 }T
 T{ s" tpoffn" find-xt -> 0 }T
 T{ s" tpoffnn" find-xt -> 0 }T
-T{ s" symbol XT_LATER xdefer tpoffx" tp.off-ior -> 0 }T
+T{ s" <<$ XT_LATER xdefer tpoffx" tp.off-ior -> 0 }T
 T{ ' tpoffx defer@ -> 0 }T
 T{ tp.symflag -> false }T
 
-\ symbol in interpret mode consumed by constant, value, comma, and c,
-T{ s" symbol SYM_C constant tpcsym" tp.capture -> 0 }T
+\ <<$ in interpret mode consumed by constant, value, comma, and c,
+T{ s" <<$ SYM_C constant tpcsym" tp.capture -> 0 }T
 T{ s" ^SYM_C" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 T{ tpcsym -> 0 }T
 
-T{ s" symbol SYM_C constant~ tpncsym" tp.capture -> 0 }T
+T{ s" <<$ SYM_C constant~ tpncsym" tp.capture -> 0 }T
 T{ s" ^SYM_C" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 T{ tpncsym -> 0 }T
 
-T{ s" symbol SYM_V value tpusym" tp.capture -> 0 }T
+T{ s" <<$ SYM_V value tpusym" tp.capture -> 0 }T
 T{ s" ^SYM_V" 3 tp.tok= -> true }T
 T{ tpusym -> 0 }T
 
-T{ s" symbol SYM_V value~ tpnusym" tp.capture -> 0 }T
+T{ s" <<$ SYM_V value~ tpnusym" tp.capture -> 0 }T
 T{ s" ^SYM_V" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 T{ tpnusym -> 0 }T
 
-T{ s" symbol SYM_N nvariable tpnvsym" tp.capture -> 0 }T
+T{ s" <<$ SYM_N nvariable tpnvsym" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
 T{ s" ^SYM_N" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 
-T{ s" symbol SYM_N nvariable~ tpnonvsym" tp.capture -> 0 }T
+T{ s" <<$ SYM_N nvariable~ tpnonvsym" tp.capture -> 0 }T
 T{ tp.count -> 5 }T
 T{ s" ^SYM_N" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 
-T{ s" create tpdsym symbol W_SYM , symbol B_SYM c," tp.capture -> 0 }T
+T{ s" create tpdsym <<$ W_SYM , <<$ B_SYM c," tp.capture -> 0 }T
 T{ s" ^W_SYM" 3 tp.tok= -> true }T
 T{ s" `B_SYM" 4 tp.tok= -> true }T
+
+\ Backward-compatibility alias `symbol` behaves identically to `<<$`
+T{ s" : tpsym-a symbol MY_SYM ;" tp.capture -> 0 }T
+T{ tp.count -> 7 }T
+T{ s" (literal)" tp.noxt 3 tp.xt= -> true }T
+T{ s" ^MY_SYM" 4 tp.tok= -> true }T
+T{ s" (exit)" tp.noxt 5 tp.xt= -> true }T
+T{ s" END" 6 tp.tok= -> true }T
+T{ ' tpsym-a catch -> -1000 }T
+
+T{ s" symbol SYM_A constant tpc-a" tp.capture -> 0 }T
+T{ s" ^SYM_A" 3 tp.tok= -> true }T
+T{ tpc-a -> 0 }T
+
+T{ s" symbol XT_LATER xdefer tpx-a" tp.capture -> 0 }T
+T{ s" ^XT_LATER" 3 tp.tok= -> true }T
+T{ ' tpx-a defer@ -> 0 }T
+
+T{ s" create tpd-a symbol W_SYM , symbol B_SYM c," tp.capture -> 0 }T
+T{ s" ^W_SYM" 3 tp.tok= -> true }T
+T{ s" `B_SYM" 4 tp.tok= -> true }T
+
+T{ s" symbol SYM_A constant tpoff-a" tp.off-ior -> -1000 }T
+T{ tp.symflag -> false }T
+T{ s" tpoff-a" find-xt -> 0 }T
 
 \ XT hooks: ['], to, is, recurse, [compile], compile,
 T{ s" : tpxt ['] dup to tpu ['] drop is tpf recurse ;" tp.capture -> 0 }T

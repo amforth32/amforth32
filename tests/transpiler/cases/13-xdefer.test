@@ -8,7 +8,7 @@ core word, or by symbol for a word defined later; defer for comparison.
 
 ' xd-word xdefer xd-own
 ' dup xdefer xd-core
-symbol XT_TEST_LATER xdefer xd-later
+<<$ XT_TEST_LATER xdefer xd-later
 defer xd-none
 
 === Expected ===
@@ -31,7 +31,7 @@ END XDMINUSOWN
 DEFER "xd-core", XDMINUSCORE, XT_DUP
 END XDMINUSCORE
 # ================================================================================
-# symbol XT_TEST_LATER xdefer xd-later
+# <<$ XT_TEST_LATER xdefer xd-later
 # ================================================================================
 DEFER "xd-later", XDMINUSLATER, XT_TEST_LATER
 END XDMINUSLATER

@@ -1,12 +1,15 @@
 === Description ===
-Assembler symbol injection (symbol, symbol ... execute folding) and XT
-compilation hooks (['], to, is, [compile], compile,).
+Assembler symbol injection (<<$, <<$ ... execute folding, and the symbol
+backward-compatibility alias) and XT compilation hooks (['], to, is,
+[compile], compile,).
 
 === Input ===
 10 value target-val
 defer target-def
 
 : sym-and-xt
+    <<$ TEST_SYM +
+    <<$ XT_LBRACKET execute
     symbol TEST_SYM +
     symbol XT_LBRACKET execute
     ['] dup execute
@@ -33,6 +36,10 @@ END TARGETMINUSDEF
 # : sym-and-xt
 # ================================================================================
 COLON "sym-and-xt", SYMMINUSANDMINUSXT
+    # <<$ TEST_SYM +
+    .word XT_DOLITERAL, TEST_SYM, XT_PLUS
+    # <<$ XT_LBRACKET execute
+    .word XT_LBRACKET
     # symbol TEST_SYM +
     .word XT_DOLITERAL, TEST_SYM, XT_PLUS
     # symbol XT_LBRACKET execute
