@@ -378,6 +378,17 @@ T{ s" $5A" 4 tp.tok= -> true }T
 T{ s" S4142" 5 tp.tok= -> true }T
 T{ s" $FF" 6 tp.tok= -> true }T
 
+\ Noname DATA mode via create~ ("tpnod" = 74 70 6E 6F 64) -- transpiles to NODATA (Wd)
+T{ s" create~ tpnod $1234 , $5a c," tp.capture -> 0 }T
+T{ tpile.data? @ -> true }T
+T{ tp.count -> 5 }T
+T{ s" Wd74706E6F64" 0 tp.tok= -> true }T
+T{ ' tpnod 1 tp.xt= -> true }T
+T{ s" #1234" 3 tp.tok= -> true }T
+T{ s" $5A" 4 tp.tok= -> true }T
+T{ tpnod @ -> $1234 }T
+T{ tpnod cell+ c@ -> $5a }T
+
 \ compile, in DATA mode emits only X<xt> (no duplicate #<hex>) and keeps tpile.data? true
 \ ("tpdxt" = 74 70 64 78 74)
 T{ s" create tpdxt ' dup compile, $12 , ' + compile," tp.capture -> 0 }T

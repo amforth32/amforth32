@@ -87,6 +87,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
             flag.var   of ." Wv" endof
             flag.con   of ." Wc" endof
             flag.value of ." Wl" endof
+            flag.code  of ." Wd" endof
             ." W?"
         endcase
     else

@@ -1,6 +1,7 @@
 === Description ===
-DATA tables via create: word (,), byte (c,), string (s,), symbol injection
-in word and byte positions, directive switching mid-line, and tpile.end.
+DATA and NODATA tables via create / create~: word (,), byte (c,), string (s,),
+symbol injection in word and byte positions, directive switching mid-line, and
+tpile.end.
 
 === Input ===
 create my-table
@@ -11,8 +12,12 @@ create my-table
     $ff c,
     tpile.end
 
+create~ my-nodata
+    $42 , $07 c,
+    tpile.end
+
 : use-table
-    my-table @ ;
+    my-table @ my-nodata @ + ;
 
 === Expected ===
 # ================================================================================
@@ -35,9 +40,19 @@ DATA "my-table", MYMINUSTABLE
 END MYMINUSTABLE
 
 # ================================================================================
+# create~ my-nodata
+# ================================================================================
+NODATA "my-nodata", MYMINUSNODATA
+    # $42 , $07 c,
+    .word 0x42
+    .byte 0x7
+    # tpile.end
+END MYMINUSNODATA
+
+# ================================================================================
 # : use-table
 # ================================================================================
 COLON "use-table", USEMINUSTABLE
-    # my-table @ ;
-    .word XT_MYMINUSTABLE, XT_FETCH, XT_EXIT
+    # my-table @ my-nodata @ + ;
+    .word XT_MYMINUSTABLE, XT_FETCH, XT_MYMINUSNODATA, XT_FETCH, XT_PLUS, XT_EXIT
 END USEMINUSTABLE

@@ -153,7 +153,7 @@ headerless/no-wordlist (`NO*`) words instead of `:noname`.
 | `defer foo` | `DEFER "foo", FOO, 0` | Unbound defer (default `0`) |
 | `' bar xdefer foo` / `<<$ XT_BAR xdefer foo` | `DEFER "foo", FOO, XT_BAR` | Defer with default XT (defined earlier, core, or forward symbol) |
 | `<idx> user foo` | `UVAR "foo", FOO, <idx>` | User-area variable at decimal index `<idx>` |
-| `create foo ... tpile.end` | `DATA "foo", FOO` | Table data: `,` -> `.word`, `c,` -> `.byte`, `s,` -> `CSTRING`; close with `tpile.end` |
+| `create foo ... tpile.end` / `create~` | `DATA` / `NODATA` | Table data: `,` -> `.word`, `c,` -> `.byte`, `s,` -> `CSTRING`; close with `tpile.end` |
 
 ### Assembler symbols (`<<$` and `symbol`)
 

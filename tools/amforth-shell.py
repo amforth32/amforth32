@@ -1902,6 +1902,8 @@ additional definitions (e.g. register names)
                         print(f'DEFER "{gas_name}"', end="")
                     case 'D':
                         print(f'DATA "{gas_name}"', end="")
+                    case 'd':
+                        print(f'NODATA "{gas_name}"', end="")
                     case _:
                         msg = f'Unrecognized word type {type}, word "{name}"'
                         self.progress_callback("Error", None,  msg)
