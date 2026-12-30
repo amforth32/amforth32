@@ -378,6 +378,20 @@ T{ s" $5A" 4 tp.tok= -> true }T
 T{ s" S4142" 5 tp.tok= -> true }T
 T{ s" $FF" 6 tp.tok= -> true }T
 
+\ compile, in DATA mode emits only X<xt> (no duplicate #<hex>) and keeps tpile.data? true
+\ ("tpdxt" = 74 70 64 78 74)
+T{ s" create tpdxt ' dup compile, $12 , ' + compile," tp.capture -> 0 }T
+T{ tpile.data? @ -> true }T
+T{ tp.count -> 6 }T
+T{ s" WD7470647874" 0 tp.tok= -> true }T
+T{ ' tpdxt 1 tp.xt= -> true }T
+T{ ' dup 3 tp.xt= -> true }T
+T{ s" #12" 4 tp.tok= -> true }T
+T{ ' + 5 tp.xt= -> true }T
+T{ tpdxt @ -> ' dup }T
+T{ tpdxt cell+ @ -> $12 }T
+T{ tpdxt 2 cells + @ -> ' + }T
+
 \ Starting a new word clears tpile.data?
 T{ s" : tpafter ;" tp.capture -> 0 }T
 T{ tpile.data? @ -> false }T

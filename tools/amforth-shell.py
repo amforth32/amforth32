@@ -1867,6 +1867,7 @@ additional definitions (e.g. register names)
                 token = tokens[0]
                 type = token[1]
                 name = bytes.fromhex(token[2:]).decode(self._encoding)
+                gas_name = _gas_escape(name)
                 is_nvariable = (
                     type in ('V', 'v')
                     and len(tokens) > 3
@@ -1874,33 +1875,33 @@ additional definitions (e.g. register names)
                 )
                 match type:
                     case 'W':
-                        print(f'COLON "{name}"', end="")
+                        print(f'COLON "{gas_name}"', end="")
                     case 'w':
-                        print(f'NOCOLON "{name}"', end="")
+                        print(f'NOCOLON "{gas_name}"', end="")
                     case 'I':
-                        print(f'IMMED "{name}"', end="")
+                        print(f'IMMED "{gas_name}"', end="")
                     case 'i':
-                        print(f'NOIMMED "{name}"', end="")
+                        print(f'NOIMMED "{gas_name}"', end="")
                     case 'V':
                         macro = 'NVARIABLE' if is_nvariable else 'VARIABLE'
-                        print(f'{macro} "{name}"', end="")
+                        print(f'{macro} "{gas_name}"', end="")
                     case 'v':
                         macro = 'NONVAR' if is_nvariable else 'NOVAR'
-                        print(f'{macro} "{name}"', end="")
+                        print(f'{macro} "{gas_name}"', end="")
                     case 'C':
-                        print(f'CONSTANT "{name}"', end="")
+                        print(f'CONSTANT "{gas_name}"', end="")
                     case 'c':
-                        print(f'NOCON "{name}"', end="")
+                        print(f'NOCON "{gas_name}"', end="")
                     case 'U':
-                        print(f'UVAR "{name}"', end="")
+                        print(f'UVAR "{gas_name}"', end="")
                     case 'L':
-                        print(f'VALUE "{name}"', end="")
+                        print(f'VALUE "{gas_name}"', end="")
                     case 'l':
-                        print(f'NOVAL "{name}"', end="")
+                        print(f'NOVAL "{gas_name}"', end="")
                     case 'F':
-                        print(f'DEFER "{name}"', end="")
+                        print(f'DEFER "{gas_name}"', end="")
                     case 'D':
-                        print(f'DATA "{name}"', end="")
+                        print(f'DATA "{gas_name}"', end="")
                     case _:
                         msg = f'Unrecognized word type {type}, word "{name}"'
                         self.progress_callback("Error", None,  msg)
@@ -2089,7 +2090,7 @@ additional definitions (e.g. register names)
                             print()
                             output_line_open = False
                             output_line_prefix_len = 0
-                        print(" " * offset + f'STRING "{s}"')
+                        print(" " * offset + f'STRING "{_gas_escape(s)}"')
                         current_directive = None
                         separator = " " * offset
                         last_output_was_label = False
@@ -2507,6 +2508,29 @@ _symbolCharTable = {
     ",": "Comma", ".": "Dot", '"': "Quo", ":": "colon",
     ";": "Semi"
 }
+
+def _gas_escape(s):
+    """Escape a string for a GAS double-quoted macro argument.
+
+    Uses `\\\\` for backslashes and `\\xHH` hex escapes for `"` and control
+    bytes.  Because GAS `\\x` greedily consumes following hex digits, any
+    immediately following hex digit is also `\\xHH`-escaped until a non-hex
+    character or end of string.  `tools/refcard.py` decodes `\\\\` and `\\xHH`.
+    """
+    out = []
+    after_hex = False
+    for ch in s:
+        code = ord(ch)
+        if ch == "\\":
+            out.append("\\\\")
+            after_hex = False
+        elif ch == '"' or code < 0x20 or code == 0x7F or (after_hex and ch in "0123456789abcdefABCDEF"):
+            out.append(f"\\x{code:02x}")
+            after_hex = True
+        else:
+            out.append(ch)
+            after_hex = False
+    return "".join(out)
 
 def nameToSymbol(s):
     """Convert a Forth name into a suitable name for a Python function.

@@ -30,6 +30,7 @@ amforth_shell = _load_shell_module()
 AMForth = amforth_shell.AMForth
 AMForthException = amforth_shell.AMForthException
 nameToSymbol = amforth_shell.nameToSymbol
+_gas_escape = amforth_shell._gas_escape
 
 
 PROVENANCE_RE = re.compile(
@@ -105,6 +106,12 @@ class TestNameToSymbol(unittest.TestCase):
 
     def test_unmapped_character_returns_none(self):
         self.assertIsNone(nameToSymbol("bad\u00e9name"))
+
+    def test_gas_escape(self):
+        self.assertEqual(_gas_escape("plain"), "plain")
+        self.assertEqual(_gas_escape('say "hi"'), 'say \\x22hi\\x22')
+        self.assertEqual(_gas_escape('a\\b"0"ab!'), 'a\\\\b\\x22\\x30\\x22\\x61\\x62!')
+        self.assertEqual(_gas_escape("\t\n\x7f"), "\\x09\\x0a\\x7f")
 
 
 class TestTranslateAddress(unittest.TestCase):
@@ -320,6 +327,25 @@ class TestProcessTranspiledLines(unittest.TestCase):
                 ("immediate", "IMMED", []),
             ])
         self.assertIn('only applies to colon definitions, not word "v1"', str(cm2.exception))
+
+    def test_escaped_names_and_strings(self):
+        shell = make_shell()
+        # Word names: s", a\b, and immediate x,y; string: a\b"0
+        name_sq = 's"'.encode("ascii").hex().upper()
+        name_bs = 'a\\b'.encode("ascii").hex().upper()
+        name_cm = 'x,y'.encode("ascii").hex().upper()
+        str_esc = 'a\\b"0\n'.encode("ascii").hex().upper()
+        lines = [
+            (':immed s" dup ;', f"WI{name_sq} X20000100 X00001000 X00001040 X00001080 END", []),
+            (': a\\b', f"WW{name_bs} X20000120 X00001000", []),
+            ('    s" ..." ;', f"X00001020 S{str_esc} X00001080 END", []),
+            (':immed x,y dup ;', f"WI{name_cm} X20000140 X00001000 X00001040 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('IMMED "s\\x22", SQUO\n', out)
+        self.assertIn('COLON "a\\\\b", ABACKSLASHB\n', out)
+        self.assertIn('    STRING "a\\\\b\\x22\\x30\\x0a"\n', out)
+        self.assertIn('IMMED "x,y", XCOMMAY\n', out)
 
     def test_uvar(self):
         shell = make_shell()

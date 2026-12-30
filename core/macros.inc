@@ -173,11 +173,11 @@ PFA_\Label:
 .endm
 
 .macro IMMED Name, Label
-    HEADER Flag_immediate, \Name, \Label, DOCOLON
+    HEADER Flag_immediate, "\Name", \Label, DOCOLON
 .endm
 
 .macro NOIMMED Name, Label
-    NOHEADER Flag_immediate, \Name, \Label, DOCOLON
+    NOHEADER Flag_immediate, "\Name", \Label, DOCOLON
 .endm
 
 
