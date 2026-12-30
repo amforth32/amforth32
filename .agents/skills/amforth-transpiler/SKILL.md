@@ -39,8 +39,6 @@ definitions (`.s`) using AmForth32's two-half transpiler:
   sources (which may contain `{{ ... }}`, `<<$`, `:~`, etc.) from ordinary
   loadable Forth files (`.f`, `.frt`). Older sources still use `.f` or `.frt`
   until migrated.
-  *(Check that `.tpf` is included in `source_extensions` in
-  `tools/amforth-shell.py` before transpiling a `.tpf` file directly.)*
 
 ## 2. Prerequisites
 

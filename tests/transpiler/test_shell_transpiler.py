@@ -572,6 +572,18 @@ class TestProvenanceAndTargetUpdate(unittest.TestCase):
             with self.assertRaises(AMForthException):
                 shell.transpile_file(os.path.join(tmp, "bad.txt"))
 
+            # .tpf source files work both by path and via bare-stem lookup
+            tpf_file = os.path.join(src_dir, "tpf_demo.tpf")
+            with open(tpf_file, "w") as f:
+                f.write(": tpf-demo ;\n")
+            shell._filedirs["tpf_demo.tpf"] = [src_dir]
+            seen = []
+            shell.transpile_source = lambda sp, display_name=None: (seen.append(sp) or "OUT\n")
+            with redirect_stdout(StringIO()):
+                shell.transpile_file(tpf_file)
+                shell.transpile_file("tpf_demo")
+            self.assertEqual(seen, [os.path.abspath(tpf_file), os.path.realpath(tpf_file)])
+
     def test_transpile_file_to_writes_output_only(self):
         shell = make_shell()
         output = "# transpiling core/src/demo.f on 2026/12/14 12:00:00\n\nNEW OUTPUT\n"
