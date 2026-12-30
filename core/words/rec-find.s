@@ -15,7 +15,7 @@ END REC_FIND
 DATA "rectype-xt", RECTYPE_XT
     .word XT_R_WORD_INTERPRET
     .word XT_R_WORD_COMPILE
-    .word XT_2LITERAL
+    .word XT_R_WORD_POSTPONE
 END RECTYPE_XT
 
 NOCOLON "rword.interpret", R_WORD_INTERPRET
@@ -39,3 +39,10 @@ NOCOLON "rword.compile", R_WORD_COMPILE
     .word XT_EXECUTE
     .word XT_EXIT
 END R_WORD_COMPILE
+
+NOCOLON "rword.postpone", R_WORD_POSTPONE /* ( xt flag -- ) postpone action for rectype-xt */
+    .word XT_SWAP
+    .word XT_XLITERAL
+    .word XT_LITERAL
+    .word XT_EXIT
+END R_WORD_POSTPONE

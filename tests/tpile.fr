@@ -502,6 +502,42 @@ T{ tp.count -> 6 }T
 T{ ' dup 3 tp.xt= -> true }T
 T{ s" (exit)" tp.noxt 4 tp.xt= -> true }T
 
+\ postpone: normal word, immediate word, and numeric literal
+T{ s" :immed tppn postpone dup ;" tp.capture -> 0 }T
+T{ tp.count -> 10 }T
+T{ s" (xliteral)" tp.noxt 3 tp.xt= -> true }T
+T{ ' dup 4 tp.xt= -> true }T
+T{ s" (literal)" tp.noxt 5 tp.xt= -> true }T
+T{ s" #FFFFFFFF" 6 tp.tok= -> true }T
+T{ s" rword.compile" tp.noxt 7 tp.xt= -> true }T
+T{ s" (exit)" tp.noxt 8 tp.xt= -> true }T
+T{ s" END" 9 tp.tok= -> true }T
+: tppn-use tppn ;
+T{ 5 tppn-use -> 5 5 }T
+
+T{ s" :immed tppi postpone if ;" tp.capture -> 0 }T
+T{ tp.count -> 10 }T
+T{ s" (xliteral)" tp.noxt 3 tp.xt= -> true }T
+T{ ' if 4 tp.xt= -> true }T
+T{ s" (literal)" tp.noxt 5 tp.xt= -> true }T
+T{ s" #1" 6 tp.tok= -> true }T
+T{ s" rword.compile" tp.noxt 7 tp.xt= -> true }T
+T{ s" (exit)" tp.noxt 8 tp.xt= -> true }T
+T{ s" END" 9 tp.tok= -> true }T
+: tppi-use tppi 11 else 22 then ;
+T{ true tppi-use -> 11 }T
+T{ false tppi-use -> 22 }T
+
+T{ s" :immed tppnum postpone 42 ;" tp.capture -> 0 }T
+T{ tp.count -> 8 }T
+T{ s" (literal)" tp.noxt 3 tp.xt= -> true }T
+T{ s" #2A" 4 tp.tok= -> true }T
+T{ ' literal 5 tp.xt= -> true }T
+T{ s" (exit)" tp.noxt 6 tp.xt= -> true }T
+T{ s" END" 7 tp.tok= -> true }T
+: tppnum-use tppnum ;
+T{ tppnum-use -> 42 }T
+
 TESTING transpiler control-flow tokens
 
 \ if ... then: F<a> paired with L<a>

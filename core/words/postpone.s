@@ -13,6 +13,6 @@ IMMED "postpone", POSTPONE /* (C: "name" -- ) append the compilation semantics o
     .word XT_R_FROM
     .word XT_CELLPLUS
     .word XT_FETCH
-    .word XT_COMMA
+    .word XT_COMPILECOMMA
     .word XT_EXIT
 END POSTPONE
