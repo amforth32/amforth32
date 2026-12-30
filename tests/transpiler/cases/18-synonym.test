@@ -1,0 +1,50 @@
+=== Description ===
+synonym and alias for native code words (CODEALIAS) and colon words
+(COLONALIAS), including aliasing a word defined earlier in the same file and
+calling the aliases from a subsequent definition.
+
+=== Input ===
+synonym my-dup dup ( x -- x x ) \ alias for dup
+
+: syn-helper \# ( n -- 2n ) helper word
+    dup + ;
+
+synonym my-helper syn-helper \# ( n -- 2n ) alias for local colon word
+alias my-cr cr \# ( -- ) alias for core colon word
+
+: use-synonyms \# ( n -- n 2n ) call both aliases
+    my-dup my-helper ;
+
+=== Expected ===
+# ================================================================================
+# synonym my-dup dup ( x -- x x ) \ alias for dup
+# ================================================================================
+CODEALIAS "my-dup", MYMINUSDUP, DUP /* ( x -- x x ) alias for dup */
+END MYMINUSDUP
+
+# ================================================================================
+# : syn-helper \# ( n -- 2n ) helper word
+# ================================================================================
+COLON "syn-helper", SYNMINUSHELPER /* ( n -- 2n ) helper word */
+    # dup + ;
+    .word XT_DUP, XT_PLUS, XT_EXIT
+END SYNMINUSHELPER
+
+# ================================================================================
+# synonym my-helper syn-helper \# ( n -- 2n ) alias for local colon word
+# ================================================================================
+COLONALIAS "my-helper", MYMINUSHELPER, SYNMINUSHELPER /* ( n -- 2n ) alias for local colon word */
+END MYMINUSHELPER
+# ================================================================================
+# alias my-cr cr \# ( -- ) alias for core colon word
+# ================================================================================
+COLONALIAS "my-cr", MYMINUSCR, CR /* ( -- ) alias for core colon word */
+END MYMINUSCR
+
+# ================================================================================
+# : use-synonyms \# ( n -- n 2n ) call both aliases
+# ================================================================================
+COLON "use-synonyms", USEMINUSSYNONYMS /* ( n -- n 2n ) call both aliases */
+    # my-dup my-helper ;
+    .word XT_MYMINUSDUP, XT_MYMINUSHELPER, XT_EXIT
+END USEMINUSSYNONYMS

@@ -250,6 +250,25 @@ class TestProcessTranspiledLines(unittest.TestCase):
             run_process_lines(shell, lines)
         self.assertIn('DEFER "xe": default 00009990 is not a known word', str(cm.exception))
 
+    def test_synonym_codealias_and_colonalias(self):
+        shell = make_shell()
+        lines = [
+            ("synonym sdup dup", "WA73647570 X20000100 X00001040 END", []),
+            (": sw ;", "WW7377 X20000120 X00001000 X00001080 END", []),
+            ("synonym ssw sw", "WA737377 X20000140 X00000F00 X20000120 END", []),
+            (": use sdup ssw ;", "WW757365 X20000160 X00001000 X20000100 X20000140 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('CODEALIAS "sdup", SDUP, DUP\nEND SDUP\n', out)
+        self.assertIn('COLONALIAS "ssw", SSW, SW\nEND SSW\n', out)
+        self.assertIn(".word XT_SDUP, XT_SSW, XT_EXIT\n", out)
+
+        with self.assertRaises(AMForthException) as cm:
+            run_process_lines(shell, [
+                ("synonym bad foo", "WA626164 X20000180 X00009990 END", []),
+            ])
+        self.assertIn('CODEALIAS "bad": target 00009990 is not a known word', str(cm.exception))
+
     def test_variable_and_nvariable(self):
         shell = make_shell()
         lines = [

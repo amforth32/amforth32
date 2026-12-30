@@ -55,6 +55,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
             flag.defer of ." WF" endof
             flag.code  of ." WD" endof
             flag.user  of ." WU" endof
+            flag.alias of ." WA" endof
             ." W?"
         endcase
     else

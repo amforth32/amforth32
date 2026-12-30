@@ -152,6 +152,7 @@ headerless/no-wordlist (`NO*`) words instead of `:noname`.
 | `' bar xdefer foo` / `<<$ XT_BAR xdefer foo` | `DEFER "foo", FOO, XT_BAR` | Defer with default XT (defined earlier, core, or forward symbol) |
 | `<idx> user foo` | `UVAR "foo", FOO, <idx>` | User-area variable at decimal index `<idx>` |
 | `create foo ... tpile.end` / `create~` | `DATA` / `NODATA` | Table data: `,` -> `.word`, `c,` -> `.byte`, `s,` -> `CSTRING`; close with `tpile.end` |
+| `synonym new old` / `alias new old` | `CODEALIAS` / `COLONALIAS` | Aliases native code words and colon words (use `{{ IMMEDALIAS ... }}` for immediate aliases) |
 
 ### Assembler symbols (`<<$` and `symbol`)
 

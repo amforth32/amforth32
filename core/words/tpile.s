@@ -1,4 +1,4 @@
-# transpiling core/src/tpile.f on 2026/12/30 09:39:08
+# transpiling core/src/tpile.f on 2026/12/30 09:51:03
 
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -138,6 +138,11 @@ NOCOLON "tpile.word", TPILEDOTWORD /* ( -- ) emits word token prefix indicating 
             STRING "WU"
             .word XT_TYPE, XT_DOBRANCH, 3f
 10:
+            # flag.alias of ." WA" endof
+            .word XT_FLAGDOTALIAS, XT_OVER, XT_EQUAL, XT_DOCONDBRANCH, 11f, XT_DROP
+            STRING "WA"
+            .word XT_TYPE, XT_DOBRANCH, 3f
+11:
             # ." W?"
             STRING "W?"
             .word XT_TYPE
@@ -145,22 +150,22 @@ NOCOLON "tpile.word", TPILEDOTWORD /* ( -- ) emits word token prefix indicating 
         .word XT_DROP
 3:
     # else
-    .word XT_DOBRANCH, 11f
+    .word XT_DOBRANCH, 12f
 1:
         # \ not transpiling: a symbol is a value Forth cannot know. Refuse it here,
         # \ before the defining word makes its header (constant, value, nvariable,
         # \ user), so no half-built word is left. A defer (xdefer) takes it as 0:
         # \ unset, see tpile.default. catch restores the stack.
         # tpile.tos.symbol? if
-        .word XT_TPILEDOTTOSDOTSYMBOLQ, XT_DOCONDBRANCH, 11f
+        .word XT_TPILEDOTTOSDOTSYMBOLQ, XT_DOCONDBRANCH, 12f
             # tpile.kind flag.defer <> if
-            .word XT_TPILEDOTKIND, XT_FLAGDOTDEFER, XT_NOTEQUAL, XT_DOCONDBRANCH, 11f
+            .word XT_TPILEDOTKIND, XT_FLAGDOTDEFER, XT_NOTEQUAL, XT_DOCONDBRANCH, 12f
                 # false to tpile.tos.symbol?
                 .word XT_FALSE, XT_DOTO, XT_TPILEDOTTOSDOTSYMBOLQ
                 # <<$ ETPSYM throw
                 .word XT_DOLITERAL, ETPSYM, XT_THROW
             # then
-11:     # then
+12:     # then
     # then ;
     .word XT_EXIT
 END TPILEDOTWORD

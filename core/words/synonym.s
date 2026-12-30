@@ -20,6 +20,9 @@ COLON "synonym", SYNONYM /* ( "<spaces>new-name" "name" -- ) create alias of exi
 	.word XT_FLAGDOTALIAS
 	.word XT_DOTO
 	.word XT_FLAGDOTHEADER
+.if WANT_TRANSPILER == YES
+	.word XT_TPILEDOTWORD
+.endif
 	.word XT_DOCREATE
 	.word XT_REVEAL
 	.word XT_PARSENAME
@@ -35,6 +38,9 @@ COLON "synonym", SYNONYM /* ( "<spaces>new-name" "name" -- ) create alias of exi
 	.word XT_DOCONDBRANCH,SYNONYM_0002 /* if */
 	.word XT_DROP
 	.word XT_R_FROM
+.if WANT_TRANSPILER == YES
+	.word XT_DUP, XT_TPILEDOTXT
+.endif
 	.word XT_FETCH
 	.word XT_COMMA
 	.word XT_DOBRANCH,SYNONYM_0003
@@ -47,6 +53,9 @@ SYNONYM_0002: /* else */
 	.word XT_COMPILE
 	.word DOALIAS
 	.word XT_R_FROM
+.if WANT_TRANSPILER == YES
+	.word XT_DUP, XT_TPILEDOTXT
+.endif
 	.word XT_CELLPLUS
 	.word XT_COMMA
 	.word XT_DOBRANCH,SYNONYM_0005
@@ -70,6 +79,9 @@ SYNONYM_0006: /* else */
 SYNONYM_0007: /* then */
 SYNONYM_0005: /* then */
 SYNONYM_0003: /* then */
+.if WANT_TRANSPILER == YES
+	.word XT_TPILEDOTEND
+.endif
 	.word XT_DOBRANCH,SYNONYM_0008
 SYNONYM_0001: /* else */
 	.word XT_RDROP

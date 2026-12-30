@@ -329,6 +329,33 @@ T{ ' tpr 1 tp.xt= -> true }T
 T{ s" #3" 3 tp.tok= -> true }T
 T{ s" END" 4 tp.tok= -> true }T
 
+\ Synonym / alias for code and colon words ("tpcd" = 74 70 63 64, "tpcl" = 74 70 63 6C, "tpal" = 74 70 61 6C)
+[defined] synonym [if]
+T{ s" synonym tpcd dup" tp.capture -> 0 }T
+T{ tp.count -> 4 }T
+T{ s" WA74706364" 0 tp.tok= -> true }T
+T{ ' tpcd 1 tp.xt= -> true }T
+T{ ' dup 2 tp.xt= -> true }T
+T{ s" END" 3 tp.tok= -> true }T
+T{ 7 tpcd -> 7 7 }T
+
+T{ s" synonym tpcl tp1" tp.capture -> 0 }T
+T{ tp.count -> 5 }T
+T{ s" WA7470636C" 0 tp.tok= -> true }T
+T{ ' tpcl 1 tp.xt= -> true }T
+T{ ' tp1 3 tp.xt= -> true }T
+T{ s" END" 4 tp.tok= -> true }T
+T{ 7 tpcl -> 14 }T
+
+T{ s" alias tpal dup" tp.capture -> 0 }T
+T{ tp.count -> 4 }T
+T{ s" WA7470616C" 0 tp.tok= -> true }T
+T{ ' tpal 1 tp.xt= -> true }T
+T{ ' dup 2 tp.xt= -> true }T
+T{ s" END" 3 tp.tok= -> true }T
+T{ 9 tpal -> 9 9 }T
+[then]
+
 TESTING transpiler literals, strings, and DATA mode
 
 \ Numeric literals (non-word numbers), negative literal, 2literal, [char]

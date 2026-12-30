@@ -1873,6 +1873,11 @@ additional definitions (e.g. register names)
                     and len(tokens) > 3
                     and tokens[3][0] in ('#', '^')
                 )
+                is_colonalias = (
+                    type == 'A'
+                    and len(tokens) > 3
+                    and tokens[3][0] == 'X'
+                )
                 match type:
                     case 'W':
                         print(f'COLON "{gas_name}"', end="")
@@ -1904,6 +1909,9 @@ additional definitions (e.g. register names)
                         print(f'DATA "{gas_name}"', end="")
                     case 'd':
                         print(f'NODATA "{gas_name}"', end="")
+                    case 'A':
+                        macro = 'COLONALIAS' if is_colonalias else 'CODEALIAS'
+                        print(f'{macro} "{gas_name}"', end="")
                     case _:
                         msg = f'Unrecognized word type {type}, word "{name}"'
                         self.progress_callback("Error", None,  msg)
@@ -1959,6 +1967,21 @@ additional definitions (e.g. register names)
                     else:
                         print(', 0', end="")
                         tokens = tokens[3:]
+                elif type == 'A':
+                    # synonym / alias: CODEALIAS emits WA<name> X<new> X<target> END;
+                    # COLONALIAS emits WA<name> X<new> X<DOALIAS> X<target> END.
+                    val = tokens[3] if is_colonalias else (tokens[2] if len(tokens) > 2 else "")
+                    if val[:1] != 'X':
+                        msg = f'{macro} "{name}": missing target XT'
+                        self.progress_callback("Error", None, msg)
+                        raise AMForthException(msg)
+                    xt = self._translate_address(val[1:])
+                    if not xt or not xt.startswith("XT_"):
+                        msg = f'{macro} "{name}": target {val[1:]} is not a known word'
+                        self.progress_callback("Error", None, msg)
+                        raise AMForthException(msg)
+                    print(f', {xt[3:]}', end="")
+                    tokens = tokens[4:] if is_colonalias else tokens[3:]
                 else:
                     # drop the XT value
                     tokens = tokens[3:]
