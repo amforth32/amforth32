@@ -28,7 +28,6 @@
 .include "words/wordswap.s"
 
 .if WANT_USB == YES
-#.include "words/usb-new.s"
 .include "words/usbhs.s"
 .endif 
 
