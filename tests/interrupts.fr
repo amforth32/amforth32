@@ -158,6 +158,50 @@ T{ irq_count @ 0 > -> true }T
 -int
 -debug
 
+[defined] +debug [if]
+TESTING ISR firing during active stepping
+
+-int
+0 irq_count !
+variable dbg_stepping        0 dbg_stepping !
+variable dbg_step_count      0 dbg_step_count !
+variable dbg_steps_after_irq 0 dbg_steps_after_irq !
+variable dbg_saw_isr         0 dbg_saw_isr !
+
+: dbg_step_hook ( -- )
+   in-isr? @ if 1 dbg_saw_isr ! then
+   irq_count @ if 1 dbg_steps_after_irq +! then
+   1 dbg_step_count +!
+   dbg_stepping @ if debug.step else 0 then debug.next !
+;d
+
+: dbg_step_target ( -- n )
+   true dbg_stepping !
+   break
+   10 ms
+   false dbg_stepping !
+   42 ;
+
+:noname
+   irq_count @ 1+ irq_count !
+   break
+;i systick# trap!
+
+' dbg_step_hook debug.break !
++int
+T{ dbg_step_target -> 42 }T
+-int
+-debug
+
+\ ISR fired during active stepping, never entered the stepping hook, and
+\ DEBUG / USER_DEBUG_BREAK survived (exiti) so stepping continued afterward.
+T{ irq_count @ 0 > -> true }T
+T{ dbg_saw_isr @ -> 0 }T
+T{ dbg_steps_after_irq @ 0 > -> true }T
+T{ dbg_step_count @ dbg_steps_after_irq @ >= -> true }T
+T{ debug.next @ -> 0 }T
+[then]
+
 TESTING ISR isr# and unhandled THROW into trace_stack
 
 \ Self-contained emit capture helper (so this file can also run standalone via

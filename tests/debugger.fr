@@ -42,6 +42,34 @@ T{ dbg.barbar-off -> 15 }T
 -debug
 T{ dbg.barbar-on -> 15 }T
 
+\ Multiple || lines in one definition (both disabled and enabled)
+-debug
+: dbg.barbar-multi-off
+    10 || 100 +
+    20 + || 200 +
+    5 + ;
+T{ dbg.barbar-multi-off -> 35 }T
+
++debug
+: dbg.barbar-multi-on
+    10 || 100 +
+    20 + || 200 +
+    5 + ;
+-debug
+T{ dbg.barbar-multi-on -> 335 }T
+
+\ || at end-of-line leaves the following line intact in both modes
+-debug
+: dbg.barbar-eol-off 10 ||
+    5 + ;
+T{ dbg.barbar-eol-off -> 15 }T
+
++debug
+: dbg.barbar-eol-on 10 ||
+    5 + ;
+-debug
+T{ dbg.barbar-eol-on -> 15 }T
+
 \ debug_buf points to a writable per-task buffer
 T{ debug_buf 0<> -> true }T
 T{ $5A debug_buf c! debug_buf c@ -> $5A }T
@@ -50,6 +78,56 @@ T{ 0 debug_buf c! debug_buf c@ -> 0 }T
 \ debug.next is a readable/writable user variable
 T{ debug.step debug.next ! debug.next @ -> 1 }T
 T{ 0 debug.next ! debug.next @ -> 0 }T
+
+[defined] task! [if]
+TESTING debugger per-task USER-variable isolation
+
+variable dbg.t1.brk0
+variable dbg.t1.buf
+: dbg.t1.task ( -- )
+    debug.break @ dbg.t1.brk0 !
+    debug_buf dbg.t1.buf !
+    $A5 debug_buf c!
+    +debug
+    begin pause again ;
+
+single
+-debug
+0 dbg.t1.brk0 !  0 dbg.t1.buf !
+$3C debug_buf c!
+' dbg.t1.task 1 task!
+1 +task
+
+\ Enabling +debug in Task 0 leaves Task 1's debug.break disabled
++debug
+T{ ' debug.break 1 user@ -> 0 }T
+
+\ Run Task 1 once: sees its own debug.break = 0, uses a distinct debug_buf,
+\ and enables +debug for itself without clobbering Task 0's debug_buf
+multi pause single
+T{ dbg.t1.brk0 @ -> 0 }T
+T{ dbg.t1.buf @ 0<> -> true }T
+T{ dbg.t1.buf @ debug_buf <> -> true }T
+T{ debug_buf c@ -> $3C }T
+T{ dbg.t1.buf @ c@ -> $A5 }T
+T{ ' debug.break 1 user@ 0<> -> true }T
+
+\ Disabling -debug in Task 0 leaves Task 1's debug.break enabled
+-debug
+T{ debug.break @ -> 0 }T
+T{ ' debug.break 1 user@ 0<> -> true }T
+
+\ task.warm resets Task 1's debug.break and debug.next to 0
+1 -task
+debug.step ' debug.next 1 user!
+1 task.warm
+T{ ' debug.break 1 user@ ' debug.next 1 user@ -> 0 0 }T
+
+\ Clean up buffer and task slot
+0 debug_buf c!
+' vacant 1 task!
+single
+[then]
 
 \ Leave debugger disabled for subsequent tests
 T{ -debug debug.break @ -> 0 }T
