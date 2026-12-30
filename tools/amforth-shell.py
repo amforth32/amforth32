@@ -1137,7 +1137,7 @@ additional definitions (e.g. register names)
                                 content += line_ending
                             else:
                                 content = line_ending or "\n"
-                            self._transpiled_lines.append((None, textwrap.dedent(content), None))
+                            self._transpiled_lines.append((None, textwrap.dedent(content), "passthrough"))
                             # Retain any Forth text outside the pass-through region.
                             full_line = full_line[:opening.start()] + full_line[close_at + len(closing_marker):]
                         else:
@@ -1160,7 +1160,7 @@ additional definitions (e.g. register names)
                         else:
                             pass_through.append(line_ending or "\n")
                         content = textwrap.dedent("".join(pass_through))
-                        self._transpiled_lines.append((None, content, None))
+                        self._transpiled_lines.append((None, content, "passthrough"))
                         pass_through = None
                         full_line = full_line[closing_match.end():]
                         if not full_line.strip():
@@ -1790,6 +1790,61 @@ additional definitions (e.g. register names)
 
         return result
 
+    @staticmethod
+    def _close_open_data(lines):
+        """Auto-close DATA/NODATA words that omit an explicit `tpile.end`.
+
+        Inserts a synthetic `(None, "", "auto-end")` marker immediately after
+        the last line belonging to an unclosed `WD`/`Wd` definition before the
+        next word definition or EOF.  Contiguous pass-through blocks (no
+        preceding blank line) stay inside the DATA word; blank-line-separated
+        top-level pass-through blocks and comments fall outside `END`.
+        """
+        result = []
+        data_open = False
+        last_data_pos = None
+        saw_blank = False
+
+        def close_data():
+            nonlocal data_open, last_data_pos, saw_blank
+            if data_open and last_data_pos is not None:
+                result.insert(last_data_pos + 1, (None, "", "auto-end"))
+            data_open = False
+            last_data_pos = None
+            saw_blank = False
+
+        for entry in lines:
+            line, response, comment = entry
+            if line is None:
+                if comment == "source-blank":
+                    if data_open:
+                        saw_blank = True
+                elif comment == "passthrough" and data_open and not saw_blank:
+                    last_data_pos = len(result)
+                result.append(entry)
+                continue
+            tokens = response.split() if response else []
+            if tokens and tokens[0][0] == 'W':
+                close_data()
+                if tokens[0][1] in ('D', 'd') and 'END' not in tokens:
+                    data_open = True
+                    last_data_pos = len(result)
+                    saw_blank = False
+                result.append(entry)
+                continue
+            if data_open:
+                if 'END' in tokens:
+                    data_open = False
+                    last_data_pos = None
+                    saw_blank = False
+                else:
+                    last_data_pos = len(result)
+                    saw_blank = False
+            result.append(entry)
+
+        close_data()
+        return result
+
     def process_transpiled_lines(self, lines, filename):
         """Convert target transpiler traces into formatted ITC assembly source.
         """
@@ -1820,6 +1875,7 @@ additional definitions (e.g. register names)
 
     def _process_transpiled_lines(self, lines, filename):
         lines = self._apply_immediate(lines, self._encoding)
+        lines = self._close_open_data(lines)
         lines = self._collapse_adjacent_labels(lines)
         source_path = os.path.relpath(filename, self._amforth_root)
         print(f"# transpiling {source_path} on {datetime.now():%Y/%m/%d %H:%M:%S}\n")
@@ -1833,6 +1889,18 @@ additional definitions (e.g. register names)
         in_word = False
         for line, response, comment in lines:
             if line is None:
+                if comment == "auto-end":
+                    if output_line_open:
+                        print()
+                    print(f"END {symbol}")
+                    output_line_open = False
+                    output_line_prefix_len = 0
+                    separator = ""
+                    current_directive = None
+                    labels = {}
+                    last_output_was_label = False
+                    in_word = False
+                    continue
                 if comment == "source-blank" and last_output_was_label:
                     last_output_was_label = False
                     continue

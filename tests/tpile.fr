@@ -430,9 +430,12 @@ T{ tpdxt @ -> ' dup }T
 T{ tpdxt cell+ @ -> $12 }T
 T{ tpdxt 2 cells + @ -> ' + }T
 
-\ Starting a new word clears tpile.data?
+\ Starting a new word clears tpile.data?, and explicit tpile.end also clears it
 T{ s" : tpafter ;" tp.capture -> 0 }T
 T{ tpile.data? @ -> false }T
+T{ s" create tpdend $12 , tpile.end" tp.capture -> 0 }T
+T{ tpile.data? @ -> false }T
+T{ s" END" 4 tp.tok= -> true }T
 
 TESTING transpiler <<$ word, symbol alias, and XT compilation hooks
 

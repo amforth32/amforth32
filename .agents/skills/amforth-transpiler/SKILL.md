@@ -142,8 +142,8 @@ headerless/no-wordlist (`NO*`) words instead of `:noname`.
 | :--- | :--- | :--- |
 | `: foo ... ;` | `COLON "foo", FOO` | End with `;i` for ISR exit (`XT_EXITI`) |
 | `:~ foo ... ;` | `NOCOLON "foo", FOO` | Headerless colon word (visible under `+tpile`'s `nonly` order) |
-| `:immed foo ... ;` | `IMMED "foo", FOO` | Immediate colon word |
-| `:immed~ foo ... ;` | `NOIMMED "foo", FOO` | Headerless immediate word |
+| `:immed foo ... ;` / `: foo ... ; immediate` | `IMMED "foo", FOO` | Immediate colon word (`immediate` may follow `;` on the same or a later line) |
+| `:immed~ foo ... ;` / `:~ foo ... ; immediate` | `NOIMMED "foo", FOO` | Headerless immediate colon word |
 | `variable foo` / `variable~ foo` | `VARIABLE` / `NOVAR` | Single-cell RAM variable |
 | `<n\|sym> nvariable foo` / `nvariable~` | `NVARIABLE` / `NONVAR` | `n`-cell RAM variable (`n` in decimal or symbol) |
 | `<x\|sym> constant foo` / `constant~` | `CONSTANT` / `NOCON` | Numeric literal (hex) or assembler symbol |
@@ -151,7 +151,7 @@ headerless/no-wordlist (`NO*`) words instead of `:noname`.
 | `defer foo` | `DEFER "foo", FOO, 0` | Unbound defer (default `0`) |
 | `' bar xdefer foo` / `<<$ XT_BAR xdefer foo` | `DEFER "foo", FOO, XT_BAR` | Defer with default XT (defined earlier, core, or forward symbol) |
 | `<idx> user foo` | `UVAR "foo", FOO, <idx>` | User-area variable at decimal index `<idx>` |
-| `create foo ... tpile.end` / `create~` | `DATA` / `NODATA` | Table data: `,` -> `.word`, `c,` -> `.byte`, `s,` -> `CSTRING`; close with `tpile.end` |
+| `create foo ...` / `create~ foo ...` | `DATA` / `NODATA` | Table data: `,` -> `.word`, `c,` -> `.byte`, `s,` -> `CSTRING`, `' w compile,` -> `.word XT_W`; auto-closed before the next word or EOF (`tpile.end` optional) |
 | `synonym new old` / `alias new old` | `CODEALIAS` / `COLONALIAS` | Aliases native code words and colon words (use `{{ IMMEDALIAS ... }}` for immediate aliases) |
 
 ### Assembler symbols (`<<$` and `symbol`)
@@ -210,29 +210,117 @@ Rules for pass-through blocks:
 - **Word docblock**: A `\` or `( ... )` comment block immediately preceding a
   word definition becomes a `/* ... */` block after the macro header.
 
-## 5. Known Limitations & Gotchas
+## 5. Writing Portable & Transpilable Forth
 
-- **Unsupported constructs** (see `core/src/tpile.f` header):
-  - `:noname` — use `:~ <name>` (`NOCOLON`) instead.
-  - `does>` — parent/child defining words cannot be transpiled directly.
-  - `postpone` — use `[compile]` or `[ ' word compile, ]`.
-  - `to` — works for standard `value`s (`XT_DOTO, XT_<NAME>`), but inspect
-    output carefully for non-standard/PVALUE targets.
-- **Unresolved addresses in output**: If the generated `.s` contains raw hex
-  addresses or `RAM_SIZE+<n>` where an `XT_*` symbol was expected, the word was
-  not in `build/amforth.sym` or `_tp_session`. Rebuild the target firmware or
-  use `<<$ XT_... execute`.
+Follow these guidelines so transpiled `.s` files stay portable across ARM,
+RISC-V, and different MCU configurations:
+
+- **One defining word per line**: The host starts a new macro only when the
+  first token emitted by a line is a word header (`W*`). Do not put two
+  definitions on one line.
+- **DATA tables (`create` / `create~`)**: Open `DATA` / `NODATA` tables are
+  automatically closed with `END <SYM>` before the next defining word or EOF
+  (so standard Forth `create` tables need no `tpile.end`, keeping them loadable
+  outside `+tpile` and on `WANT_TRANSPILER == NO` builds). Contiguous
+  `{{ ... }}` lines (no preceding blank line) stay inside the table before
+  `END`; blank-line-separated pass-through blocks fall outside `END`. Use
+  `' word compile,` or `<<$ XT_WORD ,` for XT entries:
+  ```forth
+  create dispatch
+      $12 ,  $5a c,  s" hi" s,
+      ' dup compile,  <<$ XT_LATER ,
+  ```
+- **Explicit `tpile.end` (optional, transpiler-only)**: Closes a `DATA` table
+  early and clears `tpile.data?`. Use it only when non-defining top-level Forth
+  code runs right after a `create` table (preventing any `,`/`c,`/`s,` it calls
+  from appending to the table) or to place `END` right before an adjacent
+  `{{ ... }}` block without a separating blank line. Omit it in files that must
+  also load outside `+tpile` (`tpile.end` lives in `no-wordlist` and requires
+  `WANT_TRANSPILER == YES`):
+  ```forth
+  create tbl  $12 ,  $34 ,  tpile.end
+  {{
+      IMMEDALIAS "foo", FOO, BAR
+      END FOO
+  }}
+  ```
+- **Use `[']` (or `xliteral`) for XT literals**: `[ ' word literal ]` emits a
+  raw target hex address (`#...`). Use `['] word` (emits `XT_DOXLITERAL,
+  XT_WORD`), `[ ' word compile, ]` (direct call), or `<<$ XT_WORD execute`
+  (folded direct call to a forward/external XT).
+- **Use `xdefer` for default deferred actions**: `defer foo` always emits
+  `DEFER "foo", FOO, 0`. Use `' bar xdefer foo` (existing word) or
+  `<<$ XT_BAR xdefer foo` (forward symbol) when a default is needed.
+- **Use `{{ .if ... }}` instead of `[if]` or `||`**: Forth-time `[if]`/`[else]`/
+  `[then]` and `||` evaluate on the QEMU target during transpilation, baking
+  that build's config into the generated `.s`. Guard optional features with GAS
+  directives instead:
+  ```forth
+  {{ .if WANT_DEBUGGER == YES }}
+      dup
+  {{ .endif }}
+  ```
+- **Use `<<$` instead of hardcoded addresses/constants**: Emit `.equ`, `RAM_*`,
+  `USER_*`, error codes (`E*`), and forward `XT_*` symbolically with `<<$ NAME`.
+- **`user` indexes must be integer literals**: `<idx> user foo` range-checks
+  `0..USER_VARS-1` at compile time and does not accept `<<$` symbols.
 - **Headerless words**: `+tpile` switches search order to `nonly` so headerless
   (`NOCOLON`/`NOCODE`) words are found during transpilation and `-tpile`
   restores `cfg-order`.
-- **Shared `core/words/*.s` portability**: Guard optional config features with
-  `{{ .if WANT_... == YES }}` / `{{ .endif }}` and use `<<$` symbols instead of
-  target-specific numeric addresses.
 - **Self-transpiling `core/src/tpile.f`**: Keep `:immed <<$` defined last in
   `tpile.f` so it does not shadow the active `<<$` while compiling earlier words
   in the same file.
 
-## 6. Verification & Testing
+## 6. Known Limitations & Unsupported Constructs
+
+- **`:noname`**: Leaves an anonymous RAM XT with no header or symbol;
+  downstream `constant`/`value`/`literal`/`,` emit it as a raw hex number.
+  Use `:~ <name>` (`NOCOLON`) instead:
+  ```forth
+  :~ helper ( n -- n ) 1+ ;
+  : caller ( -- xt ) ['] helper ;
+  ```
+- **`does>` and `<builds ... does>`**: Parent words embed arch-specific
+  machine-code trampolines (Thumb-2 / PC-relative RV `auipc`+`jalr`), and child
+  instantiation patches the child's CFA/FFA in RAM after header creation. Use
+  explicit words or `{{ ... }}` pass-through instead.
+- **`allot` / `dallot` / `align` / `dalign` in DATA tables**: Emit no tokens
+  (`.space` / `.p2align` are not generated). Use `nvariable` / `nvariable~` for
+  zeroed RAM buffers, or contiguous pass-through inside `create`:
+  ```forth
+  create buf
+      $12 c,
+      {{ .p2align 2 }}
+      {{ .space 16 }}
+  ```
+- **Runtime-only defining words**: `table`/`ntable` (embed raw RAM `dp`),
+  `wordlist` (allocates a RAM wordlist cell), and `:code`/`code` (raw inline
+  machine code). Use `create`/`create~` for static tables, or
+  `{{ CODEWORD ... }}` pass-through for native words.
+- **Assembler-only defining macros**: `PVALUE`/`NOPVAL`, `UDEFER`,
+  `DVARIABLE`/`NODVAR`, and `IMMEDALIAS` have no Forth defining word
+  (`synonym`/`alias` only support native code and colon words, not immediate
+  words). Emit them with `{{ ... }}` pass-through:
+  ```forth
+  {{
+      PVALUE "vp", VP, vp0
+      END VP
+  }}
+  {{
+      IMMEDALIAS "symbol", SYMBOL, LTLTDOLLAR
+      END SYMBOL
+  }}
+  ```
+- **Interpret-time state mutations (`to`, `is`, `!`, `c!`, `2!` outside a
+  definition)**: Modify target RAM only and emit no assembly. Initialize static
+  defaults with `value`/`value~`/`xdefer`, or run mutations in a boot word.
+  *(Inside colon definitions, `to`, `is`, and `postpone` are all supported.)*
+- **Unresolved addresses in output**: If the generated `.s` contains raw hex
+  addresses or `RAM_SIZE+<n>` where an `XT_*` symbol was expected, the word was
+  not in `build/amforth.sym` or `_tp_session`. Rebuild the target firmware or
+  use `<<$ XT_... execute`.
+
+## 7. Verification & Testing
 
 After transpiling or changing transpiler logic:
 

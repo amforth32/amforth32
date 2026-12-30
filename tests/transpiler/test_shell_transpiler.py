@@ -210,6 +210,34 @@ class TestProcessTranspiledLines(unittest.TestCase):
         self.assertIn("    .word 0x56\n", out)
         self.assertIn("END NOTBL\n", out)
 
+    def test_auto_close_data_tables(self):
+        shell = make_shell()
+        lines = [
+            # Auto-closed before blank line and next word
+            ("create t1", "WD7431 X20000100 X000010D0", []),
+            ("    $12 ,", "#12", []),
+            (None, "\n", "source-blank"),
+            # Contiguous pass-through stays inside DATA before END
+            ("create~ t2", "Wd7432 X20000120 X000010D0", []),
+            ("    $34 c,", "$34", []),
+            (None, ".p2align 2\n", "passthrough"),
+            (None, ".space 16\n", "passthrough"),
+            (None, "\n", "source-blank"),
+            # Blank-line-separated top-level pass-through stays outside END
+            ("create t3", "WD7433 X20000140 X000010D0", []),
+            ("    $56 ,", "#56", []),
+            (None, "\n", "source-blank"),
+            (None, 'IMMEDALIAS "a", A, B\nEND A\n', "passthrough"),
+            (None, "\n", "source-blank"),
+            # Empty DATA word at EOF
+            ("create t4", "WD7434 X20000160 X000010D0", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('DATA "t1", T1\n    # $12 ,\n    .word 0x12\nEND T1\n\n', out)
+        self.assertIn('NODATA "t2", T2\n    # $34 c,\n    .byte 0x34\n.p2align 2\n.space 16\nEND T2\n\n', out)
+        self.assertIn('DATA "t3", T3\n    # $56 ,\n    .word 0x56\nEND T3\n\nIMMEDALIAS "a", A, B\nEND A\n', out)
+        self.assertIn('DATA "t4", T4\nEND T4\n', out)
+
     def test_defer_default_xt_and_label_before_passthrough(self):
         shell = make_shell()
         lines = [

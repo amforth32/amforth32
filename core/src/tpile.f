@@ -1,18 +1,98 @@
 \ # SPDX-License-Identifier: GPL-3.0-only
 
-\ Emits a stream of tokens when words are compiled. Tokens can be easily
-\ converted to ITC given a list of XT addresses (from a symbol table).
-\ See (#transpile directive in amforth-shell)
+\ Emits a stream of tokens when words are compiled. Tokens are converted to
+\ GAS ITC assembly using XT addresses from the target symbol table (see
+\ `#transpile` / `--transpile` in tools/amforth-shell.py).
 \
-\ Doesn't handle (see XT_COMMA references):
-\ * :noname (no word token or word XT emitted), use :~ instead
-\ * does> parent/child word
-\ * postpone
-\ * defer : no default action in Forth, so DEFER "name", LABEL, 0; use xdefer
-\   ( xt "name" -- ) for a default: an earlier word, or <<$ XT_FOO before it
-\ * to : current definition compiles oddly, e.g.
-\     # pvp cell+ cell+ to pvp \ increment pvp
-\     .word XT_PVP, XT_CELLPLUS, XT_CELLPLUS, XT_DOXLITERAL, 0x400055A8, XT_DEFER_STORE
+\ Unsupported constructs:
+\
+\ * :noname : leaves an anonymous RAM XT with no header or symbol; downstream
+\   words (constant, value, literal, ,) emit it as a raw hex number rather than
+\   an XT symbol. Use `:~ <name>` (NOCOLON) instead:
+\   > :~ helper ( n -- n ) 1+ ;
+\   > : caller ( -- xt ) ['] helper ;
+\
+\ * does> and <builds ... does> : parent words embed arch-specific machine-code
+\   trampolines (Thumb-2 / PC-relative RV auipc+jalr), and child instantiation
+\   patches the child's CFA/FFA in RAM after header creation. Use explicit
+\   words or `{{ ... }}` pass-through instead.
+\
+\ * allot / dallot / align / dalign inside DATA (create / create~) tables :
+\   emit no tokens (.space / .p2align are not generated). Use `nvariable` or
+\   `nvariable~` for zeroed RAM buffers, or contiguous pass-through inside
+\   `create`:
+\   > create buf  $12 c,
+\   >     {{ .p2align 2 }}
+\   >     {{ .space 16 }}
+\
+\ * Runtime-only defining words : `table`/`ntable` (embed raw RAM dp),
+\   `wordlist` (allocates a RAM wordlist cell), and `:code`/`code` (raw inline
+\   machine code). Use `create`/`create~` for static tables, or `{{ CODEWORD ... }}`
+\   pass-through for native words.
+\
+\ * Assembler-only defining macros : `PVALUE`/`NOPVAL`, `UDEFER`, `DVARIABLE`/
+\   `NODVAR`, and `IMMEDALIAS` have no Forth defining word (`synonym`/`alias`
+\   only support native code and colon words, not immediate words). Emit them
+\   with `{{ ... }}` pass-through:
+\   > {{ PVALUE "vp", VP, vp0
+\   >    END VP }}
+\   > {{ IMMEDALIAS "symbol", SYMBOL, LTLTDOLLAR
+\   >    END SYMBOL }}
+\
+\ * Interpret-time state mutations (`to`, `is`, `!`, `c!`, `2!` outside a colon
+\   word) : modify target RAM only and emit no assembly. Set static defaults
+\   with `value` / `value~` / `xdefer`, or run mutations inside a boot word.
+\
+\ Writing transpilable and portable Forth:
+\
+\ * Start each defining word on its own line : the host only recognizes a new
+\   definition when the line's first token is a word header (`W*`).
+\
+\ * DATA tables (`create` / `create~`) : auto-closed with `END <SYMBOL>` before
+\   the next defining word or EOF (contiguous `{{ ... }}` lines stay inside the
+\   table; blank-line-separated pass-through blocks fall outside `END`), so
+\   standard Forth `create` tables need no `tpile.end`. Supported elements: `,`
+\   (.word), `c,` (.byte), `s,` (CSTRING), `' word compile,` (XT), and `<<$ SYM ,`
+\   / `<<$ SYM c,`:
+\   > create tbl  $12 ,  $5a c,  s" hi" s,  ' dup compile,  <<$ SYM ,
+\
+\ * Explicit `tpile.end` (optional, transpiler-only) : closes a DATA table early
+\   and clears `tpile.data?`. Needed only if non-defining top-level Forth code
+\   runs right after a `create` table (so any `,`/`c,`/`s,` it performs won't
+\   keep appending to the table) or to close `END` right before an adjacent
+\   `{{ ... }}` block without a separating blank line. Note: `tpile.end` lives
+\   in `no-wordlist` and only exists when `WANT_TRANSPILER == YES`, so omit it
+\   in files meant to load outside `+tpile`:
+\   > create tbl  $12 ,  $34 ,  tpile.end
+\   > {{ IMMEDALIAS "foo", FOO, BAR
+\   >    END FOO }}
+\
+\ * Use `[']` (or `xliteral`) for XT literals, never `[ ' word literal ]` :
+\   `literal` emits a raw target hex address (`#...`), whereas `[']` emits a
+\   symbolic XT (`XT_DOXLITERAL, XT_WORD`). Use `[ ' word compile, ]` or
+\   `<<$ XT_WORD execute` to compile a direct call.
+\
+\ * Use `xdefer` when a deferred word needs a default action : `defer foo`
+\   emits `DEFER "foo", FOO, 0`. `xdefer` accepts an earlier XT or a forward
+\   symbol:
+\   > ' dup xdefer my-def
+\   > <<$ XT_LATER xdefer my-fwd-def
+\
+\ * Immediate words : both `:immed`/`:immed~` and trailing `immediate` after
+\   `:` / `:~` are supported (colon words only):
+\   > : my-if ( -- ) postpone if ; immediate
+\
+\ * `user` takes an integer index `0..USER_VARS-1` (not a `<<$` symbol):
+\   > 3 user my-uvar
+\
+\ * Guard optional config features with GAS `{{ .if ... }}` rather than
+\   Forth-time `[if]`/`[else]`/`[then]` or `||` : Forth-time conditionals
+\   evaluate against the QEMU build used for transpiling and bake that single
+\   config into the generated `.s` file:
+\   > {{ .if WANT_DEBUGGER == YES }}  dup  {{ .endif }}
+\
+\ * Use `<<$ NAME` for assembler/linker symbols (`.equ`, `RAM_*`, `USER_*`,
+\   error codes `E*`, forward `XT_*`) instead of hardcoded numeric addresses.
 
 variable tpile ( -- f ) \ transpiling status
 
@@ -108,6 +188,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
 
 :~ tpile.end ( -- ) \ called by semicolon to emit end of word token
     tpile @ if
+        false tpile.data? !
         ." END "
     then ;
 
