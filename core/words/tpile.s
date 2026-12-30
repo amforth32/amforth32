@@ -1,4 +1,4 @@
-# transpiling core/src/tpile.f on 2026/12/24 13:10:26
+# transpiling core/src/tpile.f on 2026/12/30 09:15:49
 
 # SPDX-License-Identifier: GPL-3.0-only
 
@@ -269,6 +269,19 @@ NOCOLON "tpile.end", TPILEDOTEND /* ( -- ) called by semicolon to emit end of wo
     # then ;
 1:  .word XT_EXIT
 END TPILEDOTEND
+
+# ======================================================================================
+# :~ tpile.immed ( -- ) \ called by immediate to mark the preceding colon word immediate
+# ======================================================================================
+NOCOLON "tpile.immed", TPILEDOTIMMED /* ( -- ) called by immediate to mark the preceding colon word immediate */
+    # tpile @ if
+    .word XT_TPILE, XT_FETCH, XT_DOCONDBRANCH, 1f
+        # ." IMMED "
+        STRING "IMMED "
+        .word XT_TYPE
+    # then ;
+1:  .word XT_EXIT
+END TPILEDOTIMMED
 
 # ================================================================================
 # :~ tpile.xt ( xt -- ) \ called when XT is compiled, emits XT token

@@ -291,6 +291,36 @@ class TestProcessTranspiledLines(unittest.TestCase):
         self.assertIn('NOIMMED "nim1", NIM1\n', out)
         self.assertIn("END NIM1\n", out)
 
+    def test_immediate_promotes_colon_and_nocolon(self):
+        shell = make_shell()
+        lines = [
+            (": ims dup ; immediate", "WW696D73 X20000100 X00001000 X00001040 X00001080 END IMMED", []),
+            (": imm", "WW696D6D X20000120 X00001000", []),
+            ("    dup ; immediate", "X00001040 X00001080 END IMMED", []),
+            (":~ imn", "Ww696D6E X20000140 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+            ("immediate", "IMMED", []),
+            (":immed imi dup ; immediate", "WI696D69 X20000160 X00001000 X00001040 X00001080 END IMMED", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('IMMED "ims", IMS\n.word XT_DUP, XT_EXIT\nEND IMS\n', out)
+        self.assertIn('IMMED "imm", IMM\n    # dup ; immediate\n    .word XT_DUP, XT_EXIT\nEND IMM\n', out)
+        self.assertIn('NOIMMED "imn", IMN\n    # dup ;\n    .word XT_DUP, XT_EXIT\nEND IMN\n# immediate\n', out)
+        self.assertIn('IMMED "imi", IMI\n.word XT_DUP, XT_EXIT\nEND IMI\n', out)
+
+    def test_immediate_errors(self):
+        shell = make_shell()
+        with self.assertRaises(AMForthException) as cm1:
+            run_process_lines(shell, [("immediate", "IMMED", [])])
+        self.assertIn("no preceding word", str(cm1.exception))
+
+        with self.assertRaises(AMForthException) as cm2:
+            run_process_lines(shell, [
+                ("variable v1", "WV7631 X20000100 X00001090 END", []),
+                ("immediate", "IMMED", []),
+            ])
+        self.assertIn('only applies to colon definitions, not word "v1"', str(cm2.exception))
+
     def test_uvar(self):
         shell = make_shell()
         lines = [

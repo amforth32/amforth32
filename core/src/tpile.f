@@ -109,6 +109,11 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
         ." END "
     then ;
 
+:~ tpile.immed ( -- ) \ called by immediate to mark the preceding colon word immediate
+    tpile @ if
+        ." IMMED "
+    then ;
+
 :~ tpile.xt ( xt -- ) \ called when XT is compiled, emits XT token
     tpile @ if
         dup <<$ PFA_DODATA = if

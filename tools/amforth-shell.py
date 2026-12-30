@@ -1748,6 +1748,48 @@ additional definitions (e.g. register names)
         finish_word()
         return result
 
+    @staticmethod
+    def _apply_immediate(lines, encoding="ascii"):
+        """Promote the preceding colon word to immediate when an IMMED token appears.
+
+        Standard Forth `immediate` runs after `;` (on the same or a later line)
+        and emits an `IMMED` token.  This pre-pass rewrites the preceding word's
+        `WW`/`Ww` token to `WI`/`Wi` (idempotent on `WI`/`Wi`) and strips `IMMED`.
+        """
+        result = list(lines)
+        last_word_index = None
+        last_word_tokens = None
+
+        for index, (line, response, comment) in enumerate(result):
+            if line is None or not response:
+                continue
+            tokens = response.split()
+            if tokens and tokens[0][0] == 'W':
+                last_word_index = index
+                last_word_tokens = tokens
+            if "IMMED" in tokens:
+                if last_word_index is None:
+                    raise AMForthException("immediate has no preceding word definition")
+                w_tok = last_word_tokens[0]
+                w_type = w_tok[1]
+                if w_type not in ('W', 'w', 'I', 'i'):
+                    name = bytes.fromhex(w_tok[2:]).decode(encoding, errors="replace")
+                    raise AMForthException(
+                        f'immediate only applies to colon definitions, not word "{name}"'
+                    )
+                if w_type == 'W':
+                    last_word_tokens[0] = 'WI' + w_tok[2:]
+                elif w_type == 'w':
+                    last_word_tokens[0] = 'Wi' + w_tok[2:]
+                w_line, _, w_comment = result[last_word_index]
+                result[last_word_index] = (w_line, " ".join(last_word_tokens), w_comment)
+                tokens = [t for t in tokens if t != "IMMED"]
+                if last_word_index == index:
+                    last_word_tokens = tokens
+                result[index] = (line, " ".join(tokens), comment)
+
+        return result
+
     def process_transpiled_lines(self, lines, filename):
         """Convert target transpiler traces into formatted ITC assembly source.
         """
@@ -1777,6 +1819,7 @@ additional definitions (e.g. register names)
             self._xt_symbols.insert(idx, name)
 
     def _process_transpiled_lines(self, lines, filename):
+        lines = self._apply_immediate(lines, self._encoding)
         lines = self._collapse_adjacent_labels(lines)
         source_path = os.path.relpath(filename, self._amforth_root)
         print(f"# transpiling {source_path} on {datetime.now():%Y/%m/%d %H:%M:%S}\n")

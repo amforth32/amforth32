@@ -63,6 +63,9 @@ IMMEDIATE_0001: /* else */
 	.word XT_NEWEST
 	.word XT_FETCH
 	.word XT_STORE
+.if WANT_TRANSPILER == YES
+	.word XT_TPILEDOTIMMED
+.endif
 IMMEDIATE_0002: /* then */
 	.word XT_EXIT
 END IMMEDIATE

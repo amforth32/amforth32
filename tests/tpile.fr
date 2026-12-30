@@ -212,6 +212,23 @@ T{ ' tp3n 1 tp.xt= -> true }T
 T{ ' dup 3 tp.xt= -> true }T
 T{ s" END" 5 tp.tok= -> true }T
 
+\ Colon words marked with trailing `immediate` ("tpim" = 74 70 69 6D, "tpimn" = 74 70 69 6D 6E)
+T{ s" : tpim dup ; immediate" tp.capture -> 0 }T
+T{ tp.count -> 7 }T
+T{ s" WW7470696D" 0 tp.tok= -> true }T
+T{ ' tpim 1 tp.xt= -> true }T
+T{ s" END" 5 tp.tok= -> true }T
+T{ s" IMMED" 6 tp.tok= -> true }T
+T{ s" tpim" find-xt nip -> 1 }T
+
+T{ s" :~ tpimn dup ; immediate" tp.capture -> 0 }T
+T{ tp.count -> 7 }T
+T{ s" Ww7470696D6E" 0 tp.tok= -> true }T
+T{ ' tpimn 1 tp.xt= -> true }T
+T{ s" END" 5 tp.tok= -> true }T
+T{ s" IMMED" 6 tp.tok= -> true }T
+T{ s" tpimn" find-xt nip -> 1 }T
+
 \ Variable, noname variable~ ("tpnov" = 74 70 6E 6F 76), and nvariable ("tpv" = 74 70 76, "tpnv" = 74 70 6E 76)
 T{ s" variable tpv" tp.capture -> 0 }T
 T{ tp.count -> 4 }T
