@@ -483,7 +483,7 @@ NODATA "dev-descr", DEVMINUSDESCR
 /* manufactured. Source code and configuration that references this      */
 /* VID/PID should warn users that the PID is not universally unique and  */
 /* should not be used outside test environments.                         */
-/* See https://pid.codes/1209/0001/
+/* See https://pid.codes/1209/0001/                                      */
 	.byte 18
 	.byte 1
 	.byte 0x10

@@ -36,8 +36,8 @@
 
 # ----------------------------------------------------------------------
 
-.equ WANT_USB_OPERATOR , YES # if YES - USB prompt if NO serial prompt
-.equ WANT_USB          , YES # if YES - USB code included 
+.equ WANT_USB_OPERATOR , NO  # if YES - USB prompt if NO serial prompt
+.equ WANT_USB          , NO  # if YES - USB code included 
 .equ WANT_FLOAT        , NO
 
 # ----------------------------------------------------------------------
