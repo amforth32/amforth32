@@ -542,7 +542,21 @@ END USBDOTSTALL
 # ================================================================================
 DATA "usb.dev-desc", USBDOTDEVMINUSDESC
 /*
-   device: USB 2.0, class EF/02/01 (IAD), EP0 64, pid.codes 1209:0001
+    device: USB 2.0, class EF/02/01 (IAD), EP0 64, pid.codes 1209:0001
+*/
+/* This PID 1209/0001 is reserved for use in private testing. Anyone may
+*/
+/* assign it to their device while they're testing in-house, but it MUST
+*/
+/* NOT be used on any device that will be redistributed, sold, or       
+*/
+/* manufactured. Source code and configuration that references this     
+*/
+/* VID/PID should warn users that the PID is not universally unique and 
+*/
+/* should not be used outside test environments.                         
+*/
+/* See https://pid.codes/1209/0001/                                     
 */
     # #18 c, 1 c, $00 c, $02 c, $EF c, $02 c, $01 c, #64 c,
     .byte 0x12, 0x1, 0x0, 0x2, 0xEF, 0x2, 0x1, 0x40
