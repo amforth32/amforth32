@@ -88,7 +88,7 @@ By default, `make test-transpiler` wraps every passing fixture's transpiled outp
 - `tests/transpiler/asm_stubs.inc` (stub `.equ` constants for test-only symbols such as `TEST_SYM`, `TEST_BYTE_SYM`, and `WANT_TEST_FEATURE`);
 - `STARTDICT` followed by `.include "<transpiled-output>"`.
 
-The harness is assembled with the target cross-assembler (`$(AS) --warn --fatal-warnings -o /dev/null ...`), guaranteeing that every generated macro invocation (`COLON`, `NOCOLON`, `IMMED`, `NOIMMED`, `VARIABLE`, `NOVAR`, `NVARIABLE`, `NONVAR`, `CONSTANT`, `NOCON`, `VALUE`, `NOVAL`, `DEFER`, `UVAR`, `DATA`, `STRING`, `END`), local label (`1f`/`1b`/`1:`), and `.word`/`.byte` directive is valid ARM and RISC-V GNU Assembler syntax.
+The harness is assembled with the target cross-assembler (`$(AS) --warn --fatal-warnings -o /dev/null ...`), guaranteeing that every generated macro invocation (`COLON`, `NOCOLON`, `IMMED`, `NOIMMED`, `VARIABLE`, `NOVAR`, `NVARIABLE`, `NONVAR`, `CONSTANT`, `NOCON`, `VALUE`, `NOVAL`, `DEFER`, `UVAR`, `DATA`, `STRING`, `CSTRING`, `END`), local label (`1f`/`1b`/`1:`), and `.word`/`.byte` directive is valid ARM and RISC-V GNU Assembler syntax.
 
 ## Adding a New Fixture
 

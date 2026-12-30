@@ -2090,7 +2090,13 @@ additional definitions (e.g. register names)
                             print()
                             output_line_open = False
                             output_line_prefix_len = 0
-                        print(" " * offset + f'STRING "{_gas_escape(s)}"')
+                        has_dosliteral = (
+                            i > 0
+                            and tokens[i-1][0] == 'X'
+                            and int(tokens[i-1][1:], 16) == xt_dosliteral
+                        )
+                        macro = "STRING" if has_dosliteral else "CSTRING"
+                        print(" " * offset + f'{macro} "{_gas_escape(s)}"')
                         current_directive = None
                         separator = " " * offset
                         last_output_was_label = False

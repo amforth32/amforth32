@@ -43,13 +43,17 @@ PVALUE "forth-wordlist", FORTH_WORDLIST, 9999b
 END FORTH_WORDLIST
 .endm
 
-.macro STRING string
-    .word XT_DOSLITERAL
+.macro CSTRING string
     .byte .Lstring_end\@ - .Lstring_start\@
 .Lstring_start\@:
     .ascii "\string"
 .Lstring_end\@:
     .p2align 2,0x0f
+.endm
+
+.macro STRING string
+    .word XT_DOSLITERAL
+    CSTRING "\string"
 .endm
 
 .macro RAMALLOT Name, Length, Padding

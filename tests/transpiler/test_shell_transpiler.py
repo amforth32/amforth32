@@ -194,11 +194,13 @@ class TestProcessTranspiledLines(unittest.TestCase):
         lines = [
             ("create tbl", "WD74626C X20000100 X000010D0", []),
             ("    $12 , $34 c, symbol S_B c, symbol S_W ,", "#12 $34 `S_B ^S_W", []),
+            ('    s" hi" s,', "S6869", []),
             ("    tpile.end", "END", []),
         ]
         out = run_process_lines(shell, lines)
         self.assertIn('DATA "tbl", TBL\n', out)
         self.assertIn("    .word 0x12\n    .byte 0x34, S_B\n    .word S_W\n", out)
+        self.assertIn('    CSTRING "hi"\n', out)
         self.assertIn("END TBL\n", out)
 
     def test_defer_default_xt_and_label_before_passthrough(self):

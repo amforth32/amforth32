@@ -28,7 +28,7 @@ DATA "my-table", MYMINUSTABLE
     .byte 0x20, 0x21, 0x22, 0x23
     .word 0x30
     # s" hello" s,
-    STRING "hello"
+    CSTRING "hello"
     # $ff c,
     .byte 0xFF
     # tpile.end
