@@ -477,12 +477,13 @@ END UMISAT
 # ----------------------------------------------------------------------
 /* align - ignored */
 NODATA "dev-descr", DEVMINUSDESCR
-/* This PID is reserved for use in private testing. Anyone may assign it */
-/* to their device while they’re testing in-house, but it MUST NOT be    */
-/* used on any device that will be redistributed, sold, or               */
+/* This PID 1209/0001 is reserved for use in private testing. Anyone may */
+/* assign it to their device while they're testing in-house, but it MUST */
+/* NOT be used on any device that will be redistributed, sold, or        */
 /* manufactured. Source code and configuration that references this      */
 /* VID/PID should warn users that the PID is not universally unique and  */
 /* should not be used outside test environments.                         */
+/* See https://pid.codes/1209/0001/
 	.byte 18
 	.byte 1
 	.byte 0x10
@@ -491,10 +492,10 @@ NODATA "dev-descr", DEVMINUSDESCR
 	.byte 0
 	.byte 0
 	.byte 64
-	.byte 0x9
-	.byte 0x12
-	.byte 0x1
-	.byte 0x0
+	.byte 0x9   /* idVendor  lo: 0x1209 (pid.codes)  */
+	.byte 0x12  /* idVendor  hi                      */
+	.byte 0x1   /* idProduct lo: 0x0001 (TEST ONLY)  */
+	.byte 0x0   /* idProduct hi                      */
 	.byte 0x1
 	.byte 0x0
 	.byte 1
