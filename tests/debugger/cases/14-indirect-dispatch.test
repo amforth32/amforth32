@@ -1,0 +1,169 @@
+=== Description ===
+Stepping through execute, defer/is, does> child words, and :noname definitions.
+
+=== Session ===
+> : inc 1+ ;
+	ok
+> : run-exec break ['] inc execute 1+ ;
+	ok
+> defer fn
+	ok
+> ' inc is fn
+	ok
+> : run-defer break fn 1+ ;
+	ok
+> : adder create , does> @ + ;
+	ok
+> 10 adder add10
+	ok
+> : run-does break add10 1+ ;
+	ok
+> :noname 2 * ; constant dbl
+	ok
+> : run-noname break dbl execute 1+ ;
+	ok
+> +debug
+	ok
+> 5 run-exec
+	DS(1): 5
+	RS(+0): run-exec+2 ...
+	XT_DOXLITERAL <<(IP)<<
+	inc
+	execute
+	1+
+	XT_EXIT
+# s
+	DS(2): <ram-addr> 5
+	RS(+0): run-exec+4 ...
+	execute <<(IP)<<
+	1+
+	XT_EXIT
+# s
+	DS(1): 5
+	RS(+1): inc+1 run-exec+5 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 6
+	RS(+1): inc+2 run-exec+5 ...
+	XT_EXIT <<(IP)<<
+# s
+	DS(1): 6
+	RS(+0): run-exec+5 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	7 ok
+> 5 run-defer
+	DS(1): 5
+	RS(+0): run-defer+2 ...
+	fn <<(IP)<<
+	1+
+	XT_EXIT
+# s
+	DS(1): 5
+	RS(+1): inc+1 run-defer+3 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 6
+	RS(+1): inc+2 run-defer+3 ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	7 ok
+> 5 run-defer
+	DS(1): 5
+	RS(+0): run-defer+2 ...
+	fn <<(IP)<<
+	1+
+	XT_EXIT
+# n
+	DS(1): 6
+	RS(+0): run-defer+3 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	7 ok
+> 5 run-does
+	DS(1): 5
+	RS(+0): run-does+2 ...
+	add10 <<(IP)<<
+	1+
+	XT_EXIT
+# s
+	DS(2): <ram-addr> 5
+	RS(+1): adder+6 run-does+3 ...
+	@ <<(IP)<<
+	+
+	XT_EXIT
+# s
+	DS(2): 10 5
+	RS(+1): adder+7 run-does+3 ...
+	+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 15
+	RS(+1): adder+8 run-does+3 ...
+	XT_EXIT <<(IP)<<
+# s
+	DS(1): 15
+	RS(+0): run-does+3 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	16 ok
+> 5 run-does
+	DS(1): 5
+	RS(+0): run-does+2 ...
+	add10 <<(IP)<<
+	1+
+	XT_EXIT
+# n
+	DS(1): 15
+	RS(+0): run-does+3 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	16 ok
+> 5 run-noname
+	DS(1): 5
+	RS(+0): run-noname+2 ...
+	dbl <<(IP)<<
+	execute
+	1+
+	XT_EXIT
+# s
+	DS(2): <ram-addr> 5
+	RS(+0): run-noname+3 ...
+	execute <<(IP)<<
+	1+
+	XT_EXIT
+# s
+	DS(1): 5
+	RS(+1): <noname>+1 run-noname+4 ...
+	2 <<(IP)<<
+	*
+	XT_EXIT
+# s
+	DS(2): 2 5
+	RS(+1): <noname>+2 run-noname+4 ...
+	* <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 10
+	RS(+1): <noname>+3 run-noname+4 ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	11 ok

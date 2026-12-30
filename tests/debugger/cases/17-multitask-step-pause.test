@@ -1,0 +1,43 @@
+=== Description ===
+Stepping across pause under multi runs background tasks without leaking DEBUG into them.
+
+=== Session ===
+> variable t1cnt
+	ok
+> 0 t1cnt !
+	ok
+> : bg begin 1 t1cnt +! pause again ;
+	ok
+> ' bg 1 task!
+	ok
+> 1 +task
+	ok
+> multi
+	ok
+> : fg 10 break pause 1+ ;
+	ok
+> +debug
+	ok
+> fg
+	DS(1): 10
+	RS(+0): fg+4 ...
+	pause <<(IP)<<
+	1+
+	XT_EXIT
+# s
+	DS(1): 10
+	RS(+0): fg+5 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# t1cnt @ 0> .
+	-1 ok
+# c
+	ok
+> .
+	11 ok
+> 1 -task
+	ok
+> ' vacant 1 task!
+	ok
+> single
+	ok

@@ -1,0 +1,140 @@
+=== Description ===
+Stepping through if/else/then, case/of/endof/endcase, inline literals, and s" strings.
+
+=== Session ===
+> : br break if 100 else 200 then 1+ ;
+	ok
+> : cs break case 1 of 10 endof 2 of 20 endof 99 endcase ;
+	ok
+> : litstr break s" abc" nip ;
+	ok
+> +debug
+	ok
+> 1 br
+	DS(1): 1
+	RS(+0): br+2 ...
+	XT_DOCONDBRANCH <<(IP)<<
+	<addr>
+	XT_DOLITERAL
+	00000064
+	XT_DOBRANCH
+# s
+	DS(0):
+	RS(+0): br+4 ...
+	XT_DOLITERAL <<(IP)<<
+	00000064
+	XT_DOBRANCH
+	<addr>
+	XT_DOLITERAL
+# s
+	DS(1): 100
+	RS(+0): br+6 ...
+	XT_DOBRANCH <<(IP)<<
+	<addr>
+	XT_DOLITERAL
+	000000C8
+	1+
+# s
+	DS(1): 100
+	RS(+0): br+10 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 101
+	RS(+0): br+11 ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	101 ok
+> 0 br
+	DS(1): 0
+	RS(+0): br+2 ...
+	XT_DOCONDBRANCH <<(IP)<<
+	<addr>
+	XT_DOLITERAL
+	00000064
+	XT_DOBRANCH
+# s
+	DS(0):
+	RS(+0): br+8 ...
+	XT_DOLITERAL <<(IP)<<
+	000000C8
+	1+
+	XT_EXIT
+# s
+	DS(1): 200
+	RS(+0): br+10 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 201
+	RS(+0): br+11 ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	201 ok
+> 2 cs
+	DS(1): 2
+	RS(+0): cs+2 ...
+	1 <<(IP)<<
+	over
+	=
+	XT_DOCONDBRANCH
+	<addr>
+# n
+	DS(2): 1 2
+	RS(+0): cs+3 ...
+	over <<(IP)<<
+	=
+	XT_DOCONDBRANCH
+	<addr>
+	drop
+# n
+	DS(3): 2 1 2
+	RS(+0): cs+4 ...
+	= <<(IP)<<
+	XT_DOCONDBRANCH
+	<addr>
+	drop
+	XT_DOLITERAL
+# n
+	DS(2): 0 2
+	RS(+0): cs+5 ...
+	XT_DOCONDBRANCH <<(IP)<<
+	<addr>
+	drop
+	XT_DOLITERAL
+	0000000A
+# c
+	ok
+> .
+	20 ok
+> litstr
+	DS(0):
+	RS(+0): litstr+2 ...
+	XT_DOSLITERAL <<(IP)<<
+	63626103
+	nip
+	XT_EXIT
+# n
+	DS(1): <ram-addr>
+	RS(+0): (sliteral)+2 ...
+	count <<(IP)<<
+	2dup
+	+
+	aligned
+	>r
+# s
+	DS(1): <ram-addr>
+	RS(+1): count+1 (sliteral)+3 ...
+	dup <<(IP)<<
+	1+
+	swap
+	c@
+	XT_EXIT
+# c
+	ok
+> .
+	3 ok

@@ -1,0 +1,266 @@
+=== Description ===
+Stepping across do/loop, ?do, +loop, begin/while/repeat, and >r/r@/r> return-stack usage.
+
+=== Session ===
+> : dosum 0 break 3 0 do i + loop ;
+	ok
+> : qdosum 0 break swap 0 ?do i + loop ;
+	ok
+> : ploop 0 break 6 0 do i + 2 +loop ;
+	ok
+> : bwhile 0 swap break begin dup 0> while swap over + swap 1- repeat drop ;
+	ok
+> : rtmp break >r 10 r@ + r> + ;
+	ok
+> +debug
+	ok
+> dosum
+	DS(1): 0
+	RS(+0): dosum+3 ...
+	XT_DOLITERAL <<(IP)<<
+	00000003
+	0
+	XT_DODO
+	i
+# s
+	DS(2): 3 0
+	RS(+0): dosum+5 ...
+	0 <<(IP)<<
+	XT_DODO
+	i
+	+
+	XT_DOLOOP
+# s
+	DS(3): 0 3 0
+	RS(+0): dosum+6 ...
+	XT_DODO <<(IP)<<
+	i
+	+
+	XT_DOLOOP
+	<addr>
+# s
+	DS(1): 0
+	RS(+2): dosum+7 0 0 ...
+	i <<(IP)<<
+	+
+	XT_DOLOOP
+	<addr>
+	XT_EXIT
+# s
+	DS(2): 0 0
+	RS(+2): dosum+8 0 0 ...
+	+ <<(IP)<<
+	XT_DOLOOP
+	<addr>
+	XT_EXIT
+# s
+	DS(1): 0
+	RS(+2): dosum+9 0 0 ...
+	XT_DOLOOP <<(IP)<<
+	<addr>
+	XT_EXIT
+# s
+	DS(1): 0
+	RS(+2): dosum+7 0 0 ...
+	i <<(IP)<<
+	+
+	XT_DOLOOP
+	<addr>
+	XT_EXIT
+# c
+	ok
+> .
+	3 ok
+> 0 qdosum
+	DS(2): 0 0
+	RS(+0): qdosum+3 ...
+	swap <<(IP)<<
+	0
+	XT_QDOCHECK
+	XT_DOCONDBRANCH
+	<addr>
+# s
+	DS(2): 0 0
+	RS(+0): qdosum+4 ...
+	0 <<(IP)<<
+	XT_QDOCHECK
+	XT_DOCONDBRANCH
+	<addr>
+	XT_DODO
+# s
+	DS(3): 0 0 0
+	RS(+0): qdosum+5 ...
+	XT_QDOCHECK <<(IP)<<
+	XT_DOCONDBRANCH
+	<addr>
+	XT_DODO
+	i
+# s
+	DS(3): 0 0 0
+	RS(+1): (qdocheck)+1 qdosum+6 ...
+	2dup <<(IP)<<
+	=
+	dup
+	>r
+	XT_DOCONDBRANCH
+# s
+	DS(5): 0 0 0 0 0
+	RS(+1): (qdocheck)+2 qdosum+6 ...
+	= <<(IP)<<
+	dup
+	>r
+	XT_DOCONDBRANCH
+	<addr>
+# c
+	ok
+> .
+	0 ok
+> 3 qdosum
+	DS(2): 0 3
+	RS(+0): qdosum+3 ...
+	swap <<(IP)<<
+	0
+	XT_QDOCHECK
+	XT_DOCONDBRANCH
+	<addr>
+# n
+	DS(2): 3 0
+	RS(+0): qdosum+4 ...
+	0 <<(IP)<<
+	XT_QDOCHECK
+	XT_DOCONDBRANCH
+	<addr>
+	XT_DODO
+# n
+	DS(3): 0 3 0
+	RS(+0): qdosum+5 ...
+	XT_QDOCHECK <<(IP)<<
+	XT_DOCONDBRANCH
+	<addr>
+	XT_DODO
+	i
+# n
+	DS(4): -1 0 3 0
+	RS(+0): qdosum+6 ...
+	XT_DOCONDBRANCH <<(IP)<<
+	<addr>
+	XT_DODO
+	i
+	+
+# c
+	ok
+> .
+	3 ok
+> ploop
+	DS(1): 0
+	RS(+0): ploop+3 ...
+	XT_DOLITERAL <<(IP)<<
+	00000006
+	0
+	XT_DODO
+	i
+# n
+	DS(2): 6 0
+	RS(+0): ploop+5 ...
+	0 <<(IP)<<
+	XT_DODO
+	i
+	+
+	2
+# n
+	DS(3): 0 6 0
+	RS(+0): ploop+6 ...
+	XT_DODO <<(IP)<<
+	i
+	+
+	2
+	XT_DOPLUSLOOP
+# n
+	DS(1): 6
+	RS(+0): ploop+12 ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	6 ok
+> 2 bwhile
+	DS(2): 2 0
+	RS(+0): bwhile+4 ...
+	dup <<(IP)<<
+	0>
+	XT_DOCONDBRANCH
+	<addr>
+	swap
+# s
+	DS(3): 2 2 0
+	RS(+0): bwhile+5 ...
+	0> <<(IP)<<
+	XT_DOCONDBRANCH
+	<addr>
+	swap
+	over
+# s
+	DS(3): 2 2 0
+	RS(+1): 0>+1 bwhile+6 ...
+	0 <<(IP)<<
+	>
+	XT_EXIT
+# s
+	DS(4): 0 2 2 0
+	RS(+1): 0>+2 bwhile+6 ...
+	> <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	3 ok
+> 5 rtmp
+	DS(1): 5
+	RS(+0): rtmp+2 ...
+	>r <<(IP)<<
+	XT_DOLITERAL
+	0000000A
+	r@
+	+
+# s
+	DS(0):
+	RS(+1): rtmp+3 5 ...
+	XT_DOLITERAL <<(IP)<<
+	0000000A
+	r@
+	+
+	r>
+# s
+	DS(1): 10
+	RS(+1): rtmp+5 5 ...
+	r@ <<(IP)<<
+	+
+	r>
+	+
+	XT_EXIT
+# s
+	DS(2): 5 10
+	RS(+1): rtmp+6 5 ...
+	+ <<(IP)<<
+	r>
+	+
+	XT_EXIT
+# s
+	DS(1): 15
+	RS(+1): rtmp+7 5 ...
+	r> <<(IP)<<
+	+
+	XT_EXIT
+# s
+	DS(2): 5 15
+	RS(+0): rtmp+8 ...
+	+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 20
+	RS(+0): rtmp+9 ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	20 ok

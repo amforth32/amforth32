@@ -1,0 +1,38 @@
+=== Description ===
+Stepping out of the outermost user word with r or s across XT_EXIT into interpreter internals.
+
+=== Session ===
+> : top 5 break 1+ ;
+	ok
+> +debug
+	ok
+> top
+	DS(1): 5
+	RS(+0): top+4 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# r
+	DS(1): 6
+	RS(-1): ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	6 ok
+> top
+	DS(1): 5
+	RS(+0): top+4 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): 6
+	RS(+0): top+5 ...
+	XT_EXIT <<(IP)<<
+# s
+	DS(1): 6
+	RS(-1): ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	6 ok

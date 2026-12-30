@@ -1,0 +1,55 @@
+=== Description ===
+Debugger prompt edge cases: whitespace input, trailing spaces, .itc in eval, and -debug while paused.
+
+=== Session ===
+> : w 10 break dup + ;
+	ok
+> +debug
+	ok
+> w
+	DS(1): 10
+	RS(+0): w+4 ...
+	dup <<(IP)<<
+	+
+	XT_EXIT
+#    
+	ok
+# 2 1 .itc
+	?stack <<(IP)<<
+	XT_DOBRANCH
+	ok
+# c 
+	BT: [T0 -13] ...
+	undefined word ?? -13 1
+> debug.next @ .
+	0 ok
+> w
+	DS(1): 10
+	RS(+0): w+4 ...
+	dup <<(IP)<<
+	+
+	XT_EXIT
+# -debug
+	ok
+# c
+	ok
+> .
+	20 ok
+> w .
+	20 ok
+> +debug
+	ok
+> w
+	DS(1): 10
+	RS(+0): w+4 ...
+	dup <<(IP)<<
+	+
+	XT_EXIT
+# -debug
+	ok
+# s
+	ok
+> .
+	20 ok
+> debug.next @ .
+	0 ok

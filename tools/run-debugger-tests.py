@@ -36,6 +36,7 @@ DS_RE = re.compile(r"^DS\((\d+)\):(.*)$")
 RS_RE = re.compile(r"^RS\((\d+)\):(.*)$")
 ITC_RE = re.compile(r"^([0-9A-F]{8}) ([0-9A-F]{8})(?:\s+(.*))?$")
 BT_RE = re.compile(r"^(BT: \[T\d+ -?\d+\]).*$")
+NONAME_FRAME_RE = re.compile(r"^[0-9A-F]{8}(\+\d+)$")
 
 RS_BASE_PREFIXES = ("rword.interpret+", "interpret+", "quit+")
 BRANCH_XTS = frozenset({
@@ -202,9 +203,21 @@ class TranscriptNormalizer:
     past `XT_EXIT`, and raw backtrace addresses in `BT:` error lines.
     """
 
-    def __init__(self, shell):
+    def __init__(self, shell, ram_dict_range: tuple[int, int] | None = None):
         self.shell = shell
+        self.ram_dict_range = ram_dict_range
         self.base_rs_depth: int | None = None
+
+    def _normalize_ds_token(self, tok: str) -> str:
+        if self.ram_dict_range is not None:
+            try:
+                val = int(tok, 10) & 0xFFFFFFFF
+            except ValueError:
+                return tok
+            lo, hi = self.ram_dict_range
+            if lo <= val < hi:
+                return "<ram-addr>"
+        return tok
 
     def normalize_response(self, raw: str) -> list[str]:
         lines = raw.splitlines()
@@ -218,8 +231,17 @@ class TranscriptNormalizer:
             m_bt = BT_RE.match(stripped)
             if m_bt:
                 out.append(f"{m_bt.group(1)} ...")
-            else:
-                out.append(re.sub(r"\s+", " ", stripped))
+                continue
+            m_itc = ITC_RE.match(stripped)
+            if m_itc:
+                rest = (m_itc.group(3) or "").strip()
+                out.append(
+                    re.sub(r"\s+<<\(IP\)<<", " <<(IP)<<", rest)
+                    if rest
+                    else m_itc.group(2)
+                )
+                continue
+            out.append(re.sub(r"\s+", " ", stripped))
         return out
 
     def _normalize_debug_frame(self, lines: list[str]) -> list[str]:
@@ -228,7 +250,7 @@ class TranscriptNormalizer:
         # Line 0: DS(N): items...
         m_ds = DS_RE.match(lines[0])
         assert m_ds is not None
-        ds_items = " ".join(m_ds.group(2).split())
+        ds_items = " ".join(self._normalize_ds_token(t) for t in m_ds.group(2).split())
         out.append(f"DS({m_ds.group(1)}): {ds_items}" if ds_items else f"DS({m_ds.group(1)}):")
 
         # Line 1: RS(N): frames...
@@ -246,7 +268,8 @@ class TranscriptNormalizer:
             if any(frame.startswith(pfx) for pfx in RS_BASE_PREFIXES):
                 truncated = True
                 break
-            kept.append(frame)
+            m_noname = NONAME_FRAME_RE.match(frame)
+            kept.append(f"<noname>{m_noname.group(1)}" if m_noname else frame)
         if truncated:
             kept.append("...")
         out.append(f"RS({sign}): {' '.join(kept)}" if kept else f"RS({sign}):")
@@ -302,6 +325,7 @@ class DebugSession:
         self.use_stdio = use_stdio
         self.proc: subprocess.Popen | None = None
         self.shell = None
+        self.ram_dict_range: tuple[int, int] | None = None
         self.raw_log: list[str] = []
 
     def start(self) -> None:
@@ -377,13 +401,19 @@ class DebugSession:
         self.shell._load_symbols()
         if not self.shell._xt_addresses:
             raise RuntimeError(f"No XT symbols loaded from {self.sym_file}")
+        self.shell.send_line("dp0.ram u. dp.ram.max u.")
+        bounds = self.shell.read_response_interactive()
+        if bounds.endswith(" ok"):
+            parts = bounds[:-3].strip().split()
+            if len(parts) == 2:
+                self.ram_dict_range = (int(parts[0], 10), int(parts[1], 10))
 
     def clear_log(self) -> None:
         self.raw_log.clear()
 
     def run_fixture(self, fx: Fixture) -> str:
         assert self.shell is not None
-        norm = TranscriptNormalizer(self.shell)
+        norm = TranscriptNormalizer(self.shell, self.ram_dict_range)
         out_lines: list[str] = []
         for cmd in fx.commands:
             prompt = "#" if self.shell._in_debugger else ">"

@@ -1580,7 +1580,7 @@ additional definitions (e.g. register names)
             response = response[2:] 
         return response
 
-    _symbol_table_re = re.compile(r"^0x([0-9a-f]{8}).*(\S+)\s+(\S+)\s+(\S+)$")
+    _symbol_table_re = re.compile(r"^0x([0-9a-f]{8}).*\s+(\S+)\s+(\S+)\s+(\S+)$")
     def _load_symbols(self):
         """Load XT, RAM-area, and variable addresses from the symbol table.
 
@@ -1600,6 +1600,8 @@ additional definitions (e.g. register names)
                     addr_str = match.group(1)
                     section = match.group(2)
                     name = match.group(4)
+                    if section == "*ABS*":
+                        continue
                     if name.startswith("XT_"):
                         addr = int(addr_str, 16)
                         self._xt_addresses.append(addr)
