@@ -16,6 +16,9 @@ Forth expressions evaluated at the debugger prompt inspect and mutate live state
 	10 ok
 # 2 3 + .
 	5 ok
+# 1 . cr 2 .
+	1
+	2 ok
 # drop 25
 	ok
 # s

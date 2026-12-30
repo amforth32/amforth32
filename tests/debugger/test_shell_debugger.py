@@ -129,6 +129,40 @@ class TestDebuggerInteractiveResponse(unittest.TestCase):
         self.assertFalse(shell._in_debugger)
         self.assertEqual(out, " ok")
 
+    def test_unnamed_xt_with_ip_marker_resolves_symbol(self):
+        shell = make_shell()
+        raw = (
+            "|D DS: 1 12 \r\n"
+            "|D RS: inner+4 \r\n"
+            "|D 20003D64 00000BB8    <<(IP)<<\r\n"
+            "|D 20003D68 00000014    <<(IP)<<\r\n"
+            " ok"
+        )
+        shell.read_response = lambda: raw
+        out = shell.read_response_interactive()
+        self.assertTrue(shell._in_debugger)
+        lines = out.splitlines()
+        self.assertEqual(lines[2], "20003D64 00000BB8 XT_EXIT    <<(IP)<<")
+        self.assertEqual(lines[3], "20003D68 00000014    <<(IP)<<")
+
+    def test_multiline_eval_output_preserves_continuation_lines(self):
+        shell = make_shell()
+        shell._in_debugger = True
+        shell.read_response = lambda: "|D 1 \r\n2 \r\n3  ok"
+        out = shell.read_response_interactive()
+        self.assertTrue(shell._in_debugger)
+        self.assertEqual(out, "1 \n2 \n3  ok")
+
+    def test_eval_error_clears_debugger_flag_and_preserves_error_lines(self):
+        shell = make_shell()
+        shell._in_debugger = True
+        shell.read_response = (
+            lambda: "|D BT: [T0 -13] 20003D60\r\nundefined word ?? -13 4 \r"
+        )
+        out = shell.read_response_interactive()
+        self.assertFalse(shell._in_debugger)
+        self.assertEqual(out, "BT: [T0 -13] 20003D60\nundefined word ?? -13 4 ")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -35,7 +35,7 @@ s single-steps into called words, through each word, and back out.
 # s
 	DS(1): 12
 	RS(+1): inner+4 outer+5 ...
-	<<(IP)<<
+	XT_EXIT <<(IP)<<
 # s
 	DS(1): 12
 	RS(+0): outer+5 ...
@@ -44,7 +44,7 @@ s single-steps into called words, through each word, and back out.
 # s
 	DS(1): 11
 	RS(+0): outer+6 ...
-	<<(IP)<<
+	XT_EXIT <<(IP)<<
 # c
 	ok
 > .
