@@ -14,11 +14,11 @@ and nested control flow.
 
 : mark-failed \# ( addr -- ) mark task failed if non-zero
     ?dup if
-{ .if WANT_TEST_FEATURE == 1 }
+{{ .if WANT_TEST_FEATURE == 1 }}
         dup task0-addr = if
             symbol ENTASK throw
         then
-{ .endif }
+{{ .endif }}
         status.failed swap symbol USER_STATUS + !
     then ;
 
