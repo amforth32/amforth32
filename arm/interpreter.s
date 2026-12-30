@@ -17,7 +17,9 @@ DO_NEXT:
         cbz DEBUG, DO_NEXT1
         ldr FW, [up, USER_DEBUG_BREAK] /* load debugger into FW */
         mov DEBUG, #0 /* clear DEBUG */
-        b DO_EXECUTE
+        cmp FW, #0
+        bne DO_EXECUTE
+        str DEBUG, [up, USER_DEBUG_NEXT] /* debugger disabled: clear debug.next */
 DO_NEXT1:
 .endif
         ldr FW, [FIP], #4
@@ -35,6 +37,17 @@ NOCODE "(exitd)", EXITD /* ( -- ) exit from a debugger word */
         b DO_NEXT1 /* finish the interrupted DO_NEXT */
         .ltorg
 END EXITD
+
+NOCODE "(debug-off)", DEBUG_OFF /* ( -- ) clear DEBUG register while keeping debug.next */
+        mov DEBUG, #0
+        NEXT
+END DEBUG_OFF
+
+NOCODE "(exit-debug)", EXIT_DEBUG /* ( -- ) restore DEBUG from debug.next and exit word */
+        ldr DEBUG, [up, USER_DEBUG_NEXT]
+        pop {FIP}
+        NEXT
+END EXIT_DEBUG
 
 .equ DEBUG_STEP, 1
 

@@ -1480,7 +1480,23 @@ additional definitions (e.g. register names)
         if self.debug:
             sys.stderr.write("\n")
 
-    _debugger_itc_re = re.compile(r"\|D ([0-9A-F]{8}) ([0-9A-F]{8})(?:\s+(\S+))?(\s+<<\(IP\)<<)?\s*")
+    _debugger_itc_re = re.compile(
+        r"\|D ([0-9A-F]{8}) ([0-9A-F]{8})(?:\s+(?!<<\(IP\)<<)(\S+))?(\s+<<\(IP\)<<)?\s*$"
+    )
+    def _format_debugger_itc_line(self, match):
+        addr = match.group(1)
+        xt = match.group(2)
+        word = match.group(3)
+        pointer = match.group(4)
+        if not word:
+            word = self._translate_address(xt)
+        line = f"{addr} {xt}"
+        if word:
+            line += f" {word}"
+        if pointer:
+            line += pointer
+        return line
+
     def read_response_interactive(self):
         """Read one response and format interactive debugger and symbol records.
 
@@ -1492,38 +1508,45 @@ additional definitions (e.g. register names)
         response = self.read_response()
         # handle debugger info lines
         if response.startswith("|D "):
-            self._in_debugger = True
+            self._in_debugger = response.endswith(" ok")
             lines = response.splitlines()
-            response = []
-            for line in lines:
-                if line.startswith("|D DS: "):
-                    ps = line[7:].strip().split()
-                    response.append("DS("+ps[0]+"): "+" ".join(ps[1:11])+(" ... " if len(ps) > 11 else ""))
-                    continue
-                if line.startswith("|D RS: "):
-                    rs = line[7:].strip().split()
-                    rs = self._translate_addresses(rs)
-                    response.append("RS("+repr(len(rs))+"): "+" ".join(rs[:10])+(" ..." if len(rs) > 10 else ""))
-                    continue
-                match = self._debugger_itc_re.match(line)
-                if match:
-                    addr = match.group(1)
-                    xt = match.group(2)
-                    word = match.group(3)
-                    pointer = match.group(4)
-                    if not word:
-                        word = self._translate_address(xt)
-                    line = f"{addr} {xt}"
-                    if word:
-                        line += f" {word}"
-                    if pointer:
-                        line += pointer
-                    response.append(line)
-                    continue
-                if line.startswith("|D "):
-                    response.append(line[3:])
-                    continue
-            response = "\n".join(response)
+            is_frame = (
+                len(lines) >= 2
+                and lines[0].startswith("|D DS: ")
+                and lines[1].startswith("|D RS: ")
+            )
+            formatted = []
+            if is_frame:
+                for line in lines:
+                    if line.startswith("|D DS: "):
+                        ps = line[7:].strip().split()
+                        formatted.append("DS("+ps[0]+"): "+" ".join(ps[1:11])+(" ... " if len(ps) > 11 else ""))
+                        continue
+                    if line.startswith("|D RS: "):
+                        rs = line[7:].strip().split()
+                        rs = self._translate_addresses(rs)
+                        formatted.append("RS("+repr(len(rs))+"): "+" ".join(rs[:10])+(" ..." if len(rs) > 10 else ""))
+                        continue
+                    match = self._debugger_itc_re.match(line)
+                    if match:
+                        formatted.append(self._format_debugger_itc_line(match))
+                        continue
+                    if line.startswith("|D "):
+                        formatted.append(line[3:])
+                        continue
+            else:
+                # Eval output (single-line, multi-line, or error unwind):
+                # strip the single leading '|D ' emitted before (evaluate) and
+                # preserve all continuation lines.
+                if lines:
+                    lines[0] = lines[0][3:]
+                for line in lines:
+                    match = self._debugger_itc_re.match(line)
+                    if match:
+                        formatted.append(self._format_debugger_itc_line(match))
+                    else:
+                        formatted.append(line)
+            response = "\n".join(formatted)
         else:
             self._in_debugger = False
         return response
@@ -1557,7 +1580,7 @@ additional definitions (e.g. register names)
             response = response[2:] 
         return response
 
-    _symbol_table_re = re.compile(r"^0x([0-9a-f]{8}).*(\S+)\s+(\S+)\s+(\S+)$")
+    _symbol_table_re = re.compile(r"^0x([0-9a-f]{8}).*\s+(\S+)\s+(\S+)\s+(\S+)$")
     def _load_symbols(self):
         """Load XT, RAM-area, and variable addresses from the symbol table.
 
@@ -1577,6 +1600,8 @@ additional definitions (e.g. register names)
                     addr_str = match.group(1)
                     section = match.group(2)
                     name = match.group(4)
+                    if section == "*ABS*":
+                        continue
                     if name.startswith("XT_"):
                         addr = int(addr_str, 16)
                         self._xt_addresses.append(addr)
@@ -1609,13 +1634,13 @@ additional definitions (e.g. register names)
             out.append(ta if ta else a)
         return out
 
-    _address_re = re.compile(r"([0-9A-F]+)(\+[0-9]+)?")
+    _address_re = re.compile(r"^([0-9A-F]+)(\+[0-9]+)?$")
     def _translate_address(self, addr):
         """Translate a numeric debugger address to the nearest known symbol.
 
-        XT addresses use exact-symbol lookup, RAM areas use relative offsets,
-        and variable/value/defer addresses use exact variable lookup. The
-        optional address suffix is retained for XT symbols.
+        XT and variable/value/defer addresses use exact-symbol lookup, while
+        RAM areas use relative offsets. The optional address suffix is retained
+        for exact-symbol matches.
         """
         match = self._address_re.match(addr)
         if not match:
@@ -1630,6 +1655,13 @@ additional definitions (e.g. register names)
             if diff == 0:
                 name = self._xt_symbols[i-1]
                 return (name+suffix if suffix else name)
+        # Check exact variable/value/defer RAM address match before RAM area ranges
+        i = bisect.bisect(self._var_addrs, val)
+        if 0 < i <= len(self._var_addrs):
+            diff = val - self._var_addrs[i-1]
+            if diff == 0:
+                name = self._var_symbols[i-1]
+                return (name+suffix if suffix else name)
         # check RAM area match
         i = bisect.bisect(self._ram_area_addrs, val)
         if 0 < i < len(self._ram_area_addrs):
@@ -1643,15 +1675,10 @@ additional definitions (e.g. register names)
             if diff == 0:
                 return name
             else:
-                suffix = repr(diff) if diff < 0 else "+"+repr(diff)
-                return name+suffix
-        # Check variable/value/defer RAM address match
-        i = bisect.bisect(self._var_addrs, val)
-        if 0 < i < len(self._var_addrs):
-            diff = val - self._var_addrs[i-1]
-            if diff == 0:
-                name = self._var_symbols[i-1]
-                return name+suffix
+                offset = repr(diff) if diff < 0 else "+"+repr(diff)
+                return name+offset
+        elif i == len(self._ram_area_addrs) and i > 0 and val == self._ram_area_addrs[i-1]:
+            return self._ram_area_symbols[i-1]
         return None
 
     _word_comment_re = re.compile(r"(\(.*--.*\))\s*\\{1,2}#?\s*(.*)$")

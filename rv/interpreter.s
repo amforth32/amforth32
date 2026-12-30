@@ -17,7 +17,8 @@ DO_NEXT:
         beq s7, zero, DO_NEXT1
         lw s1, USER_DEBUG_BREAK(s6) /* load debugger into FW */
         mv s7, zero /* clear DEBUG */
-        j DO_EXECUTE
+        bne s1, zero, DO_EXECUTE
+        sw zero, USER_DEBUG_NEXT(s6) /* debugger disabled: clear debug.next */
 DO_NEXT1:
 .endif
         lw s1, 0(s2) # @IP -> W 
@@ -35,6 +36,17 @@ NOCODE "(exitd)", EXITD /* ( -- ) exit from a debugger word */
         pop s2 /* restore FIP */
         j DO_NEXT1 /* finish the interrupted DO_NEXT */
 END EXITD
+
+NOCODE "(debug-off)", DEBUG_OFF /* ( -- ) clear DEBUG register while keeping debug.next */
+        mv s7, zero
+        NEXT
+END DEBUG_OFF
+
+NOCODE "(exit-debug)", EXIT_DEBUG /* ( -- ) restore DEBUG from debug.next and exit word */
+        lw s7, USER_DEBUG_NEXT(s6)
+        pop s2
+        NEXT
+END EXIT_DEBUG
 
 .equ DEBUG_STEP, 1
 

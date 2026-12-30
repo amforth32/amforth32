@@ -1,0 +1,144 @@
+=== Description ===
+Caught and uncaught exceptions thrown by debugged code while stepping with s, n, and r.
+
+=== Session ===
+> : boom -42 throw ;
+	ok
+> : boom-brk break -42 throw ;
+	ok
+> : caught-n break ['] boom catch 1+ ;
+	ok
+> : caught-r ['] boom-brk catch 1+ ;
+	ok
+> : uncaught break boom 1+ ;
+	ok
+> +debug
+	ok
+> caught-n
+	DS(0):
+	RS(+0): caught-n+2 ...
+	XT_DOXLITERAL <<(IP)<<
+	boom
+	catch
+	1+
+	XT_EXIT
+# n
+	DS(1): <ram-addr>
+	RS(+0): caught-n+4 ...
+	catch <<(IP)<<
+	1+
+	XT_EXIT
+# n
+	DS(1): -42
+	RS(+0): caught-n+5 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): -41
+	RS(+0): caught-n+6 ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	-41 ok
+> caught-r
+	DS(0):
+	RS(+4): boom-brk+2 catch+10 RAM_upper_TASK0_returnstack-20 RAM_upper_TASK0_datastack-8 caught-r+4 ...
+	XT_DOLITERAL <<(IP)<<
+	FFFFFFD6
+	throw
+	XT_EXIT
+# s
+	DS(1): -42
+	RS(+4): boom-brk+4 catch+10 RAM_upper_TASK0_returnstack-20 RAM_upper_TASK0_datastack-8 caught-r+4 ...
+	throw <<(IP)<<
+	XT_EXIT
+# n
+	DS(1): -42
+	RS(+0): caught-r+4 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# s
+	DS(1): -41
+	RS(+0): caught-r+5 ...
+	XT_EXIT <<(IP)<<
+# c
+	ok
+> .
+	-41 ok
+> caught-r
+	DS(0):
+	RS(+4): boom-brk+2 catch+10 RAM_upper_TASK0_returnstack-20 RAM_upper_TASK0_datastack-8 caught-r+4 ...
+	XT_DOLITERAL <<(IP)<<
+	FFFFFFD6
+	throw
+	XT_EXIT
+# r
+	DS(1): -42
+	RS(+0): caught-r+4 ...
+	1+ <<(IP)<<
+	XT_EXIT
+# c
+	ok
+> .
+	-41 ok
+> uncaught
+	DS(0):
+	RS(+0): uncaught+2 ...
+	boom <<(IP)<<
+	1+
+	XT_EXIT
+# n
+	BT: [T0 -42] ...
+	err# not known ?? -42 8
+> debug.next @ .
+	0 ok
+> 1 2 + .
+	3 ok
+> boom-brk
+	DS(0):
+	RS(+0): boom-brk+2 ...
+	XT_DOLITERAL <<(IP)<<
+	FFFFFFD6
+	throw
+	XT_EXIT
+# r
+	BT: [T0 -42] ...
+	err# not known ?? -42 8
+> debug.next @ .
+	0 ok
+> uncaught
+	DS(0):
+	RS(+0): uncaught+2 ...
+	boom <<(IP)<<
+	1+
+	XT_EXIT
+# s
+	DS(0):
+	RS(+1): boom+1 uncaught+3 ...
+	XT_DOLITERAL <<(IP)<<
+	FFFFFFD6
+	throw
+	XT_EXIT
+# s
+	DS(1): -42
+	RS(+1): boom+3 uncaught+3 ...
+	throw <<(IP)<<
+	XT_EXIT
+# n
+	BT: [T0 -42] ...
+	err# not known ?? -42 8
+> debug.next @ .
+	0 ok
+> caught-n
+	DS(0):
+	RS(+0): caught-n+2 ...
+	XT_DOXLITERAL <<(IP)<<
+	boom
+	catch
+	1+
+	XT_EXIT
+# c
+	ok
+> .
+	-41 ok

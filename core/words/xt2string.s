@@ -75,6 +75,15 @@ a select list of NOCOLON and NOCODE words and their name returned if
 found or "nn|hl" if not
 */
 	.word XT_DUP
+	.word XT_DOLITERAL
+	.word 3
+	.word XT_AND
+	.word XT_DOCONDBRANCH,XT2STRING_ALIGNED
+	.word XT_DROP
+	STRING ""
+	.word XT_FINISH
+XT2STRING_ALIGNED:
+	.word XT_DUP
 	.word XT_FLASH_LOW
 	.word XT_DP_RAM_MAX
 	.word XT_WITHIN

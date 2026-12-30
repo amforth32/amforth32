@@ -75,6 +75,10 @@
     0 r@ symbol USER_LOOP_INDEX + !
     0 r@ symbol USER_LOOP_LIMIT + !
     10 r@ symbol USER_BASE + !
+{{ .if WANT_DEBUGGER == YES }}
+    0 r@ symbol USER_DEBUG_BREAK + !
+    0 r@ symbol USER_DEBUG_NEXT + !
+{{ .endif }}
     rdrop ;
 
 : task! \# ( xt n -- ) write task to slot n

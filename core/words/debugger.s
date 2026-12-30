@@ -1,4 +1,4 @@
-# transpiling core/src/debugger.f on 2026/12/21 20:07:30
+# transpiling core/src/debugger.f on 2026/12/29 23:06:59
 
 # To support debugging of colon words (which is somewhat inconvenient in GDB),
 # the interpreter is modified to allow interrupting the normal COLON word
@@ -89,6 +89,8 @@ NOCOLON "debugger", DEBUGGER /* ( -- ) implements debug actions */
             .word XT_EXITD
         # then
 1:  # then
+    # 0 debug.next ! \ clear active action now that we have stopped
+    .word XT_ZERO, XT_DEBUG_NEXT, XT_STORE
     # \ emit stack state
     # s" |D DS: " type .s cr
     STRING "|D DS: "

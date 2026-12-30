@@ -11,9 +11,9 @@ This test suite covers both halves across three complementary layers.
 
 | Layer | Files | How to Run | What It Tests |
 | :--- | :--- | :--- | :--- |
-| **1. Forth unit tests** | `tests/debugger.fr` (included in `tests/tests.frt`) | `make test TEST=debugger` (or `make test`) in `arm/mcu/qemu` or `rv/mcu/qemu` | Non-interactive debugger state: default disabled state, `+debug`/`-debug`, `debug.step`/`debug.rdepth`, `break` no-op when disabled, `||` conditional compilation, `debug_buf`, and `debug.next`. Skipped automatically on targets with `WANT_DEBUGGER = NO`. |
-| **2. End-to-end transcript fixtures** | `tests/debugger/cases/*.test`, `tools/run-debugger-tests.py` | `make test-debugger` in `arm/mcu/qemu` or `rv/mcu/qemu` | Live interactive debugging sessions through `amforth-shell.py` against QEMU compared against normalized, address-independent `.test` session transcripts covering `+debug`/`-debug`, `||`, `s`, `n`, `r`, `c`, live Forth expression evaluation & stack mutation, recursion (`rdepth` tracking), `break` while stepping/nexting, and exception recovery during eval. |
-| **3. Host Python unit tests** | `tests/debugger/test_shell_debugger.py` | `python3 -m unittest discover -s tests/debugger -v` (also run by `make test-debugger`) | Pure-host `amforth-shell.py` `read_response_interactive()` parsing (`|D DS:`, `|D RS:` symbol translation, `|D <addr> <xt>` ITC lines, `|D <eval>`, >10-item truncation, and `_in_debugger` state transitions) without QEMU. |
+| **1. Forth unit tests** | `tests/debugger.fr` and `tests/interrupts.fr` (included in `tests/tests.frt`) | `make test TEST=debugger` (or `make test`) in `arm/mcu/qemu` or `rv/mcu/qemu` | Non-interactive debugger state: default disabled state, `+debug`/`-debug`, `debug.step`/`debug.rdepth`, `break` no-op when disabled, `||` conditional compilation (including multiple lines and EOL), `debug_buf`, `debug.next`, per-task `USER`-variable isolation, and ISR firing during active stepping. Skipped automatically on targets with `WANT_DEBUGGER = NO`. |
+| **2. End-to-end transcript fixtures** | `tests/debugger/cases/*.test`, `tools/run-debugger-tests.py` | `make test-debugger` in `arm/mcu/qemu` or `rv/mcu/qemu` | Live interactive debugging sessions through `amforth-shell.py` against QEMU compared against normalized, address-independent `.test` session transcripts covering `+debug`/`-debug`, `||`, `s`/`n`/`r`/`c`, single/multi-line eval & stack mutation, recursion, `break` during stepping, exceptions in eval and debugged code (`catch`/`throw`), control flow & loops & return-stack ops, indirect dispatch (`execute`/`defer`/`does>`/`:noname`), stepping out of the outermost frame, prompt edge cases, and multitasking `pause`. |
+| **3. Host Python unit tests** | `tests/debugger/test_shell_debugger.py` | `python3 -m unittest discover -s tests/debugger -v` (also run by `make test-debugger`) | Pure-host `amforth-shell.py` `_load_symbols()`, `_translate_address()` (XT, `*_ram` variables, RAM/stack bounds), and `read_response_interactive()` parsing (`|D DS:`, `|D RS:`, unnamed XT `<<(IP)<<`, multi-line eval, `.itc` in eval, error recovery, >10-item truncation, and `_in_debugger` transitions) without QEMU. |
 
 ## Running the Tests
 
@@ -76,7 +76,8 @@ Optional human-readable description of what this fixture covers.
 
 - **`=== Session ===`** (required): lines starting with `> ` (normal prompt) or `# ` (debugger prompt) are input commands sent to the target; output lines are indented with a leading tab (`\t`). Because prompts are part of the transcript, transitions between normal (`>`) and debugger (`#`) mode are verified automatically.
 - **Address-independent normalization:** to keep fixtures identical across ARM and RISC-V builds, the runner normalizes only volatile target fields:
-  - strips the `<addr> <xt>` hex columns on ITC lines (and stops after `XT_EXIT`, replacing branch target addresses with `<addr>`);
+  - strips the `<addr> <xt>` hex columns on ITC lines (both in break frames and `.itc` eval output), stopping break-frame ITC output after `XT_EXIT` and replacing branch target addresses with `<addr>`;
+  - normalizes RAM dictionary addresses (`[dp0.ram, dp.ram.max)`) on `DS` to `<ram-addr>` and anonymous `:noname` frames on `RS` (`<8-hex>+<offset>`) to `<noname>+<offset>`;
   - truncates `RS` frames at `rword.interpret`/`interpret`/`quit` (`...`) and expresses return-stack depth relative to the first break in the session (`RS(+0)`, `RS(+1)`, ...);
   - truncates raw addresses in `BT: [T0 -13] ...` error lines while keeping the task ID and throw code.
 

@@ -73,6 +73,7 @@
             (exitd) \ rdepth is more than desired, keep going
         then
     then
+    0 debug.next ! \ clear active action now that we have stopped
     \ emit stack state
     s" |D DS: " type .s cr
     s" |D RS: " type 1 .bt cr

@@ -7,6 +7,11 @@
 )
 : throw \# ( k*x n -- k*x | i*x n ) if n !=0 jump to just after corresponding CATCH
     ?dup if             ( n )   \ 0 THROW is no-op
+{{ .if WANT_DEBUGGER == YES }}
+        in-isr? @ 0= if
+            (debug-off)         \ suspend stepping during unwind
+        then
+{{ .endif }}
 {{ .if WANT_THROWTXT == YES }}
         in-isr? @ 0= if
             task.save           \ save task state to UA
@@ -21,6 +26,14 @@
             r>              ( n )   \ restore the exception number
             \ Return to the caller of CATCH because RS is restored
             \ to the state that existed when CATCH began execution
+{{ .if WANT_DEBUGGER == YES }}
+            in-isr? @ 0= if
+                handler @ if
+                    (exit-debug) \ caught by user catch: restore DEBUG and exit to caller
+                then
+                0 debug.next !   \ uncaught (unwound to quit): stop stepping
+            then
+{{ .endif }}
         else    \ unhandled throw
 {{ .if WANT_THROWTXT == YES }}
             dup trace.save
@@ -29,6 +42,9 @@
                 isr.disarm if isr# trap- then
                 drop (exiti)
             then
+{{ .if WANT_DEBUGGER == YES }}
+            0 debug.next !
+{{ .endif }}
             \ if not the operator mark failed, unlink from ring, and switch to next task
             operator? not if
                 task.failed up@ symbol USER_STATUS + !

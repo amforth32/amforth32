@@ -24,6 +24,9 @@ NOCODE "task.load", TASK_LOAD /* ( taddr -- ) switch to task at taddr */
     ldr sp,  [UP, #USER_RP]
     ldr FIP, [UP, #USER_IP]
     ldr TOS, [UP, #USER_TOS]
+.if WANT_DEBUGGER == YES
+    ldr DEBUG, [UP, #USER_DEBUG_NEXT]
+.endif
 .if CORTEXM == YES
     msr primask , r1
 .endif
@@ -179,6 +182,9 @@ NOCODE "mtpause", MTPAUSE
     str sp,  [UP, #USER_RP]
     str FIP, [UP, #USER_IP]
     str TOS, [UP, #USER_TOS]
+.if WANT_DEBUGGER == YES
+    str DEBUG, [UP, #USER_DEBUG_NEXT]
+.endif
     
     @ Switch to next task
     mov UP, r0
@@ -188,6 +194,9 @@ NOCODE "mtpause", MTPAUSE
     ldr sp,  [UP, #USER_RP]
     ldr FIP, [UP, #USER_IP]
     ldr TOS, [UP, #USER_TOS]
+.if WANT_DEBUGGER == YES
+    ldr DEBUG, [UP, #USER_DEBUG_NEXT]
+.endif
 
 .if CORTEXM == YES
     msr primask , r1 

@@ -2,18 +2,50 @@
 An exception in debugger expression eval unwinds cleanly back to normal prompt.
 
 === Session ===
-> : errw 42 break 1+ ;
+> : errw 42 break dup 1+ + ;
 	ok
 > +debug
 	ok
 > errw
 	DS(1): 42
 	RS(+0): errw+4 ...
-	1+ <<(IP)<<
+	dup <<(IP)<<
+	1+
+	+
 	XT_EXIT
 # nosuchdebuggerword
 	BT: [T0 -13] ...
-# 1 2 + .
+	undefined word ?? -13 4
+> debug.next @ .
+	0 ok
+> 1 2 + .
 	3 ok
-> 4 5 + .
-	9 ok
+> errw
+	DS(1): 42
+	RS(+0): errw+4 ...
+	dup <<(IP)<<
+	1+
+	+
+	XT_EXIT
+# s
+	DS(2): 42 42
+	RS(+0): errw+5 ...
+	1+ <<(IP)<<
+	+
+	XT_EXIT
+# nosuchdebuggerword
+	BT: [T0 -13] ...
+	undefined word ?? -13 4
+> debug.next @ .
+	0 ok
+> errw
+	DS(1): 42
+	RS(+0): errw+4 ...
+	dup <<(IP)<<
+	1+
+	+
+	XT_EXIT
+# c
+	ok
+> .
+	85 ok
