@@ -16,6 +16,9 @@ NOCODE "task.load", TASK_LOAD /* ( taddr -- ) switch to task at taddr */
     lw      s5, USER_RP(s6)
     lw      s2, USER_IP(s6)
     lw      s3, USER_TOS(s6)
+.if WANT_DEBUGGER == YES
+    lw      s7, USER_DEBUG_NEXT(s6)
+.endif
 
     andi    t1, t1, 0x8         /* keep only the old MIE bit */
     csrs    mstatus, t1         /* set MIE again only if it was set before */
@@ -158,6 +161,9 @@ NOCODE "mtpause", MTPAUSE
     sw      s5, USER_RP(s6)
     sw      s2, USER_IP(s6)
     sw      s3, USER_TOS(s6)
+.if WANT_DEBUGGER == YES
+    sw      s7, USER_DEBUG_NEXT(s6)
+.endif
 
     /* Switch to next task */
     mv      s6, t0
@@ -167,6 +173,9 @@ NOCODE "mtpause", MTPAUSE
     lw      s5, USER_RP(s6)
     lw      s2, USER_IP(s6)
     lw      s3, USER_TOS(s6)
+.if WANT_DEBUGGER == YES
+    lw      s7, USER_DEBUG_NEXT(s6)
+.endif
 
     andi    t1, t1, 0x8         /* keep only the old MIE bit */
     csrs    mstatus, t1         /* set MIE again only if it was set before */
