@@ -1,6 +1,6 @@
 \# # SPDX-License-Identifier: GPL-3.0-only
 
-{
+{{
 /*
 Faux SysTick for the QEMU virt machine, built on the mtime.s words.
 
@@ -20,7 +20,7 @@ stack entries are discarded.
 
 mtime ticks at 10 MHz: 10000 ticks = 1 ms.
 */
-}
+}}
 
 #10000 constant systick.ms        \# ( -- n ) systick ticks per millisecond
 #15    constant systick#          \# ( -- n ) ISR slot number

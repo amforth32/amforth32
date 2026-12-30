@@ -1,10 +1,10 @@
 # No duplicate names found.
 #======================================================================
 #======================================================================
-# transpiling ../../../lib/transpiled/rv-systick.f on 2026/11/24 10:06:39
+# transpiling ../src/rv-systick.f on 2026/11/24 10:06:39
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # 
-# {
+# {{
 # /*
 # Faux SysTick for the QEMU virt machine, built on the mtime.s words.
 # 
@@ -24,7 +24,7 @@
 # 
 # mtime ticks at 10 MHz: 10000 ticks = 1 ms.
 # */
-# }
+# }}
 # 
 # #10000 constant systick.ms        \# ( -- n ) systick ticks per millisecond
 # #15    constant systick#          \# ( -- n ) ISR slot number

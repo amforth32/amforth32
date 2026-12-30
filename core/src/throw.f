@@ -7,11 +7,11 @@
 )
 : throw \# ( k*x n -- k*x | i*x n ) if n !=0 jump to just after corresponding CATCH
     ?dup if             ( n )   \ 0 THROW is no-op
-{ .if WANT_THROWTXT == YES }
+{{ .if WANT_THROWTXT == YES }}
         in-isr? @ 0= if
             task.save           \ save task state to UA
         then
-{ .endif }
+{{ .endif }}
         handler @ ?dup if   \ handled throw
             rp!             ( n )   \ restore RSP to return to
             r> handler !    ( n )   \ restore previous HANDLER
@@ -22,9 +22,9 @@
             \ Return to the caller of CATCH because RS is restored
             \ to the state that existed when CATCH began execution
         else    \ unhandled throw
-{ .if WANT_THROWTXT == YES }
+{{ .if WANT_THROWTXT == YES }}
             dup trace.save
-{ .endif }
+{{ .endif }}
             in-isr? @ if
                 isr.disarm if isr# trap- then
                 drop (exiti)

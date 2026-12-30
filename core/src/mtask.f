@@ -1,12 +1,12 @@
 \# # SPDX-License-Identifier: GPL-3.0-only
 
-{
+{{
     CONSTANT "taskn" , TASKN , TASKN
     END TASKN
 
     CONSTANT "task-block" , TASK_BLOCK, TASK_BLOCK_SIZE
     END TASK_BLOCK
-}
+}}
 
 \ valid USER_STATUS values
 0 constant task.ready
@@ -195,10 +195,10 @@
         symbol USER_TOS         of s" TOS............. " type endof
         symbol USER_BASE        of s" BASE............ " type endof
         symbol USER_EMIT        of s" EMIT............ " type endof
-{ .if WANT_DEBUGGER == 1 }
+{{ .if WANT_DEBUGGER == 1 }}
         symbol USER_DEBUG_BREAK of s" USER_DEBUG_BREAK " type endof
         symbol USER_DEBUG_NEXT  of s" USER_DEBUG_NEXT. " type endof
-{ .endif }
+{{ .endif }}
         symbol USER_FP          of s" FP (reserved)... " type endof
         \ user-index slots: offset userarea_size - (u+1) cells -> U<u>
         dup symbol USER_UBASE < if
@@ -243,7 +243,7 @@
         cr
     loop ;
 
-{ .if WANT_THROWTXT == YES }
+{{ .if WANT_THROWTXT == YES }}
 
 \ Return the address of the two-cell saved trace header (throw code, then task/depth).
 : trace.stack \# ( -- a-addr ) address of saved trace_stack header
@@ -268,4 +268,4 @@
     tuck swap -                                 \ ( base top )
     ?do i @ .ip cell +loop ;
 
-{ .endif }
+{{ .endif }}

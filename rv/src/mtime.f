@@ -1,6 +1,6 @@
 \# # SPDX-License-Identifier: GPL-3.0-only
 
-{
+{{
 /*
 On the QEMU virt machine, mtime is at address 0x200BFF8 and
 ticks at 10 MHz (1 tick = 100 ns, 10000 ticks = 1 ms). It is a 64 bit
@@ -9,7 +9,7 @@ counter but only the low word is used. No init is required.
 https://docs.riscv.org/reference/isa/extensions/priv-1p13/_attachments/riscv-privileged-priv_1_13.pdf
 
 */
-}
+}}
 
 $0200BFF8 constant mtime         \ 64-bit, lo word first
 $02004000 constant mtimecmp      \ + 8*hartid
@@ -17,7 +17,7 @@ $02004000 constant mtimecmp      \ + 8*hartid
 
 \ --- reads ---
 
-{
+{{
 # ----------------------------------------------------------------------
 .equ MTIME_LO, 0x0200BFF8                                                                                
                                                                                                          
@@ -27,7 +27,7 @@ CODEWORD "mtime@", MTIMEFETCH /* ( -- n ) read RV low 32 bits of 64 bit RV machi
     lw s3 , 0(t0)                                                                                        
     NEXT                                                                                                 
 END MTIMEFETCH                                                                                           
-}
+}}
 
 \# : mtime@  \# ( -- u ) low 32 bits of 64 bit RV machine counter 
 \#    mtime @

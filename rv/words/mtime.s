@@ -12,10 +12,10 @@ Found 3 name(s) that resolve to multiple XT symbols:
 */
 #======================================================================
 #======================================================================
-# transpiling ../../../lib/transpiled/mtime.f on 2026/11/20 08:21:00
+# transpiling ../src/mtime.f on 2026/11/20 08:21:00
 # \# # SPDX-License-Identifier: GPL-3.0-only
 # 
-# {
+# {{
 # /*
 # On the QEMU virt machine, mtime is at address 0x200BFF8 and
 # ticks at 10 MHz (1 tick = 100 ns, 10000 ticks = 1 ms). It is a 64 bit
@@ -24,7 +24,7 @@ Found 3 name(s) that resolve to multiple XT symbols:
 # https://docs.riscv.org/reference/isa/extensions/priv-1p13/_attachments/riscv-privileged-priv_1_13.pdf
 # 
 # */
-# }
+# }}
 # 
 # $0200BFF8 constant mtime         \ 64-bit, lo word first
 # $02004000 constant mtimecmp      \ + 8*hartid
@@ -32,7 +32,7 @@ Found 3 name(s) that resolve to multiple XT symbols:
 # 
 # \ --- reads ---
 # 
-# {
+# {{
 # # ----------------------------------------------------------------------
 # .equ MTIME_LO, 0x0200BFF8
 # 
@@ -42,7 +42,7 @@ Found 3 name(s) that resolve to multiple XT symbols:
 #     lw s3 , 0(t0)
 #     NEXT
 # END MTIMEFETCH
-# }
+# }}
 # 
 # \# : mtime@  \# ( -- u ) low 32 bits of 64 bit RV machine counter
 # \#    mtime @

@@ -228,7 +228,7 @@ variable tpile.data? ( -- f ) \ currently compiling DATA
         true to tpile.tos.symbol?
     then ;
 
-{
+{{
     IMMEDALIAS "symbol", SYMBOL, LTLTDOLLAR /* ( "name" -- s ) ( C: "name" -- ) alias for <<$ */
     END SYMBOL
-}
+}}

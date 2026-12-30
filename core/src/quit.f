@@ -10,15 +10,15 @@
         .input if
             ['] interpret catch
             ?dup if
-            { .if WANT_THROWTXT == YES }
+            {{ .if WANT_THROWTXT == YES }}
                 \ It is important that no colon words run between CATCH and TRACE.SAVE
                 dup trace.save      \ save the return stack and throw code to trace_stack.
-            { .endif }
+            {{ .endif }}
                 dup -2 < if
                     .error
                 then
                 \ start over; don't want to recurse just jump back to the beginning
-                { .word XT_DOBRANCH, PFA_QUIT }
+                {{ .word XT_DOBRANCH, PFA_QUIT }}
             then
         then
         .ok
