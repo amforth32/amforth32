@@ -1,0 +1,39 @@
+=== Description ===
+postpone for normal core words, immediate words, words defined earlier in the
+same file, and single/double numeric literals.
+
+=== Input ===
+: pp-helper \# ( n -- 2n ) helper word
+    dup + ;
+
+:immed pp-demo \# ( -- ) postpone various targets
+    postpone dup
+    postpone if
+    postpone pp-helper
+    postpone 42
+    postpone 42. ;
+
+=== Expected ===
+# ================================================================================
+# : pp-helper \# ( n -- 2n ) helper word
+# ================================================================================
+COLON "pp-helper", PPMINUSHELPER /* ( n -- 2n ) helper word */
+    # dup + ;
+    .word XT_DUP, XT_PLUS, XT_EXIT
+END PPMINUSHELPER
+
+# ================================================================================
+# :immed pp-demo \# ( -- ) postpone various targets
+# ================================================================================
+IMMED "pp-demo", PPMINUSDEMO /* ( -- ) postpone various targets */
+    # postpone dup
+    .word XT_DOXLITERAL, XT_DUP, XT_DOLITERAL, 0xFFFFFFFF, XT_R_WORD_COMPILE
+    # postpone if
+    .word XT_DOXLITERAL, XT_IF, XT_DOLITERAL, 0x1, XT_R_WORD_COMPILE
+    # postpone pp-helper
+    .word XT_DOXLITERAL, XT_PPMINUSHELPER, XT_DOLITERAL, 0xFFFFFFFF, XT_R_WORD_COMPILE
+    # postpone 42
+    .word XT_DOLITERAL, 0x2A, XT_LITERAL
+    # postpone 42. ;
+    .word XT_DOLITERAL, 0x2A, XT_DOLITERAL, 0x0, XT_2LITERAL, XT_EXIT
+END PPMINUSDEMO

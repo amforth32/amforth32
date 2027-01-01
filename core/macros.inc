@@ -43,13 +43,17 @@ PVALUE "forth-wordlist", FORTH_WORDLIST, 9999b
 END FORTH_WORDLIST
 .endm
 
-.macro STRING string
-    .word XT_DOSLITERAL
+.macro CSTRING string
     .byte .Lstring_end\@ - .Lstring_start\@
 .Lstring_start\@:
     .ascii "\string"
 .Lstring_end\@:
     .p2align 2,0x0f
+.endm
+
+.macro STRING string
+    .word XT_DOSLITERAL
+    CSTRING "\string"
 .endm
 
 .macro RAMALLOT Name, Length, Padding
@@ -173,11 +177,11 @@ PFA_\Label:
 .endm
 
 .macro IMMED Name, Label
-    HEADER Flag_immediate, \Name, \Label, DOCOLON
+    HEADER Flag_immediate, "\Name", \Label, DOCOLON
 .endm
 
 .macro NOIMMED Name, Label
-    NOHEADER Flag_immediate, \Name, \Label, DOCOLON
+    NOHEADER Flag_immediate, "\Name", \Label, DOCOLON
 .endm
 
 

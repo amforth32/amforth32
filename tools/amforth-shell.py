@@ -208,7 +208,7 @@
 #       environment variable.
 #
 #   #transpile <filename>
-#       Transpile a Forth source file (.f, .frt, .fr, .fs, or .fth), or
+#       Transpile a Forth source file (.tpf, .f, .frt, .fr, .fs, or .fth), or
 #       pass an assembler target file (.s or .S) from a words directory
 #       to transpile the source named by its provenance header.  A ~/ prefix
 #       on the filename path is relative to the AmForth root; other relative
@@ -960,7 +960,7 @@ additional definitions (e.g. register names)
         if not self._filedirs and not self._word_files:
             self._update_files()
         ext = os.path.splitext(filename)[1]
-        source_extensions = (".f", ".frt", ".fr", ".fs", ".fth")
+        source_extensions = (".tpf", ".f", ".frt", ".fr", ".fs", ".fth")
         target_path = None
         if not ext and os.path.basename(filename) == filename:
             stem = filename
@@ -1137,7 +1137,7 @@ additional definitions (e.g. register names)
                                 content += line_ending
                             else:
                                 content = line_ending or "\n"
-                            self._transpiled_lines.append((None, textwrap.dedent(content), None))
+                            self._transpiled_lines.append((None, textwrap.dedent(content), "passthrough"))
                             # Retain any Forth text outside the pass-through region.
                             full_line = full_line[:opening.start()] + full_line[close_at + len(closing_marker):]
                         else:
@@ -1160,7 +1160,7 @@ additional definitions (e.g. register names)
                         else:
                             pass_through.append(line_ending or "\n")
                         content = textwrap.dedent("".join(pass_through))
-                        self._transpiled_lines.append((None, content, None))
+                        self._transpiled_lines.append((None, content, "passthrough"))
                         pass_through = None
                         full_line = full_line[closing_match.end():]
                         if not full_line.strip():
@@ -1748,6 +1748,103 @@ additional definitions (e.g. register names)
         finish_word()
         return result
 
+    @staticmethod
+    def _apply_immediate(lines, encoding="ascii"):
+        """Promote the preceding colon word to immediate when an IMMED token appears.
+
+        Standard Forth `immediate` runs after `;` (on the same or a later line)
+        and emits an `IMMED` token.  This pre-pass rewrites the preceding word's
+        `WW`/`Ww` token to `WI`/`Wi` (idempotent on `WI`/`Wi`) and strips `IMMED`.
+        """
+        result = list(lines)
+        last_word_index = None
+        last_word_tokens = None
+
+        for index, (line, response, comment) in enumerate(result):
+            if line is None or not response:
+                continue
+            tokens = response.split()
+            if tokens and tokens[0][0] == 'W':
+                last_word_index = index
+                last_word_tokens = tokens
+            if "IMMED" in tokens:
+                if last_word_index is None:
+                    raise AMForthException("immediate has no preceding word definition")
+                w_tok = last_word_tokens[0]
+                w_type = w_tok[1]
+                if w_type not in ('W', 'w', 'I', 'i'):
+                    name = bytes.fromhex(w_tok[2:]).decode(encoding, errors="replace")
+                    raise AMForthException(
+                        f'immediate only applies to colon definitions, not word "{name}"'
+                    )
+                if w_type == 'W':
+                    last_word_tokens[0] = 'WI' + w_tok[2:]
+                elif w_type == 'w':
+                    last_word_tokens[0] = 'Wi' + w_tok[2:]
+                w_line, _, w_comment = result[last_word_index]
+                result[last_word_index] = (w_line, " ".join(last_word_tokens), w_comment)
+                tokens = [t for t in tokens if t != "IMMED"]
+                if last_word_index == index:
+                    last_word_tokens = tokens
+                result[index] = (line, " ".join(tokens), comment)
+
+        return result
+
+    @staticmethod
+    def _close_open_data(lines):
+        """Auto-close DATA/NODATA words that omit an explicit `tpile.end`.
+
+        Inserts a synthetic `(None, "", "auto-end")` marker immediately after
+        the last line belonging to an unclosed `WD`/`Wd` definition before the
+        next word definition or EOF.  Contiguous pass-through blocks (no
+        preceding blank line) stay inside the DATA word; blank-line-separated
+        top-level pass-through blocks and comments fall outside `END`.
+        """
+        result = []
+        data_open = False
+        last_data_pos = None
+        saw_blank = False
+
+        def close_data():
+            nonlocal data_open, last_data_pos, saw_blank
+            if data_open and last_data_pos is not None:
+                result.insert(last_data_pos + 1, (None, "", "auto-end"))
+            data_open = False
+            last_data_pos = None
+            saw_blank = False
+
+        for entry in lines:
+            line, response, comment = entry
+            if line is None:
+                if comment == "source-blank":
+                    if data_open:
+                        saw_blank = True
+                elif comment == "passthrough" and data_open and not saw_blank:
+                    last_data_pos = len(result)
+                result.append(entry)
+                continue
+            tokens = response.split() if response else []
+            if tokens and tokens[0][0] == 'W':
+                close_data()
+                if tokens[0][1] in ('D', 'd') and 'END' not in tokens:
+                    data_open = True
+                    last_data_pos = len(result)
+                    saw_blank = False
+                result.append(entry)
+                continue
+            if data_open:
+                if 'END' in tokens:
+                    data_open = False
+                    last_data_pos = None
+                    saw_blank = False
+                else:
+                    last_data_pos = len(result)
+                    saw_blank = False
+            result.append(entry)
+
+        close_data()
+        return result
+
     def process_transpiled_lines(self, lines, filename):
         """Convert target transpiler traces into formatted ITC assembly source.
         """
@@ -1777,6 +1874,8 @@ additional definitions (e.g. register names)
             self._xt_symbols.insert(idx, name)
 
     def _process_transpiled_lines(self, lines, filename):
+        lines = self._apply_immediate(lines, self._encoding)
+        lines = self._close_open_data(lines)
         lines = self._collapse_adjacent_labels(lines)
         source_path = os.path.relpath(filename, self._amforth_root)
         print(f"# transpiling {source_path} on {datetime.now():%Y/%m/%d %H:%M:%S}\n")
@@ -1790,6 +1889,18 @@ additional definitions (e.g. register names)
         in_word = False
         for line, response, comment in lines:
             if line is None:
+                if comment == "auto-end":
+                    if output_line_open:
+                        print()
+                    print(f"END {symbol}")
+                    output_line_open = False
+                    output_line_prefix_len = 0
+                    separator = ""
+                    current_directive = None
+                    labels = {}
+                    last_output_was_label = False
+                    in_word = False
+                    continue
                 if comment == "source-blank" and last_output_was_label:
                     last_output_was_label = False
                     continue
@@ -1824,40 +1935,51 @@ additional definitions (e.g. register names)
                 token = tokens[0]
                 type = token[1]
                 name = bytes.fromhex(token[2:]).decode(self._encoding)
+                gas_name = _gas_escape(name)
                 is_nvariable = (
                     type in ('V', 'v')
                     and len(tokens) > 3
                     and tokens[3][0] in ('#', '^')
                 )
+                is_colonalias = (
+                    type == 'A'
+                    and len(tokens) > 3
+                    and tokens[3][0] == 'X'
+                )
                 match type:
                     case 'W':
-                        print(f'COLON "{name}"', end="")
+                        print(f'COLON "{gas_name}"', end="")
                     case 'w':
-                        print(f'NOCOLON "{name}"', end="")
+                        print(f'NOCOLON "{gas_name}"', end="")
                     case 'I':
-                        print(f'IMMED "{name}"', end="")
+                        print(f'IMMED "{gas_name}"', end="")
                     case 'i':
-                        print(f'NOIMMED "{name}"', end="")
+                        print(f'NOIMMED "{gas_name}"', end="")
                     case 'V':
                         macro = 'NVARIABLE' if is_nvariable else 'VARIABLE'
-                        print(f'{macro} "{name}"', end="")
+                        print(f'{macro} "{gas_name}"', end="")
                     case 'v':
                         macro = 'NONVAR' if is_nvariable else 'NOVAR'
-                        print(f'{macro} "{name}"', end="")
+                        print(f'{macro} "{gas_name}"', end="")
                     case 'C':
-                        print(f'CONSTANT "{name}"', end="")
+                        print(f'CONSTANT "{gas_name}"', end="")
                     case 'c':
-                        print(f'NOCON "{name}"', end="")
+                        print(f'NOCON "{gas_name}"', end="")
                     case 'U':
-                        print(f'UVAR "{name}"', end="")
+                        print(f'UVAR "{gas_name}"', end="")
                     case 'L':
-                        print(f'VALUE "{name}"', end="")
+                        print(f'VALUE "{gas_name}"', end="")
                     case 'l':
-                        print(f'NOVAL "{name}"', end="")
+                        print(f'NOVAL "{gas_name}"', end="")
                     case 'F':
-                        print(f'DEFER "{name}"', end="")
+                        print(f'DEFER "{gas_name}"', end="")
                     case 'D':
-                        print(f'DATA "{name}"', end="")
+                        print(f'DATA "{gas_name}"', end="")
+                    case 'd':
+                        print(f'NODATA "{gas_name}"', end="")
+                    case 'A':
+                        macro = 'COLONALIAS' if is_colonalias else 'CODEALIAS'
+                        print(f'{macro} "{gas_name}"', end="")
                     case _:
                         msg = f'Unrecognized word type {type}, word "{name}"'
                         self.progress_callback("Error", None,  msg)
@@ -1913,6 +2035,21 @@ additional definitions (e.g. register names)
                     else:
                         print(', 0', end="")
                         tokens = tokens[3:]
+                elif type == 'A':
+                    # synonym / alias: CODEALIAS emits WA<name> X<new> X<target> END;
+                    # COLONALIAS emits WA<name> X<new> X<DOALIAS> X<target> END.
+                    val = tokens[3] if is_colonalias else (tokens[2] if len(tokens) > 2 else "")
+                    if val[:1] != 'X':
+                        msg = f'{macro} "{name}": missing target XT'
+                        self.progress_callback("Error", None, msg)
+                        raise AMForthException(msg)
+                    xt = self._translate_address(val[1:])
+                    if not xt or not xt.startswith("XT_"):
+                        msg = f'{macro} "{name}": target {val[1:]} is not a known word'
+                        self.progress_callback("Error", None, msg)
+                        raise AMForthException(msg)
+                    print(f', {xt[3:]}', end="")
+                    tokens = tokens[4:] if is_colonalias else tokens[3:]
                 else:
                     # drop the XT value
                     tokens = tokens[3:]
@@ -2046,7 +2183,13 @@ additional definitions (e.g. register names)
                             print()
                             output_line_open = False
                             output_line_prefix_len = 0
-                        print(" " * offset + f'STRING "{s}"')
+                        has_dosliteral = (
+                            i > 0
+                            and tokens[i-1][0] == 'X'
+                            and int(tokens[i-1][1:], 16) == xt_dosliteral
+                        )
+                        macro = "STRING" if has_dosliteral else "CSTRING"
+                        print(" " * offset + f'{macro} "{_gas_escape(s)}"')
                         current_directive = None
                         separator = " " * offset
                         last_output_was_label = False
@@ -2464,6 +2607,29 @@ _symbolCharTable = {
     ",": "Comma", ".": "Dot", '"': "Quo", ":": "colon",
     ";": "Semi"
 }
+
+def _gas_escape(s):
+    """Escape a string for a GAS double-quoted macro argument.
+
+    Uses `\\\\` for backslashes and `\\xHH` hex escapes for `"` and control
+    bytes.  Because GAS `\\x` greedily consumes following hex digits, any
+    immediately following hex digit is also `\\xHH`-escaped until a non-hex
+    character or end of string.  `tools/refcard.py` decodes `\\\\` and `\\xHH`.
+    """
+    out = []
+    after_hex = False
+    for ch in s:
+        code = ord(ch)
+        if ch == "\\":
+            out.append("\\\\")
+            after_hex = False
+        elif ch == '"' or code < 0x20 or code == 0x7F or (after_hex and ch in "0123456789abcdefABCDEF"):
+            out.append(f"\\x{code:02x}")
+            after_hex = True
+        else:
+            out.append(ch)
+            after_hex = False
+    return "".join(out)
 
 def nameToSymbol(s):
     """Convert a Forth name into a suitable name for a Python function.

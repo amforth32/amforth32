@@ -1,0 +1,10 @@
+=== Description ===
+Applying `immediate` to a non-colon definition raises a host transpiler error
+and still restores -tpile.
+
+=== Input ===
+variable bad-imm
+immediate
+
+=== Expect-Error ===
+immediate only applies to colon definitions, not word "bad-imm"

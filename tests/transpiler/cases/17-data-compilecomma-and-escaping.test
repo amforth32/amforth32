@@ -1,0 +1,67 @@
+=== Description ===
+compile, inside create DATA tables (no duplicate literal emission) and GAS
+string escaping for word names containing quotes, backslashes, and commas, plus
+string literals containing backslashes.
+
+=== Input ===
+: tbl-fn \# ( n -- 2n ) local helper
+    dup + ;
+
+create xt-table
+    ' dup compile, ' tbl-fn compile,
+    $12 , ' + compile,
+    tpile.end
+
+:immed my" \# ( -- ) word name with quote
+    dup ;
+
+:immed my,word \# ( -- ) immediate word name with comma
+    dup ;
+
+: my\word \# ( -- ) word name and string with backslash
+    s" a\b" type ;
+
+=== Expected ===
+# ================================================================================
+# : tbl-fn \# ( n -- 2n ) local helper
+# ================================================================================
+COLON "tbl-fn", TBLMINUSFN /* ( n -- 2n ) local helper */
+    # dup + ;
+    .word XT_DUP, XT_PLUS, XT_EXIT
+END TBLMINUSFN
+
+# ================================================================================
+# create xt-table
+# ================================================================================
+DATA "xt-table", XTMINUSTABLE
+    # ' dup compile, ' tbl-fn compile,
+    .word XT_DUP, XT_TBLMINUSFN
+    # $12 , ' + compile,
+    .word 0x12, XT_PLUS
+    # tpile.end
+END XTMINUSTABLE
+
+# ================================================================================
+# :immed my" \# ( -- ) word name with quote
+# ================================================================================
+IMMED "my\x22", MYQUO /* ( -- ) word name with quote */
+    # dup ;
+    .word XT_DUP, XT_EXIT
+END MYQUO
+
+# ================================================================================
+# :immed my,word \# ( -- ) immediate word name with comma
+# ================================================================================
+IMMED "my,word", MYCOMMAWORD /* ( -- ) immediate word name with comma */
+    # dup ;
+    .word XT_DUP, XT_EXIT
+END MYCOMMAWORD
+
+# ================================================================================
+# : my\word \# ( -- ) word name and string with backslash
+# ================================================================================
+COLON "my\\word", MYBACKSLASHWORD /* ( -- ) word name and string with backslash */
+    # s" a\b" type ;
+    STRING "a\\b"
+    .word XT_TYPE, XT_EXIT
+END MYBACKSLASHWORD

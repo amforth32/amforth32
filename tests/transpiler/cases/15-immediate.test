@@ -1,0 +1,50 @@
+=== Description ===
+Standard Forth `immediate` after `;` promotes `:` to IMMED and `:~` to NOIMMED
+(single-line, closing-line, and separate-line forms) and takes effect for later
+words in the same transpiled file.
+
+=== Input ===
+: imm-single dup ; immediate
+
+: imm-multi \# ( -- ) immediate on closing line
+    postpone dup ; immediate
+
+:~ imm-no \# ( -- ) headerless immediate on separate line
+    dup drop ;
+immediate
+
+: imm-caller \# ( n -- n n ) invokes imm-multi at compile time
+    imm-multi ;
+
+=== Expected ===
+# ================================================================================
+# : imm-single dup ; immediate
+# ================================================================================
+IMMED "imm-single", IMMMINUSSINGLE
+.word XT_DUP, XT_EXIT
+END IMMMINUSSINGLE
+
+# ================================================================================
+# : imm-multi \# ( -- ) immediate on closing line
+# ================================================================================
+IMMED "imm-multi", IMMMINUSMULTI /* ( -- ) immediate on closing line */
+    # postpone dup ; immediate
+    .word XT_DOXLITERAL, XT_DUP, XT_DOLITERAL, 0xFFFFFFFF, XT_R_WORD_COMPILE, XT_EXIT
+END IMMMINUSMULTI
+
+# ================================================================================
+# :~ imm-no \# ( -- ) headerless immediate on separate line
+# ================================================================================
+NOIMMED "imm-no", IMMMINUSNO /* ( -- ) headerless immediate on separate line */
+    # dup drop ;
+    .word XT_DUP, XT_DROP, XT_EXIT
+END IMMMINUSNO
+# immediate
+
+# ================================================================================
+# : imm-caller \# ( n -- n n ) invokes imm-multi at compile time
+# ================================================================================
+COLON "imm-caller", IMMMINUSCALLER /* ( n -- n n ) invokes imm-multi at compile time */
+    # imm-multi ;
+    .word XT_DUP, XT_EXIT
+END IMMMINUSCALLER

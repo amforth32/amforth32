@@ -30,6 +30,7 @@ amforth_shell = _load_shell_module()
 AMForth = amforth_shell.AMForth
 AMForthException = amforth_shell.AMForthException
 nameToSymbol = amforth_shell.nameToSymbol
+_gas_escape = amforth_shell._gas_escape
 
 
 PROVENANCE_RE = re.compile(
@@ -102,9 +103,16 @@ class TestNameToSymbol(unittest.TestCase):
         self.assertEqual(nameToSymbol("variable~"), "VARIABLETILDE")
         self.assertEqual(nameToSymbol("nvariable~"), "NVARIABLETILDE")
         self.assertEqual(nameToSymbol("constant~"), "CONSTANTTILDE")
+        self.assertEqual(nameToSymbol("create~"), "CREATETILDE")
 
     def test_unmapped_character_returns_none(self):
         self.assertIsNone(nameToSymbol("bad\u00e9name"))
+
+    def test_gas_escape(self):
+        self.assertEqual(_gas_escape("plain"), "plain")
+        self.assertEqual(_gas_escape('say "hi"'), 'say \\x22hi\\x22')
+        self.assertEqual(_gas_escape('a\\b"0"ab!'), 'a\\\\b\\x22\\x30\\x22\\x61\\x62!')
+        self.assertEqual(_gas_escape("\t\n\x7f"), "\\x09\\x0a\\x7f")
 
 
 class TestTranslateAddress(unittest.TestCase):
@@ -187,12 +195,48 @@ class TestProcessTranspiledLines(unittest.TestCase):
         lines = [
             ("create tbl", "WD74626C X20000100 X000010D0", []),
             ("    $12 , $34 c, symbol S_B c, symbol S_W ,", "#12 $34 `S_B ^S_W", []),
+            ('    s" hi" s,', "S6869", []),
+            ("    tpile.end", "END", []),
+            ("create~ notbl", "Wd6E6F74626C X20000120 X000010D0", []),
+            ("    $56 ,", "#56", []),
             ("    tpile.end", "END", []),
         ]
         out = run_process_lines(shell, lines)
         self.assertIn('DATA "tbl", TBL\n', out)
         self.assertIn("    .word 0x12\n    .byte 0x34, S_B\n    .word S_W\n", out)
+        self.assertIn('    CSTRING "hi"\n', out)
         self.assertIn("END TBL\n", out)
+        self.assertIn('NODATA "notbl", NOTBL\n', out)
+        self.assertIn("    .word 0x56\n", out)
+        self.assertIn("END NOTBL\n", out)
+
+    def test_auto_close_data_tables(self):
+        shell = make_shell()
+        lines = [
+            # Auto-closed before blank line and next word
+            ("create t1", "WD7431 X20000100 X000010D0", []),
+            ("    $12 ,", "#12", []),
+            (None, "\n", "source-blank"),
+            # Contiguous pass-through stays inside DATA before END
+            ("create~ t2", "Wd7432 X20000120 X000010D0", []),
+            ("    $34 c,", "$34", []),
+            (None, ".p2align 2\n", "passthrough"),
+            (None, ".space 16\n", "passthrough"),
+            (None, "\n", "source-blank"),
+            # Blank-line-separated top-level pass-through stays outside END
+            ("create t3", "WD7433 X20000140 X000010D0", []),
+            ("    $56 ,", "#56", []),
+            (None, "\n", "source-blank"),
+            (None, 'IMMEDALIAS "a", A, B\nEND A\n', "passthrough"),
+            (None, "\n", "source-blank"),
+            # Empty DATA word at EOF
+            ("create t4", "WD7434 X20000160 X000010D0", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('DATA "t1", T1\n    # $12 ,\n    .word 0x12\nEND T1\n\n', out)
+        self.assertIn('NODATA "t2", T2\n    # $34 c,\n    .byte 0x34\n.p2align 2\n.space 16\nEND T2\n\n', out)
+        self.assertIn('DATA "t3", T3\n    # $56 ,\n    .word 0x56\nEND T3\n\nIMMEDALIAS "a", A, B\nEND A\n', out)
+        self.assertIn('DATA "t4", T4\nEND T4\n', out)
 
     def test_defer_default_xt_and_label_before_passthrough(self):
         shell = make_shell()
@@ -233,6 +277,25 @@ class TestProcessTranspiledLines(unittest.TestCase):
         with self.assertRaises(AMForthException) as cm:
             run_process_lines(shell, lines)
         self.assertIn('DEFER "xe": default 00009990 is not a known word', str(cm.exception))
+
+    def test_synonym_codealias_and_colonalias(self):
+        shell = make_shell()
+        lines = [
+            ("synonym sdup dup", "WA73647570 X20000100 X00001040 END", []),
+            (": sw ;", "WW7377 X20000120 X00001000 X00001080 END", []),
+            ("synonym ssw sw", "WA737377 X20000140 X00000F00 X20000120 END", []),
+            (": use sdup ssw ;", "WW757365 X20000160 X00001000 X20000100 X20000140 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('CODEALIAS "sdup", SDUP, DUP\nEND SDUP\n', out)
+        self.assertIn('COLONALIAS "ssw", SSW, SW\nEND SSW\n', out)
+        self.assertIn(".word XT_SDUP, XT_SSW, XT_EXIT\n", out)
+
+        with self.assertRaises(AMForthException) as cm:
+            run_process_lines(shell, [
+                ("synonym bad foo", "WA626164 X20000180 X00009990 END", []),
+            ])
+        self.assertIn('CODEALIAS "bad": target 00009990 is not a known word', str(cm.exception))
 
     def test_variable_and_nvariable(self):
         shell = make_shell()
@@ -290,6 +353,55 @@ class TestProcessTranspiledLines(unittest.TestCase):
         self.assertIn("END IM1\n", out)
         self.assertIn('NOIMMED "nim1", NIM1\n', out)
         self.assertIn("END NIM1\n", out)
+
+    def test_immediate_promotes_colon_and_nocolon(self):
+        shell = make_shell()
+        lines = [
+            (": ims dup ; immediate", "WW696D73 X20000100 X00001000 X00001040 X00001080 END IMMED", []),
+            (": imm", "WW696D6D X20000120 X00001000", []),
+            ("    dup ; immediate", "X00001040 X00001080 END IMMED", []),
+            (":~ imn", "Ww696D6E X20000140 X00001000", []),
+            ("    dup ;", "X00001040 X00001080 END", []),
+            ("immediate", "IMMED", []),
+            (":immed imi dup ; immediate", "WI696D69 X20000160 X00001000 X00001040 X00001080 END IMMED", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('IMMED "ims", IMS\n.word XT_DUP, XT_EXIT\nEND IMS\n', out)
+        self.assertIn('IMMED "imm", IMM\n    # dup ; immediate\n    .word XT_DUP, XT_EXIT\nEND IMM\n', out)
+        self.assertIn('NOIMMED "imn", IMN\n    # dup ;\n    .word XT_DUP, XT_EXIT\nEND IMN\n# immediate\n', out)
+        self.assertIn('IMMED "imi", IMI\n.word XT_DUP, XT_EXIT\nEND IMI\n', out)
+
+    def test_immediate_errors(self):
+        shell = make_shell()
+        with self.assertRaises(AMForthException) as cm1:
+            run_process_lines(shell, [("immediate", "IMMED", [])])
+        self.assertIn("no preceding word", str(cm1.exception))
+
+        with self.assertRaises(AMForthException) as cm2:
+            run_process_lines(shell, [
+                ("variable v1", "WV7631 X20000100 X00001090 END", []),
+                ("immediate", "IMMED", []),
+            ])
+        self.assertIn('only applies to colon definitions, not word "v1"', str(cm2.exception))
+
+    def test_escaped_names_and_strings(self):
+        shell = make_shell()
+        # Word names: s", a\b, and immediate x,y; string: a\b"0
+        name_sq = 's"'.encode("ascii").hex().upper()
+        name_bs = 'a\\b'.encode("ascii").hex().upper()
+        name_cm = 'x,y'.encode("ascii").hex().upper()
+        str_esc = 'a\\b"0\n'.encode("ascii").hex().upper()
+        lines = [
+            (':immed s" dup ;', f"WI{name_sq} X20000100 X00001000 X00001040 X00001080 END", []),
+            (': a\\b', f"WW{name_bs} X20000120 X00001000", []),
+            ('    s" ..." ;', f"X00001020 S{str_esc} X00001080 END", []),
+            (':immed x,y dup ;', f"WI{name_cm} X20000140 X00001000 X00001040 X00001080 END", []),
+        ]
+        out = run_process_lines(shell, lines)
+        self.assertIn('IMMED "s\\x22", SQUO\n', out)
+        self.assertIn('COLON "a\\\\b", ABACKSLASHB\n', out)
+        self.assertIn('    STRING "a\\\\b\\x22\\x30\\x0a"\n', out)
+        self.assertIn('IMMED "x,y", XCOMMAY\n', out)
 
     def test_uvar(self):
         shell = make_shell()
@@ -506,6 +618,18 @@ class TestProvenanceAndTargetUpdate(unittest.TestCase):
 
             with self.assertRaises(AMForthException):
                 shell.transpile_file(os.path.join(tmp, "bad.txt"))
+
+            # .tpf source files work both by path and via bare-stem lookup
+            tpf_file = os.path.join(src_dir, "tpf_demo.tpf")
+            with open(tpf_file, "w") as f:
+                f.write(": tpf-demo ;\n")
+            shell._filedirs["tpf_demo.tpf"] = [src_dir]
+            seen = []
+            shell.transpile_source = lambda sp, display_name=None: (seen.append(sp) or "OUT\n")
+            with redirect_stdout(StringIO()):
+                shell.transpile_file(tpf_file)
+                shell.transpile_file("tpf_demo")
+            self.assertEqual(seen, [os.path.abspath(tpf_file), os.path.realpath(tpf_file)])
 
     def test_transpile_file_to_writes_output_only(self):
         shell = make_shell()
